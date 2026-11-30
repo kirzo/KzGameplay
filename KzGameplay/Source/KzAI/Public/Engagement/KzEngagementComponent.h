@@ -34,7 +34,7 @@ public:
 	/** The settings in use: the override's, else Config's, else none. */
 	const FKzEngagementSettings& GetSettings() const;
 
-	/** Starts counting an attacker, until Disengage. Engaging again updates its weight and preferred area. */
+	/** Starts counting an attacker, until Disengage; while it has State.Dead it counts nowhere. Engaging again updates its weight and preferred area. */
 	void Engage(AActor* Attacker, float Weight, FGameplayTag PreferredArea);
 	void Disengage(AActor* Attacker);
 
@@ -124,6 +124,9 @@ private:
 
 	FEngager* FindEngager(const AActor* Attacker);
 	const FEngager* FindEngager(const AActor* Attacker) const;
+
+	/** Whether it takes room around the target: still there and not dead. */
+	bool Counts(const FEngager& Engager) const;
 
 	/** Where an engager counts: its place, else where it is. */
 	FVector GetCountedLocation(const FEngager& Engager) const;

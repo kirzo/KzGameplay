@@ -1,6 +1,7 @@
 // Copyright 2026 kirzo
 
 #include "Engagement/KzEngagementComponent.h"
+#include "Combat/KzCombatTags.h"
 #include "AIController.h"
 #include "DrawDebugHelpers.h"
 #include "GameFramework/Controller.h"
@@ -427,6 +428,11 @@ void UKzEngagementComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 
 	for (const FEngager& Engager : Engagers)
 	{
+		if (!Counts(Engager))
+		{
+			continue;
+		}
+
 		const FVector From = Engager.Actor->GetActorLocation();
 		if (Engager.Place.IsSet())
 		{
@@ -472,6 +478,13 @@ const UKzEngagementComponent::FEngager* UKzEngagementComponent::FindEngager(cons
 	return Attacker ? Engagers.FindByPredicate([Attacker](const FEngager& Engager) { return Engager.Actor.Get() == Attacker; }) : nullptr;
 }
 
+bool UKzEngagementComponent::Counts(const FEngager& Engager) const
+{
+	// The dead stay engaged, such as with Engage Target as a global task, which never exits
+	const IGameplayTagAssetInterface* Tags = Cast<IGameplayTagAssetInterface>(Engager.Actor.Get());
+	return Engager.Actor.IsValid() && !(Tags && Tags->HasMatchingGameplayTag(KzTags::Combat::State_Dead));
+}
+
 FVector UKzEngagementComponent::GetCountedLocation(const FEngager& Engager) const
 {
 	if (Engager.Place.IsSet())
@@ -493,7 +506,7 @@ float UKzEngagementComponent::GetSectorCost(const FEngager& Engager, int32 Area,
 	float Load = Engager.Weight;
 	for (const FEngager& Other : Engagers)
 	{
-		if (&Other == &Engager || !Other.Actor.IsValid())
+		if (&Other == &Engager || !Counts(Other))
 		{
 			continue;
 		}
@@ -578,7 +591,7 @@ double UKzEngagementComponent::GetClearance(const FEngager& Engager, const FVect
 	double Clearance = TNumericLimits<double>::Max();
 	for (const FEngager& Other : Engagers)
 	{
-		if (&Other == &Engager || !Other.Actor.IsValid())
+		if (&Other == &Engager || !Counts(Other))
 		{
 			continue;
 		}
@@ -601,7 +614,7 @@ void UKzEngagementComponent::Reconsider(FEngager& Engager)
 	// Another of the same weight on its way, nearer to this one's place while this one is nearer to its: they swap
 	for (FEngager& Other : Engagers)
 	{
-		if (&Other == &Engager || !Other.Actor.IsValid() || !Other.bTravelling || !Other.Place.IsSet() || Other.Weight != Engager.Weight)
+		if (&Other == &Engager || !Counts(Other) || !Other.bTravelling || !Other.Place.IsSet() || Other.Weight != Engager.Weight)
 		{
 			continue;
 		}
@@ -683,7 +696,7 @@ float UKzEngagementComponent::GetSectorLoad(int32 Area, int32 Sector, const FEng
 	float Load = 0.0f;
 	for (const FEngager& Engager : Engagers)
 	{
-		if (&Engager == Ignore || !Engager.Actor.IsValid())
+		if (&Engager == Ignore || !Counts(Engager))
 		{
 			continue;
 		}
@@ -702,7 +715,7 @@ int32 UKzEngagementComponent::GetAreaCount(int32 Area, const FEngager* Ignore) c
 	int32 Count = 0;
 	for (const FEngager& Engager : Engagers)
 	{
-		if (&Engager != Ignore && Engager.Actor.IsValid() && GetAreaAt(GetCountedLocation(Engager)) == Area)
+		if (&Engager != Ignore && Counts(Engager) && GetAreaAt(GetCountedLocation(Engager)) == Area)
 		{
 			++Count;
 		}
@@ -760,7 +773,7 @@ bool UKzEngagementComponent::IsAreaLeaver(const FEngager& Engager, int32 Area) c
 	TArray<TPair<double, const FEngager*>> Candidates;
 	for (const FEngager& Other : Engagers)
 	{
-		if (Other.Actor.IsValid() && !Other.bTravelling && !IsExempt(Other) && GetAreaAt(GetCountedLocation(Other)) == Area)
+		if (Counts(Other) && !Other.bTravelling && !IsExempt(Other) && GetAreaAt(GetCountedLocation(Other)) == Area)
 		{
 			Candidates.Emplace(FVector::DistSquared2D(GetCountedLocation(Other), Center), &Other);
 		}
@@ -799,7 +812,7 @@ bool UKzEngagementComponent::IsSectorLeaver(const FEngager& Engager, int32 Area,
 	TArray<TPair<float, const FEngager*>> Candidates;
 	for (const FEngager& Other : Engagers)
 	{
-		if (!Other.Actor.IsValid() || Other.bTravelling || IsExempt(Other))
+		if (!Counts(Other) || Other.bTravelling || IsExempt(Other))
 		{
 			continue;
 		}
