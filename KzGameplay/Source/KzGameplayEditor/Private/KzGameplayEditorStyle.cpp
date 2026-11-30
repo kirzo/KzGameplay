@@ -75,11 +75,11 @@ FKzGameplayEditorStyle::FKzGameplayEditorStyle()
 		Set(*FString::Printf(TEXT("ClassIcon.%s"), Pair[0]), new FSlateVectorImageBrush(RootToContentDir(FString(TEXT("Icons/")) + Pair[1], TEXT(".svg")), FVector2D(16.0f, 16.0f)));
 	}
 
-	// Camera: the actors placed in the level, the rig, and each module after what it does
-	for (const TCHAR* CameraActor : { TEXT("CameraMarker"), TEXT("CameraVolume"), TEXT("CameraLimit"), TEXT("CameraZone") })
+	// Camera: the actors placed in the level, the profile asset, the rig, and each module after what it does
+	for (const TCHAR* CameraClass : { TEXT("CameraMarker"), TEXT("CameraVolume"), TEXT("CameraLimit"), TEXT("CameraZone"), TEXT("CameraProfile") })
 	{
-		Set(*FString::Printf(TEXT("ClassIcon.Kz%s"), CameraActor), new FSlateVectorImageBrush(RootToContentDir(FString(TEXT("Icons/")) + CameraActor, TEXT(".svg")), FVector2D(16.0f, 16.0f)));
-		Set(*FString::Printf(TEXT("ClassThumbnail.Kz%s"), CameraActor), new FSlateVectorImageBrush(RootToContentDir(FString(TEXT("Icons/")) + CameraActor + TEXT("Color"), TEXT(".svg")), FVector2D(64.0f, 64.0f)));
+		Set(*FString::Printf(TEXT("ClassIcon.Kz%s"), CameraClass), new FSlateVectorImageBrush(RootToContentDir(FString(TEXT("Icons/")) + CameraClass, TEXT(".svg")), FVector2D(16.0f, 16.0f)));
+		Set(*FString::Printf(TEXT("ClassThumbnail.Kz%s"), CameraClass), new FSlateVectorImageBrush(RootToContentDir(FString(TEXT("Icons/")) + CameraClass + TEXT("Color"), TEXT(".svg")), FVector2D(64.0f, 64.0f)));
 	}
 	Set("ClassIcon.KzCameraRigComponent", new FSlateVectorImageBrush(RootToContentDir(TEXT("Icons/CameraRig"), TEXT(".svg")), FVector2D(16.0f, 16.0f)));
 
