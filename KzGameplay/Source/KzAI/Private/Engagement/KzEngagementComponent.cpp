@@ -116,7 +116,7 @@ bool UKzEngagementComponent::FindPlace(AActor* Attacker)
 		// Its own claim doesn't count against it
 		Engager->Place.Reset();
 
-		const FSectorChoice Choice = ChooseSector(*Engager, ChooseArea(*Engager), GetBearing(From));
+		const FSectorChoice Choice = ChooseSector(*Engager, ChooseArea(*Engager), From);
 		Engager->Place = PickPoint(*Engager, Choice.Area, Choice.Sector, From);
 	}
 	Engager->bTravelling = true;
@@ -191,7 +191,7 @@ bool UKzEngagementComponent::IsInWrongPlace(const AActor* Attacker) const
 
 bool UKzEngagementComponent::IsInForbiddenArea(const AActor* Attacker) const
 {
-	return Attacker && GetSettings().bForbidden && FVector::Dist2D(Attacker->GetActorLocation(), GetCenter()) < GetSettings().ForbiddenRadius;
+	return Attacker && GetAreaAt(Attacker->GetActorLocation()) == INDEX_NONE;
 }
 
 bool UKzEngagementComponent::IsOutOfPlace(const AActor* Attacker) const
@@ -202,7 +202,7 @@ bool UKzEngagementComponent::IsOutOfPlace(const AActor* Attacker) const
 		return false;
 	}
 
-	// Without a place, away from it, such as pushed by a hit, or too close to the target
+	// Without a place, away from it, such as pushed by a hit, or in the forbidden area or a Gap
 	if (!Engager->Place.IsSet() || IsInForbiddenArea(Attacker))
 	{
 		return true;
@@ -244,14 +244,13 @@ bool UKzEngagementComponent::IsWrongPlace(const FEngager& Engager, const FVector
 
 	// A sector beside its own is better: any better one when it has to make room, one with room otherwise
 	const int32 Sector = GetSectorAt(Area, Place);
-	const float Bearing = GetBearing(Place);
-	const FSectorChoice Best = ChooseSector(Engager, Area, Bearing);
+	const FSectorChoice Best = ChooseSector(Engager, Area, Place);
 	if (Best.Sector == Sector)
 	{
 		return false;
 	}
 
-	const float Gain = GetSectorCost(Engager, Area, Sector, Bearing) - Best.Cost;
+	const float Gain = GetSectorCost(Engager, Area, Sector, Place) - Best.Cost;
 	if (IsSectorLeaver(Engager, Area, Sector))
 	{
 		return Best.bHasRoom || Gain > 0.0f;
@@ -273,6 +272,10 @@ int32 UKzEngagementComponent::GetAreaAt(const FVector& Location) const
 
 	for (int32 Area = 0; Area < GetSettings().Areas.Num(); ++Area)
 	{
+		if (Distance < GetSettings().GetInnerRadius(Area))
+		{
+			return INDEX_NONE;
+		}
 		if (Distance < GetSettings().GetOuterRadius(Area))
 		{
 			return Area;
@@ -289,7 +292,7 @@ int32 UKzEngagementComponent::GetSectorAt(int32 Area, const FVector& Location) c
 	}
 
 	const int32 Count = GetSettings().Areas[Area].GetSectorCount();
-	return FMath::Min(FMath::FloorToInt32(GetBearing(Location) * Count / 360.0f), Count - 1);
+	return FMath::Min(FMath::FloorToInt32(GetBearing(Area, Location) * Count / 360.0f), Count - 1);
 }
 
 float UKzEngagementComponent::GetReferenceYaw() const
@@ -346,14 +349,19 @@ void UKzEngagementComponent::ForEachDebugLine(TFunctionRef<void(const FVector& S
 	for (int32 Area = 0; Area < GetSettings().Areas.Num(); ++Area)
 	{
 		const FLinearColor Color = GetAreaColor(Area);
+		const FKzEngagementArea& AreaSettings = GetSettings().Areas[Area];
 		const float Inner = GetSettings().GetInnerRadius(Area);
 		const float Outer = GetSettings().GetOuterRadius(Area);
 		Circle(Outer, Color);
+		if (AreaSettings.Gap > 0.0f)
+		{
+			Circle(Inner, Color);
+		}
 
-		const int32 Count = GetSettings().Areas[Area].GetSectorCount();
+		const int32 Count = AreaSettings.GetSectorCount();
 		for (int32 Sector = 0; Count > 1 && Sector < Count; ++Sector)
 		{
-			const float Bearing = 360.0f * Sector / Count;
+			const float Bearing = AreaSettings.SectorOffset + 360.0f * Sector / Count;
 			Line(PointAt(Bearing, Inner), PointAt(Bearing, Outer), Color);
 		}
 	}
@@ -391,7 +399,7 @@ void UKzEngagementComponent::ForEachDebugLabel(bool bLoad, TFunctionRef<void(con
 			const float Weight = AreaSettings.GetSectorWeight(Sector);
 			const float Load = bLoad ? GetSectorLoad(Area, Sector, nullptr) : 0.0f;
 			const FString Text = bLoad ? FString::Printf(TEXT("%g/%g"), Load, Weight) : FString::Printf(TEXT("%g"), Weight);
-			Label(PointAt(360.0f * (Sector + 0.5f) / Count, (Inner + Outer) * 0.5f), Text, Load > Weight ? CrowdedColor : Color);
+			Label(PointAt(AreaSettings.SectorOffset + 360.0f * (Sector + 0.5f) / Count, (Inner + Outer) * 0.5f), Text, Load > Weight ? CrowdedColor : Color);
 		}
 
 		// Its name and how many fit, at its outer edge straight ahead of the view
@@ -452,7 +460,7 @@ void UKzEngagementComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 		{
 			const FKzEngagementArea& AreaSettings = GetSettings().Areas[Area];
 			const float Bearing = (GetSectorAt(Area, Counted) + 0.5f) * 360.0f / AreaSettings.GetSectorCount();
-			const FVector Middle = GetLocationAt(Bearing, GetSettings().GetInnerRadius(Area) + AreaSettings.Width * 0.5f);
+			const FVector Middle = GetLocationAt(Area, Bearing, GetSettings().GetInnerRadius(Area) + AreaSettings.Width * 0.5f);
 			DrawDebugLine(World, From, Middle, GetAreaColor(Area).ToFColor(true), false, -1.0f, 0, 2.0f);
 		}
 
@@ -495,12 +503,12 @@ FVector UKzEngagementComponent::GetCountedLocation(const FEngager& Engager) cons
 	return Actor ? Actor->GetActorLocation() : FVector::ZeroVector;
 }
 
-float UKzEngagementComponent::GetSectorCost(const FEngager& Engager, int32 Area, int32 Sector, float Bearing) const
+float UKzEngagementComponent::GetSectorCost(const FEngager& Engager, int32 Area, int32 Sector, const FVector& From) const
 {
 	const FKzEngagementArea& AreaSettings = GetSettings().Areas[Area];
 	const int32 Count = AreaSettings.GetSectorCount();
 	const float SectorAngle = 360.0f / Count;
-	const float Travel = FMath::Abs(FMath::FindDeltaAngleDegrees(Bearing, (Sector + 0.5f) * SectorAngle)) / 180.0f;
+	const float Travel = FMath::Abs(FMath::FindDeltaAngleDegrees(GetBearing(Area, From), (Sector + 0.5f) * SectorAngle)) / 180.0f;
 
 	// What the whole area holds counts, less the farther around from the sector and nothing across the ring, so attackers even out all the way around
 	float Load = Engager.Weight;
@@ -523,14 +531,14 @@ float UKzEngagementComponent::GetSectorCost(const FEngager& Engager, int32 Area,
 	return Travel * (1.0f - Spread) + Load / FMath::Max(AreaSettings.GetSectorWeight(Sector), UE_KINDA_SMALL_NUMBER) * Spread;
 }
 
-UKzEngagementComponent::FSectorChoice UKzEngagementComponent::ChooseSector(const FEngager& Engager, int32 Area, float Bearing) const
+UKzEngagementComponent::FSectorChoice UKzEngagementComponent::ChooseSector(const FEngager& Engager, int32 Area, const FVector& From) const
 {
 	FSectorChoice Best;
 	Best.Area = Area;
 
 	const FKzEngagementArea& AreaSettings = GetSettings().Areas[Area];
 	const int32 Count = AreaSettings.GetSectorCount();
-	const int32 Nearest = FMath::Min(FMath::FloorToInt32(Bearing * Count / 360.0f), Count - 1);
+	const int32 Nearest = FMath::Min(FMath::FloorToInt32(GetBearing(Area, From) * Count / 360.0f), Count - 1);
 
 	// Only the sector at its bearing and the ones beside it: nobody crosses the ring for a place, those in the way make room instead
 	for (const int32 Offset : { 0, -1, 1 })
@@ -542,7 +550,7 @@ UKzEngagementComponent::FSectorChoice UKzEngagementComponent::ChooseSector(const
 
 		const int32 Sector = (Nearest + Offset + Count) % Count;
 		const bool bRoom = GetSectorLoad(Area, Sector, &Engager) + Engager.Weight <= AreaSettings.GetSectorWeight(Sector);
-		const float Cost = GetSectorCost(Engager, Area, Sector, Bearing);
+		const float Cost = GetSectorCost(Engager, Area, Sector, From);
 		if (Best.Sector == INDEX_NONE || (bRoom && !Best.bHasRoom) || (bRoom == Best.bHasRoom && Cost < Best.Cost))
 		{
 			Best.Sector = Sector;
@@ -564,18 +572,18 @@ FVector UKzEngagementComponent::PickPoint(const FEngager& Engager, int32 Area, i
 	const float HalfSpan = SectorAngle * 0.4f;
 
 	// From its shortest way in to around the middle of the sector, by Spread: at the edges, those in sectors apart still end up together
-	const float Nearest = FMath::Clamp(FMath::FindDeltaAngleDegrees(Middle, GetBearing(From)), -HalfSpan, HalfSpan);
+	const float Nearest = FMath::Clamp(FMath::FindDeltaAngleDegrees(Middle, GetBearing(Area, From)), -HalfSpan, HalfSpan);
 	const float Centring = AreaSettings.GetSectorCount() > 1 ? FMath::Clamp(GetSettings().Spread, 0.0f, 1.0f) : 0.0f;
 	const float Delta = FMath::Lerp(Nearest, FMath::FRandRange(-HalfSpan, HalfSpan) / 3.0f, Centring);
 
 	// At a random distance in the area; around it in the sector while too close to the others
-	FVector Best = GetLocationAt(Middle + Delta, FMath::FRandRange(Inner + RadiusMargin, Inner + AreaSettings.Width - RadiusMargin));
+	FVector Best = GetLocationAt(Area, Middle + Delta, FMath::FRandRange(Inner + RadiusMargin, Inner + AreaSettings.Width - RadiusMargin));
 	double BestClearance = GetClearance(Engager, Best);
 	for (int32 Try = 1; Try <= 8 && BestClearance < GetSettings().MinSeparation; ++Try)
 	{
 		// Alternating sides, farther each time
 		const float Offset = (Try + 1) / 2 * HalfSpan * 0.5f * (Try % 2 ? 1.0f : -1.0f);
-		const FVector Point = GetLocationAt(Middle + FMath::Clamp(Delta + Offset, -HalfSpan, HalfSpan), FMath::FRandRange(Inner + RadiusMargin, Inner + AreaSettings.Width - RadiusMargin));
+		const FVector Point = GetLocationAt(Area, Middle + FMath::Clamp(Delta + Offset, -HalfSpan, HalfSpan), FMath::FRandRange(Inner + RadiusMargin, Inner + AreaSettings.Width - RadiusMargin));
 		const double Clearance = GetClearance(Engager, Point);
 		if (Clearance > BestClearance)
 		{
@@ -637,9 +645,9 @@ void UKzEngagementComponent::Reconsider(FEngager& Engager)
 	const int32 PlaceSector = GetSectorAt(PlaceArea, Place);
 	Engager.Place.Reset();
 
-	const FSectorChoice Best = ChooseSector(Engager, ChooseArea(Engager), GetBearing(From));
+	const FSectorChoice Best = ChooseSector(Engager, ChooseArea(Engager), From);
 	const bool bValidPlace = GetSettings().Areas.IsValidIndex(PlaceArea);
-	const float CurrentCost = bValidPlace ? GetSectorCost(Engager, PlaceArea, PlaceSector, GetBearing(From)) : TNumericLimits<float>::Max();
+	const float CurrentCost = bValidPlace ? GetSectorCost(Engager, PlaceArea, PlaceSector, From) : TNumericLimits<float>::Max();
 	const bool bSame = Best.Area == PlaceArea && Best.Sector == PlaceSector;
 	if (!bSame && (!bValidPlace || Best.Area < PlaceArea || Best.Cost < CurrentCost - SwitchMargin))
 	{
@@ -823,7 +831,7 @@ bool UKzEngagementComponent::IsSectorLeaver(const FEngager& Engager, int32 Area,
 			continue;
 		}
 
-		const float Bearing = GetBearing(Location);
+		const float Bearing = GetBearing(Area, Location);
 		const float ToPrevious = Bearing - Start;
 		const float ToNext = Start + SectorAngle - Bearing;
 		const bool bPreviousRoom = PreviousLoad + Other.Weight <= AreaSettings.GetSectorWeight(Previous);
@@ -861,15 +869,15 @@ bool UKzEngagementComponent::IsSectorLeaver(const FEngager& Engager, int32 Area,
 	return false;
 }
 
-float UKzEngagementComponent::GetBearing(const FVector& Location) const
+float UKzEngagementComponent::GetBearing(int32 Area, const FVector& Location) const
 {
 	const FVector Offset = Location - GetCenter();
-	return static_cast<float>(FRotator::ClampAxis(FMath::RadiansToDegrees(FMath::Atan2(Offset.Y, Offset.X)) - GetReferenceYaw()));
+	return static_cast<float>(FRotator::ClampAxis(FMath::RadiansToDegrees(FMath::Atan2(Offset.Y, Offset.X)) - GetReferenceYaw() - GetSettings().Areas[Area].SectorOffset));
 }
 
-FVector UKzEngagementComponent::GetLocationAt(float Bearing, float Radius) const
+FVector UKzEngagementComponent::GetLocationAt(int32 Area, float Bearing, float Radius) const
 {
-	const float Yaw = FMath::DegreesToRadians(GetReferenceYaw() + Bearing);
+	const float Yaw = FMath::DegreesToRadians(GetReferenceYaw() + GetSettings().Areas[Area].SectorOffset + Bearing);
 	return GetCenter() + FVector(FMath::Cos(Yaw), FMath::Sin(Yaw), 0.0f) * Radius;
 }
 

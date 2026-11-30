@@ -9,9 +9,9 @@ float FKzEngagementSettings::GetInnerRadius(int32 Area) const
 	float Radius = bForbidden ? ForbiddenRadius : 0.0f;
 	for (int32 Index = 0; Index < Area && Index < Areas.Num(); ++Index)
 	{
-		Radius += Areas[Index].Width;
+		Radius += Areas[Index].Gap + Areas[Index].Width;
 	}
-	return Radius;
+	return Areas.IsValidIndex(Area) ? Radius + Areas[Area].Gap : Radius;
 }
 
 UKzEngagementConfig::UKzEngagementConfig()

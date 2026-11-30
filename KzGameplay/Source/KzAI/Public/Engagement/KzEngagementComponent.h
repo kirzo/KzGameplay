@@ -69,6 +69,7 @@ public:
 	/** Whether the attacker's place is no longer right for it, wherever the attacker is: the area or the sector, as in Is Out Of Place. */
 	bool IsInWrongPlace(const AActor* Attacker) const;
 
+	/** In the forbidden area or an area's Gap. */
 	bool IsInForbiddenArea(const AActor* Attacker) const;
 
 	/**
@@ -79,7 +80,7 @@ public:
 	 */
 	bool IsOutOfPlace(const AActor* Attacker) const;
 
-	/** The area a location is in: INDEX_NONE inside the forbidden area, the number of areas past the last one. */
+	/** The area a location is in: INDEX_NONE inside the forbidden area or a Gap, the number of areas past the last one. */
 	int32 GetAreaAt(const FVector& Location) const;
 
 	/** The sector of an area a location is in. */
@@ -134,11 +135,11 @@ private:
 	/** Whether a place is no longer right for the engager: the wrong area, or a sector it has to leave or would clearly do better beside. */
 	bool IsWrongPlace(const FEngager& Engager, const FVector& Place) const;
 
-	/** How far a sector is from a bearing against how much the area would hold around it with the engager, the nearer around the more, by Spread. */
-	float GetSectorCost(const FEngager& Engager, int32 Area, int32 Sector, float Bearing) const;
+	/** How far a sector is from From's bearing against how much the area would hold around it with the engager, the nearer around the more, by Spread. */
+	float GetSectorCost(const FEngager& Engager, int32 Area, int32 Sector, const FVector& From) const;
 
-	/** Of the sector of an area at a bearing and the ones beside it, the cheapest with room for the engager, or the cheapest if none has room. */
-	FSectorChoice ChooseSector(const FEngager& Engager, int32 Area, float Bearing) const;
+	/** Of the sector of an area at From's bearing and the ones beside it, the cheapest with room for the engager, or the cheapest if none has room. */
+	FSectorChoice ChooseSector(const FEngager& Engager, int32 Area, const FVector& From) const;
 
 	/** A point in a sector: the bearing from From kept inside it, at a random distance in the area, away from the others. */
 	FVector PickPoint(const FEngager& Engager, int32 Area, int32 Sector, const FVector& From) const;
@@ -168,11 +169,11 @@ private:
 	/** Whether the engager is one of those that have to leave a sector holding too much weight: the nearest to a sector with room first. */
 	bool IsSectorLeaver(const FEngager& Engager, int32 Area, int32 Sector) const;
 
-	/** Degrees from the reference yaw to a location, in [0, 360). */
-	float GetBearing(const FVector& Location) const;
+	/** Degrees from where an area's first sector starts to a location, in [0, 360). */
+	float GetBearing(int32 Area, const FVector& Location) const;
 
-	/** A location around the owner, at a bearing and a distance. */
-	FVector GetLocationAt(float Bearing, float Radius) const;
+	/** A location around the owner, at a bearing in an area's sectors and a distance. */
+	FVector GetLocationAt(int32 Area, float Bearing, float Radius) const;
 
 	FVector GetCenter() const;
 

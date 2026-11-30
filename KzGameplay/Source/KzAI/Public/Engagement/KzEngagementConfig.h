@@ -7,7 +7,7 @@
 #include "GameplayTagContainer.h"
 #include "KzEngagementConfig.generated.h"
 
-/** One ring of places around the target, from where the one inside it ends outwards. */
+/** One ring of places around the target, from its Gap past where the one inside it ends outwards. */
 USTRUCT(BlueprintType)
 struct KZAI_API FKzEngagementArea
 {
@@ -17,7 +17,14 @@ struct KZAI_API FKzEngagementArea
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Engagement")
 	FGameplayTag Tag;
 
-	/** How far it reaches past the area inside it, or past the forbidden area for the first one. */
+	/**
+	 * An empty ring between it and the area inside it, or the forbidden area for the first one. Like the forbidden area, nobody gets a place
+	 * there and those that end up in it move; they still cross it on their way, such as to attack.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Engagement", meta = (ClampMin = "0", Units = "Centimeters"))
+	float Gap = 0.0f;
+
+	/** How far it reaches past its Gap. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Engagement", meta = (ClampMin = "0", Units = "Centimeters"))
 	float Width = 300.0f;
 
@@ -28,6 +35,10 @@ struct KZAI_API FKzEngagementArea
 	/** Equal slices around the target, so attackers spread instead of piling up on one side. 1 has no slices. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Engagement", meta = (ClampMin = "1", UIMin = "1", UIMax = "16"))
 	int32 SectorCount = 8;
+
+	/** Turns its sectors on top of the target's Sector Offset, so their lines don't line up with the other areas'. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Engagement", meta = (Units = "Degrees"))
+	float SectorOffset = 0.0f;
 
 	/** The attacker weight a sector holds before it is crowded. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Engagement", meta = (ClampMin = "0"))
@@ -54,7 +65,7 @@ struct KZAI_API FKzEngagementSettings
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Engagement", meta = (EditCondition = "bForbidden", ClampMin = "0", Units = "Centimeters"))
 	float ForbiddenRadius = 150.0f;
 
-	/** From the inside out, each starting where the one inside it ends, or at the target without a forbidden area. */
+	/** From the inside out, each starting its Gap past where the one inside it ends, or past the target without a forbidden area. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Engagement", meta = (TitleProperty = "Tag"))
 	TArray<FKzEngagementArea> Areas;
 

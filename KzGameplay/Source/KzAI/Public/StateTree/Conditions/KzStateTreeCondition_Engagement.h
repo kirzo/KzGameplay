@@ -9,10 +9,10 @@
 UENUM()
 enum class EKzEngagementCheck : uint8
 {
-	/** Too close to the target. */
+	/** Too close to the target, or in an area's Gap. */
 	InForbiddenArea,
 
-	/** Should move: in the forbidden area or outside every area, in an area it doesn't prefer while one it prefers has room, or making room for others. */
+	/** Should move: in the forbidden area, a Gap or outside every area, in an area it doesn't prefer while one it prefers has room, or making room for others. */
 	OutOfPlace,
 
 	/** Has never found nor claimed a place, such as just after engaging. */
