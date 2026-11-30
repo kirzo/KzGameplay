@@ -8,6 +8,7 @@
 
 class AActor;
 class UKzCameraModule;
+class UKzCameraProfile;
 class UKzCameraRigComponent;
 class UKzSplineFollowerComponent;
 
@@ -154,7 +155,11 @@ struct KZGAMEPLAY_API FKzCameraLayerSettings
 {
 	GENERATED_BODY()
 
-	/** Each module replaces the one of its kind from the layers below. */
+	/** A preset under Modules: a module there replaces the profile's of its kind. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera")
+	TObjectPtr<UKzCameraProfile> Profile;
+
+	/** Each module replaces the one of its kind from the layers below, and from Profile. */
 	UPROPERTY(EditAnywhere, Instanced, BlueprintReadWrite, Category = "Camera")
 	TArray<TObjectPtr<UKzCameraModule>> Modules;
 

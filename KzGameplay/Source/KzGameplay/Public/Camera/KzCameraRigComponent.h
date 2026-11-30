@@ -13,6 +13,7 @@ class AKzCameraVolume;
 class AKzStandIn;
 class UCameraComponent;
 class UKzCameraModule;
+class UKzCameraProfile;
 class UKzSplineFollowerComponent;
 
 /**
@@ -42,7 +43,11 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera Rig", meta = (ClampMin = "0", Units = "Centimeters"))
 	float TeleportDistance = 1000.0f;
 
-	/** The base layer, always on. */
+	/** A preset under Modules: a module there replaces the profile's of its kind. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Camera Rig")
+	TObjectPtr<UKzCameraProfile> Profile;
+
+	/** The base layer, always on, over Profile. */
 	UPROPERTY(EditAnywhere, Instanced, BlueprintReadOnly, Category = "Camera Rig")
 	TArray<TObjectPtr<UKzCameraModule>> Modules;
 
@@ -105,8 +110,17 @@ public:
 
 	struct FLayer : Kz::FBlendLayer
 	{
+		/** As pushed, so the modules can be taken again when edited. */
+		FKzCameraLayerSettings Settings;
+
+		/** Settings' profile and modules, one per kind; the ones with state, and the profile's, copied for this rig. */
 		TArray<TObjectPtr<UKzCameraModule>> Modules;
+
+		bool bModulesChanged = false;
 	};
+
+	/** The base modules in use: Profile's and Modules, one per kind. */
+	const TArray<TObjectPtr<UKzCameraModule>>& GetBaseModules() const { return BaseModules; }
 
 	/** The layers from the lowest priority to the highest, with their weights. For the camera debugger. */
 	TArray<FLayer*> GetLayers() { return Layers.GetOrdered(); }
@@ -119,6 +133,11 @@ public:
 
 private:
 	Kz::TBlendLayers<FLayer> Layers;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UKzCameraModule>> BaseModules;
+
+	bool bBaseModulesChanged = true;
 
 	TWeakObjectPtr<UKzSplineFollowerComponent> Follower;
 	TWeakObjectPtr<UCameraComponent> Camera;
@@ -137,6 +156,15 @@ private:
 	bool bWokeClean = false;
 
 	UCameraComponent* FindCamera();
+
+	/** Takes again the base modules and the layers' when their profile, their source or the rig were edited. */
+	void RefreshModules();
+
+#if WITH_EDITOR
+	FDelegateHandle ObjectChangedHandle;
+
+	void OnObjectChanged(UObject* Object, FPropertyChangedEvent& Event);
+#endif
 
 	/** One frame of the rig: focus, anchor, the rest of the modules, and the pose on the camera. */
 	void UpdateRig(float DeltaTime);

@@ -4,7 +4,9 @@
 #include "Actors/KzStandIn.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/KzCameraDirector.h"
+#include "Camera/KzCameraMarker.h"
 #include "Camera/KzCameraModule.h"
+#include "Camera/KzCameraProfile.h"
 #include "Camera/KzCameraVolume.h"
 #include "CineCameraComponent.h"
 #include "Components/KzSplineFollowerComponent.h"
@@ -17,6 +19,52 @@
 #include "GameFramework/WorldSettings.h"
 
 uint64 UKzCameraRigComponent::DebuggerFrame = 0;
+
+namespace
+{
+	/** A module copied for one rig: never saved or copied along with it. */
+	UKzCameraModule* CopyModule(UKzCameraModule* Module, UObject* Outer)
+	{
+		UKzCameraModule* Copy = DuplicateObject(Module, Outer);
+		Copy->SetFlags(RF_Transient);
+		return Copy;
+	}
+
+	/**
+	 * Own modules first, then the profile's kinds they don't have. Every profile module is copied into Outer, so rigs don't share
+	 * their memory and they resolve points against the camera, not the asset; own modules only when they have state and bCopyOwnWithState.
+	 */
+	void ResolveModules(const UKzCameraProfile* Profile, const TArray<TObjectPtr<UKzCameraModule>>& Own, bool bCopyOwnWithState, UObject* Outer, TArray<TObjectPtr<UKzCameraModule>>& Out)
+	{
+		Out.Reset();
+		for (UKzCameraModule* Module : Own)
+		{
+			if (Module)
+			{
+				Out.Add(bCopyOwnWithState && Module->HasState() ? CopyModule(Module, Outer) : Module);
+			}
+		}
+
+		if (!Profile) return;
+
+		for (UKzCameraModule* Module : Profile->Modules)
+		{
+			const UClass* SlotClass = Module ? Module->GetSlotClass() : nullptr;
+			if (SlotClass && !Out.ContainsByPredicate([SlotClass](const UKzCameraModule* Other) { return Other->GetSlotClass() == SlotClass; }))
+			{
+				Out.Add(CopyModule(Module, Outer));
+			}
+		}
+	}
+
+	/** The layer settings a level source has now, to take them again once edited. Layers from Blueprint keep the ones they were pushed with. */
+	const FKzCameraLayerSettings* FindSourceSettings(const UObject* Source)
+	{
+		if (const AKzCameraVolume* Volume = Cast<AKzCameraVolume>(Source)) return &Volume->Layer;
+		if (const AKzCameraMarker* Marker = Cast<AKzCameraMarker>(Source)) return &Marker->Layer;
+		return nullptr;
+	}
+}
 
 UKzCameraRigComponent::UKzCameraRigComponent()
 {
@@ -32,7 +80,13 @@ void UKzCameraRigComponent::OnRegister()
 	Super::OnRegister();
 
 	bPendingTeleport = true;
+	bBaseModulesChanged = true;
 	Camera.Reset();
+
+#if WITH_EDITOR
+	// Editing a profile, a volume or a marker changes what an active layer brings, at once.
+	ObjectChangedHandle = FCoreUObjectDelegates::OnObjectPropertyChanged.AddUObject(this, &UKzCameraRigComponent::OnObjectChanged);
+#endif
 
 	// A follower that moves on its own leaves the root before the rig hangs from it.
 	Follower = GetOwner() ? GetOwner()->FindComponentByClass<UKzSplineFollowerComponent>() : nullptr;
@@ -50,6 +104,10 @@ void UKzCameraRigComponent::OnRegister()
 
 void UKzCameraRigComponent::OnUnregister()
 {
+#if WITH_EDITOR
+	FCoreUObjectDelegates::OnObjectPropertyChanged.Remove(ObjectChangedHandle);
+#endif
+
 	if (UKzRegistrySubsystem* Registry = UKzRegistrySubsystem::Get(this))
 	{
 		Registry->Unregister(this);
@@ -114,6 +172,8 @@ void UKzCameraRigComponent::AddReferencedObjects(UObject* InThis, FReferenceColl
 	CastChecked<UKzCameraRigComponent>(InThis)->Layers.ForEach([&Collector](FLayer& Layer)
 	{
 		Collector.AddReferencedObjects(Layer.Modules);
+		Collector.AddReferencedObject(Layer.Settings.Profile);
+		Collector.AddReferencedObjects(Layer.Settings.Modules);
 	});
 }
 
@@ -122,13 +182,8 @@ void UKzCameraRigComponent::PushLayer(UObject* Source, const FKzCameraLayerSetti
 	if (!Source) return;
 
 	FLayer Layer;
-	for (UKzCameraModule* Module : Settings.Modules)
-	{
-		if (Module)
-		{
-			Layer.Modules.Add(Module->HasState() ? DuplicateObject(Module, this) : Module);
-		}
-	}
+	Layer.Settings = Settings;
+	ResolveModules(Settings.Profile, Settings.Modules, true, this, Layer.Modules);
 
 	const float BlendTime = Settings.bOverrideBlendTime ? Settings.BlendTime : DefaultBlendTime;
 	if (!Layers.IsActive(Source) && GetWorld() && GetWorld()->IsGameWorld())
@@ -224,8 +279,47 @@ void UKzCameraRigComponent::TickComponent(float DeltaTime, ELevelTick TickType, 
 	UpdateRig(DeltaTime);
 }
 
+void UKzCameraRigComponent::RefreshModules()
+{
+	if (bBaseModulesChanged)
+	{
+		bBaseModulesChanged = false;
+		ResolveModules(Profile, Modules, false, this, BaseModules);
+	}
+
+	Layers.ForEach([this](FLayer& Layer)
+	{
+		if (!Layer.bModulesChanged) return;
+		Layer.bModulesChanged = false;
+
+		if (const FKzCameraLayerSettings* Current = FindSourceSettings(Layer.Source.Get()))
+		{
+			Layer.Settings = *Current;
+		}
+		ResolveModules(Layer.Settings.Profile, Layer.Settings.Modules, true, this, Layer.Modules);
+	});
+}
+
+#if WITH_EDITOR
+void UKzCameraRigComponent::OnObjectChanged(UObject* Object, FPropertyChangedEvent& Event)
+{
+	if (!Object) return;
+
+	// The object itself or something in it, such as a module of a profile or of a volume's layer.
+	const auto Touches = [Object](const UObject* Owner) { return Owner && (Object == Owner || Object->IsIn(Owner)); };
+
+	bBaseModulesChanged |= Touches(this) || Touches(Profile);
+	Layers.ForEach([&Touches](FLayer& Layer)
+	{
+		Layer.bModulesChanged |= Touches(Layer.Source.Get()) || Touches(Layer.Settings.Profile);
+	});
+}
+#endif
+
 void UKzCameraRigComponent::UpdateRig(float DeltaTime)
 {
+	RefreshModules();
+
 	UCameraComponent* CameraComponent = FindCamera();
 	UKzSplineFollowerComponent* SplineFollower = Follower.Get();
 	const USceneComponent* Parent = GetAttachParent();
@@ -385,7 +479,7 @@ void UKzCameraRigComponent::EvaluateStages(EKzCameraStage First, EKzCameraStage 
 		}
 	};
 
-	AddSlots(Modules);
+	AddSlots(BaseModules);
 	for (const FLayer* Layer : OrderedLayers)
 	{
 		AddSlots(Layer->Modules);
@@ -421,7 +515,7 @@ FKzCameraPose UKzCameraRigComponent::EvaluateSlot(const UClass* SlotClass, const
 	};
 
 	// Every module of the kind works from the same input; the layers above blend over the ones below.
-	UKzCameraModule* BaseModule = FindModule(Modules);
+	UKzCameraModule* BaseModule = FindModule(BaseModules);
 	FKzCameraPose Out = BaseModule ? BaseModule->Evaluate(Context, Pose) : Pose;
 	OutTop = BaseModule;
 

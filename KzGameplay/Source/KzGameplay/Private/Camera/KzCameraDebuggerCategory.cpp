@@ -6,6 +6,7 @@
 #include "Actors/KzAlphaVolume.h"
 #include "Camera/KzCameraDirector.h"
 #include "Camera/KzCameraModule.h"
+#include "Camera/KzCameraProfile.h"
 #include "Camera/KzCameraRigComponent.h"
 #include "Camera/KzCameraVolume.h"
 #include "Camera/KzCameraZone.h"
@@ -133,6 +134,11 @@ namespace
 				State.Add(TEXT("clears previous"));
 			}
 
+			if (Layer.Settings.Profile)
+			{
+				State.Add(FString::Printf(TEXT("profile %s"), *Layer.Settings.Profile->GetName()));
+			}
+
 			TArray<FString> Modules;
 			for (const UKzCameraModule* Module : Layer.Modules)
 			{
@@ -169,7 +175,7 @@ namespace
 			}
 		};
 
-		AddSlots(Rig.Modules);
+		AddSlots(Rig.GetBaseModules());
 		for (const FLayer* Layer : Layers)
 		{
 			AddSlots(Layer->Modules);
@@ -190,7 +196,7 @@ namespace
 				bCovered = Layer.Weight >= 1.0f - KINDA_SMALL_NUMBER;
 				Sources.Add(bCovered ? Describe(Layer.Source.Get()) : FString::Printf(TEXT("%s %.0f%%"), *Describe(Layer.Source.Get()), Layer.Weight * 100.0f));
 			}
-			if (!bCovered && HasSlot(Rig.Modules, Slot.Class))
+			if (!bCovered && HasSlot(Rig.GetBaseModules(), Slot.Class))
 			{
 				Sources.Add(TEXT("rig"));
 			}
@@ -265,7 +271,8 @@ void FKzCameraDebuggerCategory::DrawData(APlayerController* OwnerPC, FGameplayDe
 
 		const AActor* Target = Rig->GetTarget();
 		const float FocusDistance = Target ? FVector::Dist(Rig->GetFocus(), Target->GetActorLocation()) : 0.0f;
-		CanvasContext.Printf(TEXT("{green}Setup of {white}%s   {green}Target {white}%s   {green}Focus {white}%.0f cm from it"), *Describe(Rig), *Describe(Target), FocusDistance);
+		const FString RigProfile = Rig->Profile ? FString::Printf(TEXT(" (profile %s)"), *Rig->Profile->GetName()) : FString();
+		CanvasContext.Printf(TEXT("{green}Setup of {white}%s%s   {green}Target {white}%s   {green}Focus {white}%.0f cm from it"), *Describe(Rig), *RigProfile, *Describe(Target), FocusDistance);
 
 		const TArray<FLayer*> Layers = Rig->GetLayers();
 		DrawLayers(CanvasContext, Layers, Target);
