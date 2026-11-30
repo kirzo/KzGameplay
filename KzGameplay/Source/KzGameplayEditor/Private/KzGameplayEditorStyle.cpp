@@ -69,6 +69,7 @@ FKzGameplayEditorStyle::FKzGameplayEditorStyle()
 		{ TEXT("KzItemFragment_InitialStats"), TEXT("InitialStats") },
 		{ TEXT("KzItemFragment_Equippable"), TEXT("EquipmentLayout") },
 		{ TEXT("KzItemFragment_Storable"), TEXT("Inventory") },
+		{ TEXT("KzItemFragment_Mass"), TEXT("Mass") },
 	};
 	for (const auto& Pair : Fragments)
 	{
