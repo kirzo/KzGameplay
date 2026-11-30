@@ -72,7 +72,7 @@ What a cinematic or a conversation takes away from gameplay while it lasts, per 
 ### 🎒 Fragment-Based Inventory & Items
 A data-driven item architecture using `UPrimaryDataAsset` definitions and modular fragments.
 
-* **Item Definitions & Fragments:** Define base items (`UKzItemDefinition`) and extend their functionality using interchangeable fragments like `Storable`, `Equippable`, `InitialStats`, and `MeleeWeapon`.
+* **Item Definitions & Fragments:** Define base items (`UKzItemDefinition`) and extend their functionality using interchangeable fragments like `Storable`, `Equippable`, `InitialStats`, `MeleeWeapon`, and `Mass`, what the item weighs on whoever carries it.
 * **Instanced Data:** `FKzItemInstance` bridges static data with runtime state (quantity, dynamic stats, spawned actors).
 * **Networked Inventory:** `UKzInventoryComponent` handles stack sizes, capacity, and replication with FastArray serialization for item stats.
 
