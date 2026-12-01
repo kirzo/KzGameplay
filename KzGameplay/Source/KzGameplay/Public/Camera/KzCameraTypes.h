@@ -60,7 +60,10 @@ enum class EKzCameraSpace : uint8
 	/** The view, as last aimed: X where it looks, Y its right. */
 	Camera,
 
-	World
+	World,
+
+	/** The follower's spline where the camera hangs from it: X toward the spline's end, Y its right. Without a spline, Reference. */
+	Spline
 };
 
 /** What the camera looks like this frame. Modules take it and return it changed. */

@@ -78,6 +78,17 @@ namespace
 		return Point;
 	}
 
+	/** Rotation of the follower's spline at the point the camera hangs from; without a spline, the reference's. */
+	FQuat GetSplineRotation(const FKzCameraContext& Context)
+	{
+		const UKzSplineFollowerComponent* SplineFollower = Context.Follower;
+		const USplineComponent* Spline = SplineFollower ? SplineFollower->GetSpline() : nullptr;
+		if (!Spline) return Context.Reference.GetRotation();
+
+		const float Distance = UKzSplineFollowerComponent::FindClosestDistance(Spline, Context.Reference.GetLocation(), 0, SplineFollower->GetCurrentDistance());
+		return Spline->GetQuaternionAtDistanceAlongSpline(Distance, ESplineCoordinateSpace::World);
+	}
+
 	/** Moves a point towards Goal, stopping at the blocking shapes in the way and sliding along them with what is left of the move. */
 	FVector Sweep(FVector Point, FVector Goal, TConstArrayView<FLimitShape> Blockers)
 	{
@@ -176,7 +187,21 @@ FQuat UKzCameraModule_DeadZone::GetAxes(const FKzCameraContext& Context) const
 		return ViewRotation.Quaternion();
 	}
 
-	const double BaseYaw = Space == EKzCameraSpace::World ? 0.0 : Space == EKzCameraSpace::Reference ? Context.Reference.Rotator().Yaw : ViewRotation.Yaw;
+	double BaseYaw = 0.0;
+	switch (Space)
+	{
+	case EKzCameraSpace::Reference:
+		BaseYaw = Context.Reference.Rotator().Yaw;
+		break;
+	case EKzCameraSpace::Camera:
+		BaseYaw = ViewRotation.Yaw;
+		break;
+	case EKzCameraSpace::World:
+		break;
+	case EKzCameraSpace::Spline:
+		BaseYaw = GetSplineRotation(Context).Rotator().Yaw;
+		break;
+	}
 	return FRotator(0.0, BaseYaw + Yaw, 0.0).Quaternion();
 }
 
@@ -671,6 +696,9 @@ FKzCameraPose UKzCameraModule_PositionOffset::Evaluate_Implementation(const FKzC
 		break;
 	case EKzCameraSpace::World:
 		Result.Location += Offset;
+		break;
+	case EKzCameraSpace::Spline:
+		Result.Location += GetSplineRotation(Context).RotateVector(Offset);
 		break;
 	}
 

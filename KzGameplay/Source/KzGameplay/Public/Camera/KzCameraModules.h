@@ -106,7 +106,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dead Zone")
 	EKzCameraDeadZoneShape Shape = EKzCameraDeadZoneShape::Box;
 
-	/** What a level box turns from: the view (Camera), the point the camera hangs from (Reference) or the world. */
+	/** What a level box turns from: the view (Camera), the point the camera hangs from (Reference), the spline there (Spline) or the world. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dead Zone", meta = (EditCondition = "Alignment == EKzCameraDeadZoneAlignment::Level", EditConditionHides))
 	EKzCameraSpace Space = EKzCameraSpace::Camera;
 
