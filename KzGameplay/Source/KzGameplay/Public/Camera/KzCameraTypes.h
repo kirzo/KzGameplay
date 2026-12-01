@@ -56,7 +56,10 @@ enum class EKzCameraSpace : uint8
 {
 	/** The frame of the point the camera hangs from. */
 	Reference,
+
+	/** The view, as last aimed: X where it looks, Y its right. */
 	Camera,
+
 	World
 };
 
