@@ -311,12 +311,15 @@ protected:
 	virtual FKzCameraPose Evaluate_Implementation(const FKzCameraContext& Context, const FKzCameraPose& Pose) override;
 };
 
+/** Moves the camera after the Arm: an offset along the view adds to its length. */
 UCLASS(meta = (DisplayName = "Position Offset"))
 class KZGAMEPLAY_API UKzCameraModule_PositionOffset : public UKzCameraModule
 {
 	GENERATED_BODY()
 
 public:
+	UKzCameraModule_PositionOffset();
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Position Offset")
 	FVector Offset = FVector::ZeroVector;
 

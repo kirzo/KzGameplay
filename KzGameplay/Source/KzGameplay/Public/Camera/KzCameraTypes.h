@@ -36,6 +36,9 @@ enum class EKzCameraStage : uint8
 	/** Sets how far the camera stays from the focus. */
 	Distance,
 
+	/** Moves the camera by set amounts on top of where the stages before left it, so they add to a Distance instead of being undone by it. */
+	Offset,
+
 	/** Points the camera, replacing its rotation. */
 	Aim,
 

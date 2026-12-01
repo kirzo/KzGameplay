@@ -651,6 +651,11 @@ FKzCameraPose UKzCameraModule_Follow::Evaluate_Implementation(const FKzCameraCon
 	return Result;
 }
 
+UKzCameraModule_PositionOffset::UKzCameraModule_PositionOffset()
+{
+	Stage = EKzCameraStage::Offset;
+}
+
 FKzCameraPose UKzCameraModule_PositionOffset::Evaluate_Implementation(const FKzCameraContext& Context, const FKzCameraPose& Pose)
 {
 	FKzCameraPose Result = Pose;
