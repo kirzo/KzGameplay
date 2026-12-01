@@ -319,6 +319,7 @@ void UKzCameraRigComponent::OnObjectChanged(UObject* Object, FPropertyChangedEve
 void UKzCameraRigComponent::UpdateRig(float DeltaTime)
 {
 	RefreshModules();
+	++UpdateCount;
 
 	UCameraComponent* CameraComponent = FindCamera();
 	UKzSplineFollowerComponent* SplineFollower = Follower.Get();
@@ -525,6 +526,16 @@ FKzCameraPose UKzCameraRigComponent::EvaluateSlot(const UClass* SlotClass, const
 
 		if (UKzCameraModule* Module = FindModule(Layer->Modules))
 		{
+			// A copy that wasn't running, new or hidden until now, takes over the memory of the one below instead of starting afresh mid-blend.
+			if (Module->HasState())
+			{
+				if (OutTop && Module->LastUpdate + 1 < UpdateCount)
+				{
+					Module->InheritState(OutTop);
+				}
+				Module->LastUpdate = UpdateCount;
+			}
+
 			Out = FKzCameraPose::Blend(Out, Module->Evaluate(Context, Pose), Layer->Weight);
 			OutTop = Module;
 		}

@@ -141,6 +141,7 @@ public:
 
 protected:
 	virtual FKzCameraPose Evaluate_Implementation(const FKzCameraContext& Context, const FKzCameraPose& Pose) override;
+	virtual void InheritState_Implementation(const UKzCameraModule* From) override;
 
 private:
 	FVector Center = FVector::ZeroVector;
@@ -202,6 +203,7 @@ public:
 
 protected:
 	virtual FKzCameraPose Evaluate_Implementation(const FKzCameraContext& Context, const FKzCameraPose& Pose) override;
+	virtual void InheritState_Implementation(const UKzCameraModule* From) override;
 
 private:
 	float IdleTime = 0.0f;
@@ -230,6 +232,7 @@ public:
 
 protected:
 	virtual FKzCameraPose Evaluate_Implementation(const FKzCameraContext& Context, const FKzCameraPose& Pose) override;
+	virtual void InheritState_Implementation(const UKzCameraModule* From) override;
 
 private:
 	/** The focus as the limits left it last frame, outside every blocking shape. */
@@ -261,6 +264,7 @@ public:
 
 protected:
 	virtual FKzCameraPose Evaluate_Implementation(const FKzCameraContext& Context, const FKzCameraPose& Pose) override;
+	virtual void InheritState_Implementation(const UKzCameraModule* From) override;
 
 private:
 	FVector Position = FVector::ZeroVector;

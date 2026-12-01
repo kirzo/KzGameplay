@@ -29,6 +29,13 @@ public:
 	UFUNCTION(BlueprintNativeEvent, Category = "Camera Module")
 	bool HasState() const;
 
+	/**
+	 * Takes over the memory of From, the module of its kind in effect right below it, as this one starts working in a layer:
+	 * a new layer, or one weighing again after another hid it. By default it starts afresh.
+	 */
+	UFUNCTION(BlueprintNativeEvent, Category = "Camera Module")
+	void InheritState(const UKzCameraModule* From);
+
 	UClass* GetSlotClass() const;
 
 	/**
@@ -48,4 +55,11 @@ protected:
 	virtual FKzCameraPose Evaluate_Implementation(const FKzCameraContext& Context, const FKzCameraPose& Pose) { return Pose; }
 	virtual EKzCameraStage GetStage_Implementation() const { return Stage; }
 	virtual bool HasState_Implementation() const { return bHasState; }
+	virtual void InheritState_Implementation(const UKzCameraModule* From) {}
+
+private:
+	friend class UKzCameraRigComponent;
+
+	/** The rig update this copy last ran in. One that missed the last update inherits before running again. */
+	uint32 LastUpdate = 0;
 };

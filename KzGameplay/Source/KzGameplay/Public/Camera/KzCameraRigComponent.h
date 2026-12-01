@@ -150,6 +150,9 @@ private:
 
 	bool bPendingTeleport = true;
 
+	/** Counts the updates, so a layer's module copy can tell it missed the last one. */
+	uint32 UpdateCount = 0;
+
 	TSet<TObjectKey<AKzCameraVolume>> IgnoredVolumes;
 
 	/** Woke without the target jumping: the next volume update ignores the volumes the target is in. */

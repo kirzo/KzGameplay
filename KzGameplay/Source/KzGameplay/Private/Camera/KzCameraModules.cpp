@@ -120,6 +120,17 @@ UKzCameraModule_DeadZone::UKzCameraModule_DeadZone()
 	bHasState = true;
 }
 
+void UKzCameraModule_DeadZone::InheritState_Implementation(const UKzCameraModule* From)
+{
+	const ThisClass* Other = Cast<ThisClass>(From);
+	if (!Other || !Other->bInitialized) return;
+
+	Center = Other->Center;
+	Velocity = Other->Velocity;
+	Braking = Other->Braking;
+	bInitialized = true;
+}
+
 FVector UKzCameraModule_DeadZone::GetHalfSize(const FKzCameraContext& Context, const FQuat& Axes) const
 {
 	const bool bLevel = Alignment == EKzCameraDeadZoneAlignment::Level;
@@ -304,6 +315,18 @@ UKzCameraModule_LookAhead::UKzCameraModule_LookAhead()
 	bHasState = true;
 }
 
+void UKzCameraModule_LookAhead::InheritState_Implementation(const UKzCameraModule* From)
+{
+	const ThisClass* Other = Cast<ThisClass>(From);
+	if (!Other || !Other->bInitialized) return;
+
+	IdleTime = Other->IdleTime;
+	DesiredLead = Other->DesiredLead;
+	Lead = Other->Lead;
+	Rate = Other->Rate;
+	bInitialized = true;
+}
+
 FKzCameraPose UKzCameraModule_LookAhead::Evaluate_Implementation(const FKzCameraContext& Context, const FKzCameraPose& Pose)
 {
 	FVector Velocity = FVector::ZeroVector;
@@ -425,6 +448,15 @@ UKzCameraModule_Limits::UKzCameraModule_Limits()
 	bHasState = true;
 }
 
+void UKzCameraModule_Limits::InheritState_Implementation(const UKzCameraModule* From)
+{
+	const ThisClass* Other = Cast<ThisClass>(From);
+	if (!Other || !Other->bInitialized) return;
+
+	Position = Other->Position;
+	bInitialized = true;
+}
+
 FKzCameraPose UKzCameraModule_Limits::Evaluate_Implementation(const FKzCameraContext& Context, const FKzCameraPose& Pose)
 {
 	FVector Goal = Pose.Focus;
@@ -509,6 +541,16 @@ UKzCameraModule_Lag::UKzCameraModule_Lag()
 {
 	Stage = EKzCameraStage::Smooth;
 	bHasState = true;
+}
+
+void UKzCameraModule_Lag::InheritState_Implementation(const UKzCameraModule* From)
+{
+	const ThisClass* Other = Cast<ThisClass>(From);
+	if (!Other || !Other->bInitialized) return;
+
+	Position = Other->Position;
+	Velocity = Other->Velocity;
+	bInitialized = true;
 }
 
 FKzCameraPose UKzCameraModule_Lag::Evaluate_Implementation(const FKzCameraContext& Context, const FKzCameraPose& Pose)
