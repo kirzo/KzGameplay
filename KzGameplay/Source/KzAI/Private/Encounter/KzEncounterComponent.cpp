@@ -23,6 +23,7 @@
 #include "GameFramework/Pawn.h"
 #include "HAL/IConsoleManager.h"
 #include "TimerManager.h"
+#include "UObject/UObjectIterator.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogKzEncounter, Log, All);
 
@@ -533,9 +534,22 @@ void UKzEncounterComponent::ReleaseHeld()
 
 void UKzEncounterComponent::SetLimitsEnabled(bool bEnabled)
 {
+	const auto IsSharedWithActive = [this](AActor* Limit)
+	{
+		for (TObjectIterator<UKzEncounterComponent> It; It; ++It)
+		{
+			if (*It != this && It->GetWorld() == GetWorld() && It->State == EKzEncounterState::Active && It->Limits.Contains(Limit))
+			{
+				return true;
+			}
+		}
+		return false;
+	};
+
 	for (AActor* Limit : Limits)
 	{
-		if (!Limit)
+		// The last active encounter with it turns it off
+		if (!Limit || (!bEnabled && IsSharedWithActive(Limit)))
 		{
 			continue;
 		}

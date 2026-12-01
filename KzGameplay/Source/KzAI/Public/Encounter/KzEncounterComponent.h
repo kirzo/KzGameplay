@@ -76,8 +76,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FKzEncounterEndedSignature);
 /**
  * A fight in one place: enemies already there and waves that come through spawn points, fighting in a combat of their own.
  * It starts when its Sensor.Encounter sensor senses something, when one of its enemies engages, or from Blueprint, and ends once every
- * enemy is defeated, when End When is met, or from Blueprint. Its Limits are only on while it is active. An enemy is defeated once it
- * has State.Dead or is destroyed. LogKzEncounter tells what it does; kz.Encounter.Draw shows its state over it.
+ * enemy is defeated, when End When is met, or from Blueprint. Its Limits are only on while it is active, or another with them. An enemy
+ * is defeated once it has State.Dead or is destroyed. LogKzEncounter tells what it does; kz.Encounter.Draw shows its state over it.
  */
 UCLASS(ClassGroup = (KzAI), meta = (BlueprintSpawnableComponent))
 class KZAI_API UKzEncounterComponent : public USceneComponent
@@ -138,7 +138,10 @@ public:
 	UPROPERTY(EditAnywhere, Category = "End", meta = (DisplayName = "End Action"))
 	FScriptableAction EndAction;
 
-	/** Only there while it is active. Kz Toggleable actors switch themselves, such as camera limits; others only show and collide then, such as blocking volumes. */
+	/**
+	 * Only there while it, or another encounter that has them too, is active. Kz Toggleable actors switch themselves, such as camera limits;
+	 * others only show and collide then, such as blocking volumes.
+	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Limits")
 	TArray<TObjectPtr<AActor>> Limits;
 
