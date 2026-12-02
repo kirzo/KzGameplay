@@ -185,8 +185,8 @@ public:
 };
 
 /**
- * While it lasts, the mesh's owner is pushed along the ground the way the blow it reacts to travels, Distance times that hit's Knockback, spread over the
- * window. Outside a reaction it is pushed straight back. Walls stop it.
+ * While it lasts, the mesh's owner is pushed along the ground the way the blow it reacts to travels, a Distance picked when it opens times that hit's
+ * Knockback, spread over the window. Outside a reaction it is pushed straight back. Walls stop it.
  */
 UCLASS(meta = (DisplayName = "Knockback Window"))
 class KZGAMEPLAY_API UKzAnimNotifyState_KnockbackWindow : public UKzAnimNotifyState_Displacement
@@ -196,12 +196,20 @@ class KZGAMEPLAY_API UKzAnimNotifyState_KnockbackWindow : public UKzAnimNotifySt
 public:
 	UKzAnimNotifyState_KnockbackWindow();
 
-	/** How far a hit with Knockback 1 pushes over the whole window. */
-	UPROPERTY(EditAnywhere, Category = "Knockback Window", meta = (ClampMin = "0", Units = "Centimeters"))
-	float Distance = 50.0f;
+	/** How far a hit with Knockback 1 pushes over the whole window, in centimeters: each time the window opens, somewhere between Min and Max. */
+	UPROPERTY(EditAnywhere, Category = "Knockback Window", meta = (DisplayName = "Distance"))
+	FFloatInterval DistanceRange = FFloatInterval(45.0f, 55.0f);
 
+	virtual void PostLoad() override;
+	virtual void NotifyBegin(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, float TotalDuration, const FAnimNotifyEventReference& EventReference) override;
 	virtual void NotifyTick(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, float FrameDeltaTime, const FAnimNotifyEventReference& EventReference) override;
+	virtual void NotifyEnd(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, const FAnimNotifyEventReference& EventReference) override;
 	virtual FString GetNotifyName_Implementation() const override;
+
+private:
+	/** Windows saved with a single distance, before the range: PostLoad gives it to both ends. */
+	UPROPERTY()
+	float Distance_DEPRECATED = -1.0f;
 };
 
 /** While it lasts, the mesh's owner moves Distance forward, spread over the window, so any montage can step without root motion. Walls stop it. */

@@ -38,6 +38,9 @@ namespace
 	using FKzWindowKey = TPair<TObjectKey<USkeletalMeshComponent>, TObjectKey<UAnimNotifyState>>;
 	TMap<FKzWindowKey, float> WindowTimes;
 
+	/** Per mesh, the distance each Knockback Window open on it picked as it opened. */
+	TMap<FKzWindowKey, float> KnockbackDistances;
+
 	/** The area under the curve from From to To, sampled halfway through Steps equal steps. */
 	float IntegrateCurve(const FRichCurve& Curve, float From, float To, int32 Steps)
 	{
@@ -322,6 +325,23 @@ UKzAnimNotifyState_KnockbackWindow::UKzAnimNotifyState_KnockbackWindow()
 #endif
 }
 
+void UKzAnimNotifyState_KnockbackWindow::PostLoad()
+{
+	Super::PostLoad();
+
+	if (Distance_DEPRECATED >= 0.0f)
+	{
+		DistanceRange = FFloatInterval(Distance_DEPRECATED, Distance_DEPRECATED);
+		Distance_DEPRECATED = -1.0f;
+	}
+}
+
+void UKzAnimNotifyState_KnockbackWindow::NotifyBegin(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, float TotalDuration, const FAnimNotifyEventReference& EventReference)
+{
+	Super::NotifyBegin(MeshComp, Animation, TotalDuration, EventReference);
+	KnockbackDistances.Add(FKzWindowKey(MeshComp, this), FMath::FRandRange(DistanceRange.Min, DistanceRange.Max));
+}
+
 void UKzAnimNotifyState_KnockbackWindow::NotifyTick(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, float FrameDeltaTime, const FAnimNotifyEventReference& EventReference)
 {
 	Super::NotifyTick(MeshComp, Animation, FrameDeltaTime, EventReference);
@@ -341,12 +361,22 @@ void UKzAnimNotifyState_KnockbackWindow::NotifyTick(USkeletalMeshComponent* Mesh
 	{
 		Direction = -Owner->GetActorForwardVector();
 	}
-	UKzCombatLibrary::MoveBy(*Owner, Direction * (Distance * Scale * TickShare(MeshComp, FrameDeltaTime, Duration)));
+	const float* Picked = KnockbackDistances.Find(FKzWindowKey(MeshComp, this));
+	const float Pushed = Picked ? *Picked : DistanceRange.Min;
+	UKzCombatLibrary::MoveBy(*Owner, Direction * (Pushed * Scale * TickShare(MeshComp, FrameDeltaTime, Duration)));
+}
+
+void UKzAnimNotifyState_KnockbackWindow::NotifyEnd(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, const FAnimNotifyEventReference& EventReference)
+{
+	Super::NotifyEnd(MeshComp, Animation, EventReference);
+	KnockbackDistances.Remove(FKzWindowKey(MeshComp, this));
 }
 
 FString UKzAnimNotifyState_KnockbackWindow::GetNotifyName_Implementation() const
 {
-	return FString::Printf(TEXT("Knockback %.0f"), Distance);
+	return FMath::IsNearlyEqual(DistanceRange.Min, DistanceRange.Max)
+		? FString::Printf(TEXT("Knockback %.0f"), DistanceRange.Min)
+		: FString::Printf(TEXT("Knockback %.0f-%.0f"), DistanceRange.Min, DistanceRange.Max);
 }
 
 UKzAnimNotifyState_MoveWindow::UKzAnimNotifyState_MoveWindow()
