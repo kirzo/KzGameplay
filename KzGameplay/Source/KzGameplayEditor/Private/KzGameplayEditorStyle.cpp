@@ -60,6 +60,12 @@ FKzGameplayEditorStyle::FKzGameplayEditorStyle()
 		{ TEXT("ScriptableTask_RemoveFact"), TEXT("ScriptableTask_RemoveFact") },
 		{ TEXT("ScriptableCondition_Fact"), TEXT("ScriptableCondition_Fact") },
 		{ TEXT("ScriptableCondition_FactsMatchQuery"), TEXT("ScriptableCondition_FactsMatchQuery") },
+		{ TEXT("ScriptableTask_ActivateCheckpoint"), TEXT("ScriptableTask_ActivateCheckpoint") },
+		{ TEXT("ScriptableTask_RestartFromCheckpoint"), TEXT("ScriptableTask_RestartFromCheckpoint") },
+		{ TEXT("ScriptableTask_TravelToCheckpoint"), TEXT("ScriptableTask_TravelToCheckpoint") },
+		{ TEXT("ScriptableCondition_IsCurrentCheckpoint"), TEXT("ScriptableCondition_IsCurrentCheckpoint") },
+		{ TEXT("ScriptableTask_ForgetSaveGroup"), TEXT("ScriptableTask_ForgetSaveGroup") },
+		{ TEXT("ScriptableTask_SaveGame"), TEXT("Save") },
 	};
 	for (const auto& Pair : ScriptableObjects)
 	{
@@ -141,6 +147,10 @@ FKzGameplayEditorStyle::FKzGameplayEditorStyle()
 	Set("ClassIcon.KzEncounter", new FSlateVectorImageBrush(RootToContentDir(TEXT("Icons/Encounter"), TEXT(".svg")), FVector2D(16.0f, 16.0f)));
 	Set("ClassThumbnail.KzEncounter", new FSlateVectorImageBrush(RootToContentDir(TEXT("Icons/EncounterColor"), TEXT(".svg")), FVector2D(64.0f, 64.0f)));
 	Set("ClassIcon.KzEncounterComponent", new FSlateVectorImageBrush(RootToContentDir(TEXT("Icons/Encounter"), TEXT(".svg")), FVector2D(16.0f, 16.0f)));
+
+	// Checkpoints: a pennant on its pole
+	Set("ClassIcon.KzCheckpoint", new FSlateVectorImageBrush(RootToContentDir(TEXT("Icons/Checkpoint"), TEXT(".svg")), FVector2D(16.0f, 16.0f)));
+	Set("ClassThumbnail.KzCheckpoint", new FSlateVectorImageBrush(RootToContentDir(TEXT("Icons/CheckpointColor"), TEXT(".svg")), FVector2D(64.0f, 64.0f)));
 
 	// The Engagement Config asset wears its component's icon
 	Set("ClassIcon.KzEngagementConfig", new FSlateVectorImageBrush(RootToContentDir(TEXT("Icons/Engagement"), TEXT(".svg")), FVector2D(16.0f, 16.0f)));

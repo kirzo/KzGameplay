@@ -3,7 +3,7 @@
 #include "Save/KzSaveComponent.h"
 #include "Save/KzSaveSubsystem.h"
 #include "Engine/World.h"
-#include "Engine/GameInstance.h"
+#include "GameFramework/Actor.h"
 
 UKzSaveComponent::UKzSaveComponent()
 {
@@ -15,40 +15,47 @@ void UKzSaveComponent::InitializeComponent()
 {
 	Super::InitializeComponent();
 
-	// InitializeComponent can run in non-game (editor preview) worlds; only restore during actual play.
+	// Editor previews initialize components too; only play restores.
 	UWorld* World = GetWorld();
 	if (!World || !World->IsGameWorld())
 	{
 		return;
 	}
 
-	// Runs in the actor Initialize phase, before any actor in the level (or this actor, if spawned at runtime) begins play.
-	if (!bHasBeenRestored && UniqueSaveID.IsValid())
+	// Before any actor of the level, or this one if spawned while playing, begins play.
+	UKzSaveSubsystem* Subsystem = UKzSaveSubsystem::Get(this);
+	if (Subsystem && !Subsystem->RegisterComponent(this))
 	{
-		UGameInstance* GameInstance = World->GetGameInstance();
-		if (UKzSaveSubsystem* SaveSubsystem = GameInstance ? GameInstance->GetSubsystem<UKzSaveSubsystem>() : nullptr)
-		{
-			SaveSubsystem->RestoreSingleActor(GetOwner(), this);
-		}
+		GetOwner()->Destroy();
 	}
+}
+
+void UKzSaveComponent::BeginPlay()
+{
+	Super::BeginPlay();
+
+	if (bHasBeenRestored)
+	{
+		OnStateRestored.Broadcast();
+	}
+}
+
+void UKzSaveComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (UKzSaveSubsystem* Subsystem = UKzSaveSubsystem::Get(this))
+	{
+		Subsystem->UnregisterComponent(this, EndPlayReason);
+	}
+
+	Super::EndPlay(EndPlayReason);
 }
 
 void UKzSaveComponent::CaptureState()
 {
-	if (UWorld* World = GetWorld())
+	if (UKzSaveSubsystem* Subsystem = UKzSaveSubsystem::Get(this))
 	{
-		UGameInstance* GameInstance = World->GetGameInstance();
-		if (UKzSaveSubsystem* SaveSubsystem = GameInstance ? GameInstance->GetSubsystem<UKzSaveSubsystem>() : nullptr)
-		{
-			SaveSubsystem->SaveSingleActor(GetOwner());
-		}
+		Subsystem->CaptureComponent(this);
 	}
-}
-
-void UKzSaveComponent::NotifyStateRestored()
-{
-	bHasBeenRestored = true;
-	OnStateRestored.Broadcast();
 }
 
 #if WITH_EDITOR
@@ -56,8 +63,15 @@ void UKzSaveComponent::OnComponentCreated()
 {
 	Super::OnComponentCreated();
 
-	// Generate a new GUID only if we don't have one.
-	if (!UniqueSaveID.IsValid())
+	// Only actors placed in the editor get an id; one spawned while playing has no place to be known by.
+	const UWorld* World = GetWorld();
+	if (IsTemplate() || !World || World->IsGameWorld())
+	{
+		return;
+	}
+
+	const UKzSaveComponent* Archetype = Cast<UKzSaveComponent>(GetArchetype());
+	if (!UniqueSaveID.IsValid() || (Archetype && Archetype != this && Archetype->UniqueSaveID == UniqueSaveID))
 	{
 		UniqueSaveID = FGuid::NewGuid();
 	}
@@ -67,7 +81,7 @@ void UKzSaveComponent::PostDuplicate(bool bDuplicateForPIE)
 {
 	Super::PostDuplicate(bDuplicateForPIE);
 
-	if (!bDuplicateForPIE)
+	if (!bDuplicateForPIE && !IsTemplate())
 	{
 		UniqueSaveID = FGuid::NewGuid();
 	}
@@ -77,7 +91,24 @@ void UKzSaveComponent::PostEditImport()
 {
 	Super::PostEditImport();
 
-	// Pasting imports the copied ID along with everything else.
-	UniqueSaveID = FGuid::NewGuid();
+	// Pasting brings the copied id along.
+	if (!IsTemplate())
+	{
+		UniqueSaveID = FGuid::NewGuid();
+	}
+}
+
+void UKzSaveComponent::PostLoad()
+{
+	Super::PostLoad();
+
+	// Placed before its class had this component: an id from the actor's, the same on every load and kept by the cook.
+	const AActor* Owner = GetOwner();
+	const UKzSaveComponent* Archetype = Cast<UKzSaveComponent>(GetArchetype());
+	const bool bNoID = !UniqueSaveID.IsValid() || (Archetype && Archetype != this && Archetype->UniqueSaveID == UniqueSaveID);
+	if (!IsTemplate() && bNoID && Owner && Owner->GetActorGuid().IsValid())
+	{
+		UniqueSaveID = FGuid::NewDeterministicGuid(Owner->GetActorGuid().ToString() + GetName());
+	}
 }
 #endif

@@ -5,15 +5,13 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "Components/KzComponentReference.h"
+#include "GameplayTagContainer.h"
 #include "KzSaveComponent.generated.h"
 
-/** Delegate to notify Blueprints and other components that data has been loaded. */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FKzOnSaveStateRestoredSignature);
-
-/** Delegate fired right before serialization, so the actor can sync live engine state into its SaveGame variables. */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FKzOnSaveStateSavingSignature);
 
-/** Defines what parts of the owner Actor should be serialized into the save file. */
+/** Which parts of the owner are saved. */
 UENUM(BlueprintType)
 enum class EKzSaveTarget : uint8
 {
@@ -22,9 +20,24 @@ enum class EKzSaveTarget : uint8
 	SpecificComponents    UMETA(DisplayName = "Specific Components Only")
 };
 
+/** How the save knows the actor again. */
+UENUM(BlueprintType)
+enum class EKzSaveIdentity : uint8
+{
+	/** Placed in a level: an id made in the editor. */
+	Placed,
+
+	/** A fixed name, for one-of-a-kind actors made while playing, such as the player: as they appear they take what was saved under it. */
+	Named,
+
+	/** Made while playing and kept, such as a dropped item: its class, map and transform are saved, and the map spawns it again with its state. */
+	Spawned
+};
+
 /**
- * Component that marks an Actor to be tracked by the KzSaveSubsystem.
- * Automatically generates a persistent Unique ID and handles state restoration events.
+ * Saves its owner with the game: the SaveGame properties of the actor, of its components or of some of them. It is captured on
+ * every save, as its level streams out and as the map changes, and its state comes back before BeginPlay. Destroyed while
+ * playing, it is remembered and doesn't come back.
  */
 UCLASS(ClassGroup = (KzGameplay), meta = (BlueprintSpawnableComponent))
 class KZGAMEPLAY_API UKzSaveComponent : public UActorComponent
@@ -34,44 +47,75 @@ class KZGAMEPLAY_API UKzSaveComponent : public UActorComponent
 public:
 	UKzSaveComponent();
 
-protected:
-	virtual void InitializeComponent() override;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Save")
+	EKzSaveIdentity Identity = EKzSaveIdentity::Placed;
 
-public:
-	/** Unique identifier for this specific instance in the world. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Save System")
+	/** Made in the editor for each actor placed in a level. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Save", meta = (EditCondition = "Identity == EKzSaveIdentity::Placed", EditConditionHides))
 	FGuid UniqueSaveID;
 
-	/** Defines what parts of the owner should be serialized. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Save System")
+	/** One actor at a time uses it. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Save", meta = (EditCondition = "Identity == EKzSaveIdentity::Named", EditConditionHides))
+	FName SaveName;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Save")
 	EKzSaveTarget SaveTarget = EKzSaveTarget::ActorOnly;
 
-	/** List of specific components to save if SaveTarget is set to SpecificComponents. Pure reference via meta tags. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Save System", meta = (EditCondition = "SaveTarget == EKzSaveTarget::SpecificComponents"))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Save", meta = (EditCondition = "SaveTarget == EKzSaveTarget::SpecificComponents", EditConditionHides))
 	TSet<FKzComponentReference> ComponentsToSave;
 
-	/** Event fired right before the actor is serialized, so it can copy live engine state (transform, velocity, ...) into its SaveGame-marked variables. */
-	UPROPERTY(BlueprintAssignable, Category = "Save System")
+	/** Where it is. Spawned actors always keep theirs. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Save", meta = (EditCondition = "Identity != EKzSaveIdentity::Spawned", EditConditionHides))
+	bool bSaveTransform = false;
+
+	/** Destroyed while playing, it doesn't come back. Spawned actors destroyed are forgotten either way. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Save", meta = (EditCondition = "Identity != EKzSaveIdentity::Spawned", EditConditionHides))
+	bool bRememberDestroyed = true;
+
+	/** Forget Save Group forgets those of this group at once, such as enemies that come back when the player rests. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Save")
+	FGameplayTag ResetGroup;
+
+	/** Right before it is saved, so it can copy live state, such as its velocity, into its SaveGame variables. */
+	UPROPERTY(BlueprintAssignable, Category = "Save")
 	FKzOnSaveStateSavingSignature OnStateSaving;
 
-	/** Event fired when the actor's state has been successfully loaded from the save file. */
-	UPROPERTY(BlueprintAssignable, Category = "Save System")
+	/** Its saved state came back, before BeginPlay; this fires as it begins play. */
+	UPROPERTY(BlueprintAssignable, Category = "Save")
 	FKzOnSaveStateRestoredSignature OnStateRestored;
 
-	/** True if the state has already been injected by the subsystem (e.g., during level load). */
-	UPROPERTY(BlueprintReadOnly, Category = "Save System")
+	UPROPERTY(BlueprintReadOnly, Category = "Save")
 	bool bHasBeenRestored = false;
 
-	/** Captures this actor's state into the in-memory save buffer, to be persisted on the next SaveGameToDisk. */
-	UFUNCTION(BlueprintCallable, Category = "Save System")
+	/** Writes its state into the game being played, to be on disk with the next save. Every save does it anyway. */
+	UFUNCTION(BlueprintCallable, Category = "Save")
 	void CaptureState();
 
-	/** Manually triggers the restoration event and updates the flag. */
-	void NotifyStateRestored();
+	/** The id it is saved under; invalid when it has none, such as a Placed one spawned while playing. */
+	UFUNCTION(BlueprintPure, Category = "Save")
+	FGuid GetSaveID() const { return SaveID; }
+
+	/** The game it registered in; a load, revert or new game makes it stale. */
+	int32 GetGeneration() const { return Generation; }
+
+	/** Forget Save Group forgot it: it isn't saved again until the map reloads it. */
+	bool bForgotten = false;
+
+protected:
+	virtual void InitializeComponent() override;
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 
 #if WITH_EDITOR
 	virtual void OnComponentCreated() override;
 	virtual void PostDuplicate(bool bDuplicateForPIE) override;
 	virtual void PostEditImport() override;
+	virtual void PostLoad() override;
 #endif
+
+private:
+	FGuid SaveID;
+	int32 Generation = INDEX_NONE;
+
+	friend class UKzSaveSubsystem;
 };

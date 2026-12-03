@@ -1,0 +1,212 @@
+// Copyright 2026 kirzo
+
+#include "Checkpoint/KzCheckpoint.h"
+#include "Checkpoint/KzCheckpointSubsystem.h"
+#include "Save/KzSaveComponent.h"
+#include "Save/KzSaveSubsystem.h"
+#include "Sensors/KzSensorComponent.h"
+#include "Sensors/KzSensorTags.h"
+#include "Actors/KzStandIn.h"
+#include "Math/Geometry/Shapes/KzBox.h"
+#include "ScriptableContext.h"
+
+#include "Components/ArrowComponent.h"
+#include "Components/BillboardComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Engine/CollisionProfile.h"
+#include "Engine/Texture2D.h"
+#include "GameFramework/Pawn.h"
+#include "Kismet/GameplayStatics.h"
+#include "TimerManager.h"
+#include "UObject/ConstructorHelpers.h"
+
+namespace
+{
+	/** How far above and below its feet it looks for ground. */
+	constexpr float SnapRange = 200.0f;
+
+	const FName PlayerContext(TEXT("Player"));
+}
+
+AKzCheckpoint::AKzCheckpoint()
+{
+	PrimaryActorTick.bCanEverTick = false;
+
+	// A Player Start's capsule, so the player spawns at the same height.
+	CapsuleComponent = CreateDefaultSubobject<UCapsuleComponent>(TEXT("CapsuleComponent"));
+	CapsuleComponent->InitCapsuleSize(40.0f, 92.0f);
+	CapsuleComponent->SetCollisionProfileName(UCollisionProfile::NoCollision_ProfileName);
+	CapsuleComponent->SetHiddenInGame(true);
+	CapsuleComponent->SetShouldUpdatePhysicsVolume(false);
+	RootComponent = CapsuleComponent;
+
+	SensorComponent = CreateDefaultSubobject<UKzSensorComponent>(TEXT("SensorComponent"));
+	SensorComponent->SetupAttachment(CapsuleComponent);
+	SensorComponent->GameplayTags.AddTag(KzTags::Sensor::Checkpoint);
+	SensorComponent->Shape = FKzShapeInstance::Make<FKzBox>(FVector(200.0f, 200.0f, 150.0f));
+	SensorComponent->ScanInterval = 0.25f;
+	SensorComponent->bAutoActivate = false;
+	SensorComponent->ShapeColor = FColor(232, 137, 59);
+
+	SaveComponent = CreateDefaultSubobject<UKzSaveComponent>(TEXT("SaveComponent"));
+
+	ActivationRequirement.AddContextProperty<AActor*>(PlayerContext);
+	ActivationAction.AddContextProperty<AActor*>(PlayerContext);
+	RespawnAction.AddContextProperty<AActor*>(PlayerContext);
+
+	SetCanBeDamaged(false);
+	bReplicates = false;
+
+#if WITH_EDITORONLY_DATA
+	ArrowComponent = CreateEditorOnlyDefaultSubobject<UArrowComponent>(TEXT("Arrow"));
+	if (ArrowComponent)
+	{
+		ArrowComponent->bTreatAsASprite = true;
+		ArrowComponent->bIsScreenSizeScaled = true;
+		ArrowComponent->SetupAttachment(CapsuleComponent);
+	}
+
+	SpriteComponent = CreateEditorOnlyDefaultSubobject<UBillboardComponent>(TEXT("Sprite"));
+	if (SpriteComponent)
+	{
+		static ConstructorHelpers::FObjectFinderOptional<UTexture2D> SpriteTexture(TEXT("/KzGameplay/EditorResources/Checkpoint"));
+		SpriteComponent->Sprite = SpriteTexture.Get();
+		SpriteComponent->bIsScreenSizeScaled = true;
+		SpriteComponent->SpriteInfo.Category = TEXT("Checkpoints");
+		SpriteComponent->SpriteInfo.DisplayName = NSLOCTEXT("KzSpriteCategory", "Checkpoints", "Checkpoints");
+		SpriteComponent->SetupAttachment(CapsuleComponent);
+	}
+#endif
+}
+
+FGuid AKzCheckpoint::GetCheckpointID() const
+{
+	return SaveComponent->GetSaveID();
+}
+
+bool AKzCheckpoint::Activate()
+{
+	return TryActivate(UGameplayStatics::GetPlayerPawn(this, 0));
+}
+
+bool AKzCheckpoint::TryActivate(APawn* Player)
+{
+	if (bOnce && bActivated)
+	{
+		return false;
+	}
+
+	FScriptableContext Context;
+	Context.SetProperty(PlayerContext, static_cast<AActor*>(Player));
+	if (!FScriptableRequirement::EvaluateRequirement(this, ActivationRequirement, Context))
+	{
+		return false;
+	}
+
+	// Before the autosave, which keeps it.
+	bActivated = true;
+	GetWorldTimerManager().ClearTimer(RetryTimer);
+	if (bOnce)
+	{
+		StopSensor();
+	}
+
+	if (UKzCheckpointSubsystem* Checkpoints = UKzCheckpointSubsystem::Get(this))
+	{
+		Checkpoints->SetCurrentCheckpoint(this);
+	}
+	if (UKzSaveSubsystem* Save = bSave ? UKzSaveSubsystem::Get(this) : nullptr)
+	{
+		Save->Autosave(Label);
+	}
+	ActivationAction.Run(this, Context);
+	return true;
+}
+
+void AKzCheckpoint::RunRespawnAction(APawn* Player)
+{
+	FScriptableContext Context;
+	Context.SetProperty(PlayerContext, static_cast<AActor*>(Player));
+	RespawnAction.Run(this, Context);
+}
+
+void AKzCheckpoint::SnapToGround()
+{
+	const FVector Center(0.0, 0.0, CapsuleComponent->GetScaledCapsuleHalfHeight());
+	FVector Ground;
+	if (AKzStandIn::FindGround(GetWorld(), GetActorLocation() - Center, CapsuleComponent->GetScaledCapsuleRadius(), SnapRange, SnapRange, ECC_Pawn, this, Ground))
+	{
+		SetActorLocation(Ground + Center);
+	}
+}
+
+void AKzCheckpoint::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+
+	SensorComponent->SetVisibility(bActivateOnSensor);
+}
+
+void AKzCheckpoint::BeginPlay()
+{
+	Super::BeginPlay();
+
+	// The save component has already restored it.
+	if (bActivateOnSensor && !(bOnce && bActivated))
+	{
+		SensorComponent->OnObjectBeginOverlap.AddUniqueDynamic(this, &ThisClass::HandleSensed);
+		SensorComponent->Activate();
+	}
+}
+
+void AKzCheckpoint::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	GetWorldTimerManager().ClearTimer(RetryTimer);
+	ActivationAction.Reset();
+	RespawnAction.Reset();
+
+	Super::EndPlay(EndPlayReason);
+}
+
+void AKzCheckpoint::HandleSensed(const FKzOverlapResult& OverlapInfo)
+{
+	APawn* Pawn = Cast<APawn>(OverlapInfo.Actor.Get());
+	if (Pawn && Pawn->IsPlayerControlled() && !TryActivate(Pawn) && !(bOnce && bActivated))
+	{
+		// Not yet, such as during an encounter: again while the player stays inside.
+		GetWorldTimerManager().SetTimer(RetryTimer, this, &ThisClass::Retry, FMath::Max(SensorComponent->ScanInterval, 0.1f), true);
+	}
+}
+
+void AKzCheckpoint::Retry()
+{
+	for (APawn* Pawn : SensorComponent->GetSensedActors<APawn>())
+	{
+		if (Pawn->IsPlayerControlled())
+		{
+			TryActivate(Pawn);
+			return;
+		}
+	}
+	GetWorldTimerManager().ClearTimer(RetryTimer);
+}
+
+void AKzCheckpoint::StopSensor()
+{
+	SensorComponent->OnObjectBeginOverlap.RemoveDynamic(this, &ThisClass::HandleSensed);
+
+	// Not in the middle of its scan
+	GetWorldTimerManager().SetTimerForNextTick(SensorComponent.Get(), &UKzSensorComponent::Deactivate);
+}
+
+#if WITH_EDITOR
+void AKzCheckpoint::PostEditMove(bool bFinished)
+{
+	if (bSnapToGround)
+	{
+		SnapToGround();
+	}
+
+	Super::PostEditMove(bFinished);
+}
+#endif

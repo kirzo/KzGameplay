@@ -33,7 +33,12 @@ public class KzGameplay : ModuleRules
 				"NavigationSystem",
 				"Slate",
 				"SlateCore",
-				"InputCore"
+				"InputCore",
+				"ImageCore",
+				"RenderCore",
+				"Renderer",
+				"RHI",
+				"CoreOnline"
 			}
 			);
 
