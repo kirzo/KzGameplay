@@ -20,7 +20,7 @@ FKzGameplayEditorStyle::FKzGameplayEditorStyle()
 	}
 
 	// Components only show the small icon, in the component tree and the Add Component menu
-	for (const TCHAR* Component : { TEXT("Interactable"), TEXT("Interactor"), TEXT("InteractableGroup"), TEXT("Sensor"), TEXT("Sensable"), TEXT("Inventory"), TEXT("Save"), TEXT("AnimLayer"), TEXT("Faction"), TEXT("Engagement") })
+	for (const TCHAR* Component : { TEXT("Interactable"), TEXT("Interactor"), TEXT("InteractableGroup"), TEXT("Sensor"), TEXT("Sensable"), TEXT("Inventory"), TEXT("Save"), TEXT("AnimLayer"), TEXT("Faction"), TEXT("Engagement"), TEXT("FactWatcher") })
 	{
 		Set(*FString::Printf(TEXT("ClassIcon.Kz%sComponent"), Component), new FSlateVectorImageBrush(RootToContentDir(FString(TEXT("Icons/")) + Component, TEXT(".svg")), FVector2D(16.0f, 16.0f)));
 	}
@@ -55,6 +55,11 @@ FKzGameplayEditorStyle::FKzGameplayEditorStyle()
 		{ TEXT("KzEncounterCondition_Waves"), TEXT("KzEncounterCondition_Waves") },
 		{ TEXT("KzEncounterCondition_Alive"), TEXT("KzEncounterCondition_Alive") },
 		{ TEXT("KzEncounterCondition_Attribute"), TEXT("KzEncounterCondition_Attribute") },
+		{ TEXT("ScriptableTask_AddFact"), TEXT("ScriptableTask_AddFact") },
+		{ TEXT("ScriptableTask_SetFact"), TEXT("ScriptableTask_SetFact") },
+		{ TEXT("ScriptableTask_RemoveFact"), TEXT("ScriptableTask_RemoveFact") },
+		{ TEXT("ScriptableCondition_Fact"), TEXT("ScriptableCondition_Fact") },
+		{ TEXT("ScriptableCondition_FactsMatchQuery"), TEXT("ScriptableCondition_FactsMatchQuery") },
 	};
 	for (const auto& Pair : ScriptableObjects)
 	{
@@ -148,10 +153,11 @@ FKzGameplayEditorStyle::FKzGameplayEditorStyle()
 	// Animation sources wear what they play: the engine's montage here, Limbic's puppeteer below
 	Set("ClassIcon.KzAnimationSource_MontageBase", new FSlateVectorImageBrush(FPaths::EngineContentDir() / TEXT("Editor/Slate/Starship/AssetIcons/AnimMontage_16.svg"), FVector2D(16.0f, 16.0f)));
 
-	// The Database fragment wears KzLib's database
+	// The Database fragment wears KzLib's database, and Apply Fact Set the Fact Preset's book
 	if (const TSharedPtr<IPlugin> KzLibPlugin = IPluginManager::Get().FindEnabledPlugin(TEXT("KzLib")))
 	{
 		Set("ClassIcon.KzItemFragment_Database", new FSlateVectorImageBrush(KzLibPlugin->GetBaseDir() / TEXT("Resources/Icons/Database.svg"), FVector2D(16.0f, 16.0f)));
+		Set("ClassIcon.ScriptableTask_ApplyFactSet", new FSlateVectorImageBrush(KzLibPlugin->GetBaseDir() / TEXT("Resources/Icons/Facts.svg"), FVector2D(16.0f, 16.0f)));
 	}
 
 	// KzGameplayLimbic's pose fragments and actions, direct and by query, wear Limbic's puppeteer through their bases
