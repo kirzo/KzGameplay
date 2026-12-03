@@ -77,7 +77,9 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FKzEncounterEndedSignature);
  * A fight in one place: enemies already there and waves that come through spawn points, fighting in a combat of their own.
  * It starts when its Sensor.Encounter sensor senses something, when one of its enemies engages, or from Blueprint, and ends once every
  * enemy is defeated, when End When is met, or from Blueprint. Its Limits are only on while it is active, or another with them. An enemy
- * is defeated once it has State.Dead or is destroyed. LogKzEncounter tells what it does; kz.Encounter.Draw shows its state over it.
+ * is defeated once it has State.Dead or is destroyed. With a Kz Save Component on its actor, as the Encounter actor has, one that
+ * ended stays so in the saved game: it doesn't start again, and its Initial enemies don't come back. LogKzEncounter tells what it
+ * does; kz.Encounter.Draw shows its state over it.
  */
 UCLASS(ClassGroup = (KzAI), meta = (BlueprintSpawnableComponent))
 class KZAI_API UKzEncounterComponent : public USceneComponent
@@ -222,6 +224,10 @@ private:
 	EKzEncounterState State = EKzEncounterState::Waiting;
 	TWeakObjectPtr<AActor> Target;
 
+	/** Ended in this game: with a Kz Save Component on its actor, the saved game keeps it. */
+	UPROPERTY(SaveGame)
+	bool bEnded = false;
+
 	UPROPERTY(Transient)
 	TObjectPtr<UKzCombat> Combat;
 
@@ -274,6 +280,9 @@ private:
 	void StopWatching(const FEnemy& Enemy);
 	void SuggestTarget(AActor* Enemy) const;
 	void ReleaseHeld();
+
+	/** Back to the Initial point that spawned it. */
+	void DespawnInitial(AActor* Actor);
 
 	void SetLimitsEnabled(bool bEnabled);
 	void OverrideEngagement(AActor* EngagedTarget);

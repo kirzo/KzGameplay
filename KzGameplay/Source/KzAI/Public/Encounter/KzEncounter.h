@@ -8,6 +8,7 @@
 
 class UBillboardComponent;
 class UKzEncounterComponent;
+class UKzSaveComponent;
 class UKzSensorComponent;
 
 /**
@@ -29,6 +30,10 @@ public:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Encounter")
 	TObjectPtr<UKzSensorComponent> SensorComponent;
+
+	/** Keeps whether it ended in the saved game. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Encounter")
+	TObjectPtr<UKzSaveComponent> SaveComponent;
 
 #if WITH_EDITORONLY_DATA
 private:

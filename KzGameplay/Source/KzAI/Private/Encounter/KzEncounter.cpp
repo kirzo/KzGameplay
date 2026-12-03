@@ -3,6 +3,7 @@
 #include "Encounter/KzEncounter.h"
 #include "Encounter/KzEncounterComponent.h"
 #include "Math/Geometry/Shapes/KzBox.h"
+#include "Save/KzSaveComponent.h"
 #include "Sensors/KzSensorComponent.h"
 #include "Sensors/KzSensorTags.h"
 #include "Components/BillboardComponent.h"
@@ -24,6 +25,9 @@ AKzEncounter::AKzEncounter()
 	SensorComponent->ScanInterval = 0.25f;
 	SensorComponent->ShapeColor = FColor(245, 165, 36);
 	SensorComponent->bAutoActivate = false;
+
+	SaveComponent = CreateDefaultSubobject<UKzSaveComponent>(TEXT("SaveComponent"));
+	SaveComponent->SaveTarget = EKzSaveTarget::ActorAndComponents;
 
 	SetCanBeDamaged(false);
 	bReplicates = false;

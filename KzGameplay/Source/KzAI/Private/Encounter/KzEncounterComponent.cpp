@@ -59,6 +59,34 @@ void UKzEncounterComponent::BeginPlay()
 {
 	Super::BeginPlay();
 
+	// Ended in the game loaded: its placed Initial enemies go, and what its Initial points spawn goes back.
+	if (bEnded)
+	{
+		State = EKzEncounterState::Ended;
+		SetLimitsEnabled(false);
+		for (AActor* Actor : Initial)
+		{
+			UKzSpawnComponent* Point = Actor ? Actor->FindComponentByClass<UKzSpawnComponent>() : nullptr;
+			if (Point)
+			{
+				Point->OnSpawned.AddUniqueDynamic(this, &ThisClass::HandleInitialSpawned);
+				InitialPoints.Add(Point);
+
+				TArray<AActor*> Spawned;
+				Point->GetSpawnedActors(Spawned);
+				for (AActor* Each : Spawned)
+				{
+					Point->Despawn(Each);
+				}
+			}
+			else if (Actor)
+			{
+				Actor->Destroy();
+			}
+		}
+		return;
+	}
+
 	UKzCombatSubsystem* Subsystem = UKzCombatSubsystem::Get(this);
 	Combat = Subsystem ? Subsystem->CreateCombat(CombatConfig ? CombatConfig.Get() : UKzCombatSettings::Get()->DefaultCombatConfig.LoadSynchronous()) : nullptr;
 	if (Combat)
@@ -181,6 +209,7 @@ void UKzEncounterComponent::End()
 
 	const bool bWasActive = State == EKzEncounterState::Active;
 	State = EKzEncounterState::Ended;
+	bEnded = true;
 	UE_LOG(LogKzEncounter, Log, TEXT("%s ends."), *GetNameSafe(GetOwner()));
 
 	GetWorld()->GetTimerManager().ClearTimer(UpdateTimer);
@@ -635,6 +664,16 @@ void UKzEncounterComponent::HandleSensed(const FKzOverlapResult& OverlapInfo)
 
 void UKzEncounterComponent::HandleInitialSpawned(AActor* Actor)
 {
+	if (Actor && bEnded)
+	{
+		// Next tick, so the point is done with it.
+		GetWorld()->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this, [this, WeakActor = TWeakObjectPtr<AActor>(Actor)]()
+		{
+			DespawnInitial(WeakActor.Get());
+		}));
+		return;
+	}
+
 	if (!Actor || State == EKzEncounterState::Ended || FindEnemy(Actor))
 	{
 		return;
@@ -653,6 +692,23 @@ void UKzEncounterComponent::HandleInitialSpawned(AActor* Actor)
 		{
 			Sensor->Deactivate();
 			HeldSensors.Add(Sensor);
+		}
+	}
+}
+
+void UKzEncounterComponent::DespawnInitial(AActor* Actor)
+{
+	for (const TWeakObjectPtr<UKzSpawnComponent>& Point : InitialPoints)
+	{
+		TArray<AActor*> Spawned;
+		if (Point.IsValid())
+		{
+			Point->GetSpawnedActors(Spawned);
+		}
+		if (Actor && Spawned.Contains(Actor))
+		{
+			Point->Despawn(Actor);
+			return;
 		}
 	}
 }
