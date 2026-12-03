@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "AbilitySystemInterface.h"
+#include "AttributeSet.h"
 #include "GameplayTagAssetInterface.h"
 #include "Containers/KzPriorityStack.h"
 #include "Pooling/KzActorPoolSubsystem.h"
@@ -12,11 +13,17 @@
 #include "ScriptableTasks/ScriptableAction.h"
 #include "KzCharacter.generated.h"
 
+class AKzCharacter;
+class FKzAnimationPlay;
 class UKzAbilitySystemComponent;
+class UKzAnimationSource;
 class UKzCapabilityComponent;
 class UKzInputHandlerComponent;
 struct FInputActionValue;
+struct FOnAttributeChangeData;
 enum class ETriggerEvent : uint8;
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FKzCharacterDiedSignature, AKzCharacter*, Character);
 
 /** How a walk speed source sets the max walk speed. */
 UENUM(BlueprintType)
@@ -56,8 +63,10 @@ struct FKzWalkSpeed
  * Every character has an input handler so any of them can be possessed: without a player controller it binds
  * nothing, and the profiles its capabilities push are bound when a player takes it.
  *
- * Back in an actor pool it stops its abilities and montages and loses its active effects: a subclass applies those of its BeginPlay again
- * in On Released To Pool.
+ * It dies when its Death Attribute drops to 0, or when Die is called. A game without death leaves the attribute empty and never calls it.
+ *
+ * Back in an actor pool it stops its abilities and montages, loses its active effects and comes back to life: a subclass applies the effects
+ * of its BeginPlay again in On Released To Pool.
  */
 UCLASS(Abstract)
 class KZGAMEPLAY_API AKzCharacter : public ACharacter, public IAbilitySystemInterface, public IGameplayTagAssetInterface, public IKzPoolable
@@ -76,6 +85,17 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Movement")
 	void RemoveMaxWalkSpeed(FName SourceID);
+
+	UFUNCTION(BlueprintPure, Category = "Death")
+	bool IsDead() const;
+
+	/** State.Dead, and it stops: abilities, input, and once on the ground, movement and collision, so the body takes no more hits. */
+	UFUNCTION(BlueprintCallable, Category = "Death")
+	void Die();
+
+	/** Once it dies and the death animation starts. */
+	UPROPERTY(BlueprintAssignable, Category = "Death")
+	FKzCharacterDiedSignature OnDied;
 
 protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Abilities")
@@ -136,12 +156,25 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Possession", meta = (DisplayName = "On Possessed By Player"))
 	FScriptableAction OnPossessedByPlayerAction;
 
+	/** It dies when this attribute drops to 0, such as Health. Empty, it only dies when Die is called. */
+	UPROPERTY(EditDefaultsOnly, Category = "Death")
+	FGameplayAttribute DeathAttribute;
+
+	/** Plays on dying, with State.Dead in its context. A montage left lying needs Enable Auto Blend Out off, or it stands back up. */
+	UPROPERTY(EditDefaultsOnly, Instanced, Category = "Death")
+	TObjectPtr<UKzAnimationSource> DeathAnimation;
+
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void PossessedBy(AController* NewController) override;
 	virtual void UnPossessed() override;
+	virtual void Landed(const FHitResult& Hit) override;
 	virtual void OnReleasedToPool_Implementation() override;
+
+	/** Once it dies and the death animation starts, before On Died. */
+	UFUNCTION(BlueprintImplementableEvent, Category = "Death", meta = (DisplayName = "Died"))
+	void ReceiveDied();
 
 	/** Move goes to the movement component and Look turns the control rotation. Twin-stick facing is UKzGameplayAbility_Strafe's, on Input.Strafe. */
 	UFUNCTION()
@@ -179,4 +212,11 @@ private:
 	void RunPossessionActions();
 
 	void ResetPossessionActions();
+
+	TSharedPtr<FKzAnimationPlay> DeathPlay;
+
+	void HandleDeathAttributeChanged(const FOnAttributeChangeData& Data);
+
+	/** Leaves the body where it lies: no more movement and nothing collides with it. */
+	void SettleBody();
 };

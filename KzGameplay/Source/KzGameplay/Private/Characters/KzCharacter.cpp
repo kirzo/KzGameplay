@@ -4,7 +4,9 @@
 #include "Characters/KzCharacterTags.h"
 
 #include "Abilities/KzAbilitySystemComponent.h"
+#include "Animation/KzAnimationSource.h"
 #include "Capabilities/KzCapabilityComponent.h"
+#include "Combat/KzCombatTags.h"
 #include "Input/KzInputHandlerComponent.h"
 #include "Input/KzInputTags.h"
 
@@ -67,6 +69,11 @@ void AKzCharacter::BeginPlay()
 
 	InputHandlerComponent->OnInputAxis.AddDynamic(this, &ThisClass::HandleInputAxis);
 
+	if (DeathAttribute.IsValid())
+	{
+		AbilitySystemComponent->GetGameplayAttributeValueChangeDelegate(DeathAttribute).AddUObject(this, &ThisClass::HandleDeathAttributeChanged);
+	}
+
 	Super::BeginPlay();
 
 	RunPossessionActions();
@@ -107,8 +114,24 @@ void AKzCharacter::UnPossessed()
 	Super::UnPossessed();
 }
 
+void AKzCharacter::Landed(const FHitResult& Hit)
+{
+	Super::Landed(Hit);
+
+	if (IsDead())
+	{
+		SettleBody();
+	}
+}
+
 void AKzCharacter::OnReleasedToPool_Implementation()
 {
+	if (DeathPlay)
+	{
+		DeathPlay->Stop(0.0f);
+		DeathPlay.Reset();
+	}
+
 	AbilitySystemComponent->CancelAllAbilities();
 	AbilitySystemComponent->RemoveActiveEffects(FGameplayEffectQuery());
 
@@ -118,6 +141,67 @@ void AKzCharacter::OnReleasedToPool_Implementation()
 	}
 
 	GetCharacterMovement()->SetDefaultMovementMode();
+
+	AbilitySystemComponent->SetLooseGameplayTagCount(KzTags::Combat::State_Dead, 0);
+	SetActorEnableCollision(true);
+	EnableInput(nullptr);
+}
+
+bool AKzCharacter::IsDead() const
+{
+	return AbilitySystemComponent->HasMatchingGameplayTag(KzTags::Combat::State_Dead);
+}
+
+void AKzCharacter::Die()
+{
+	if (IsDead())
+	{
+		return;
+	}
+
+	AbilitySystemComponent->AddLooseGameplayTag(KzTags::Combat::State_Dead);
+	AbilitySystemComponent->CancelAllAbilities();
+	DisableInput(nullptr);
+
+	// Killed in the air, as in a leap, it falls first and settles on landing
+	UCharacterMovementComponent* Movement = GetCharacterMovement();
+	if (Movement->IsMovingOnGround())
+	{
+		SettleBody();
+	}
+	else
+	{
+		Movement->Velocity.X = 0.0f;
+		Movement->Velocity.Y = 0.0f;
+		Movement->SetMovementMode(MOVE_Falling);
+	}
+
+	if (DeathAnimation)
+	{
+		FKzAnimationContext Context;
+		Context.Mesh = GetMesh();
+		Context.User = this;
+		Context.Tags.AddTag(KzTags::Combat::State_Dead);
+		DeathPlay = DeathAnimation->Play(Context);
+	}
+
+	ReceiveDied();
+	OnDied.Broadcast(this);
+}
+
+void AKzCharacter::SettleBody()
+{
+	GetCharacterMovement()->StopMovementImmediately();
+	GetCharacterMovement()->DisableMovement();
+	SetActorEnableCollision(false);
+}
+
+void AKzCharacter::HandleDeathAttributeChanged(const FOnAttributeChangeData& Data)
+{
+	if (Data.NewValue <= 0.0f && Data.OldValue > 0.0f)
+	{
+		Die();
+	}
 }
 
 void AKzCharacter::RunPossessionActions()
