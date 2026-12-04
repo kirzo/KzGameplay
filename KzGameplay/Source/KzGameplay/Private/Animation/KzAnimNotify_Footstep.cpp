@@ -1,0 +1,76 @@
+// Copyright 2026 kirzo
+
+#include "Animation/KzAnimNotify_Footstep.h"
+#include "AbilitySystemGlobals.h"
+#include "Characters/KzCharacterTags.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/World.h"
+#include "GameplayCueManager.h"
+#include "PhysicalMaterials/PhysicalMaterial.h"
+
+namespace
+{
+	// From a little above the foot, in case it sinks into the ground, to well below it
+	constexpr float TraceAbove = 20.0f;
+	constexpr float TraceBelow = 50.0f;
+}
+
+UKzAnimNotify_Footstep::UKzAnimNotify_Footstep()
+	: Cue(KzTags::Character::GameplayCue_Footstep)
+{
+}
+
+void UKzAnimNotify_Footstep::Notify(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, const FAnimNotifyEventReference& EventReference)
+{
+	Super::Notify(MeshComp, Animation, EventReference);
+
+	AActor* Owner = MeshComp ? MeshComp->GetOwner() : nullptr;
+	UWorld* World = MeshComp ? MeshComp->GetWorld() : nullptr;
+	if (!Owner || !World || !Cue.IsValid())
+	{
+		return;
+	}
+
+	const FVector FootLocation = MeshComp->GetSocketLocation(Foot);
+	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(KzFootstep), false, Owner);
+	QueryParams.bReturnPhysicalMaterial = true;
+
+	FHitResult Hit;
+	FGameplayCueParameters Parameters;
+	Parameters.Instigator = Owner;
+	Parameters.TargetAttachComponent = MeshComp;
+
+	if (World->LineTraceSingleByChannel(Hit, FootLocation + FVector::UpVector * TraceAbove, FootLocation - FVector::UpVector * TraceBelow, ECC_Visibility, QueryParams))
+	{
+		Parameters.Location = Hit.ImpactPoint;
+		Parameters.Normal = Hit.ImpactNormal;
+		Parameters.PhysicalMaterial = Hit.PhysMaterial.Get();
+	}
+	else if (World->IsPreviewWorld())
+	{
+		// The animation editors may have no floor to step on
+		Parameters.Location = FootLocation;
+		Parameters.Normal = FVector::UpVector;
+	}
+	else
+	{
+		return;
+	}
+
+#if WITH_EDITOR
+	if (World->IsPreviewWorld())
+	{
+		if (UGameplayCueManager* Manager = UAbilitySystemGlobals::Get().GetGameplayCueManager())
+		{
+			Manager->LoadNotifyForEditorPreview(Cue);
+		}
+	}
+#endif
+
+	UGameplayCueManager::ExecuteGameplayCue_NonReplicated(Owner, Cue, Parameters);
+}
+
+FString UKzAnimNotify_Footstep::GetNotifyName_Implementation() const
+{
+	return Foot.IsNone() ? TEXT("Footstep") : FString::Printf(TEXT("Footstep (%s)"), *Foot.ToString());
+}

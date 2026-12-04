@@ -16,4 +16,7 @@ namespace KzTags::Character
 
 	/** Faces its control rotation instead of its movement. On AKzCharacter's Face Control Rotation Tags by default. */
 	KZGAMEPLAY_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Strafing);
+
+	/** A foot touching the ground: the Footstep notify's cue by default. */
+	KZGAMEPLAY_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Footstep);
 }

@@ -5,24 +5,55 @@
 #include "AbilitySystemGlobals.h"
 #include "Combat/KzCombatTags.h"
 #include "Combat/KzMeshShakeSubsystem.h"
+#include "Components/DecalComponent.h"
+
+namespace
+{
+	// A decal projects along its X and puts the top of its texture at its -Y
+	void FaceInstigator(UDecalComponent* Decal, const FGameplayCueParameters& Parameters)
+	{
+		const AActor* Instigator = Parameters.Instigator.Get();
+		if (!Decal || !Instigator)
+		{
+			return;
+		}
+
+		const FVector Into = Parameters.Normal.IsNearlyZero() ? Decal->GetForwardVector() : -Parameters.Normal;
+		Decal->SetWorldRotation(FRotationMatrix::MakeFromXY(Into, -Instigator->GetActorForwardVector()).Rotator());
+	}
+}
 
 bool UKzGameplayCueNotify_Burst::OnExecute_Implementation(AActor* Target, const FGameplayCueParameters& Parameters) const
 {
-	const bool bResult = Super::OnExecute_Implementation(Target, Parameters);
+	// Super's, to reach the decal it spawns
+	FGameplayCueNotify_SpawnContext SpawnContext(Target ? Target->GetWorld() : GetWorld(), Target, Parameters);
+	SpawnContext.SetDefaultSpawnCondition(&DefaultSpawnCondition);
+	SpawnContext.SetDefaultPlacementInfo(&DefaultPlacementInfo);
+	if (DefaultSpawnCondition.ShouldSpawn(SpawnContext))
+	{
+		FGameplayCueNotify_SpawnResult SpawnResult;
+		BurstEffects.ExecuteEffects(SpawnContext, SpawnResult);
+		if (bDecalFacesInstigator)
+		{
+			FaceInstigator(SpawnResult.DecalComponent, Parameters);
+		}
+		OnBurst(Target, Parameters, SpawnResult);
+	}
+
 	if (MeshShakeAmplitude <= 0.0f || !Target || Target == Parameters.Instigator.Get())
 	{
-		return bResult;
+		return false;
 	}
 
 	const UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Target);
 	if (ASC && ASC->HasMatchingGameplayTag(KzTags::Combat::State_SuperArmor))
 	{
-		return bResult;
+		return false;
 	}
 
 	// The blow travels from its context's origin to the impact; without one, into the surface hit
 	const FGameplayEffectContextHandle& Context = Parameters.EffectContext;
 	const FVector Direction = Context.IsValid() && Context.HasOrigin() ? Parameters.Location - Context.GetOrigin() : -Parameters.Normal;
 	UKzMeshShakeSubsystem::ShakeMesh(Target, Direction.GetSafeNormal(), MeshShakeAmplitude, MeshShakeDuration, MeshShakeFrequency);
-	return bResult;
+	return false;
 }
