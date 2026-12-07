@@ -19,4 +19,7 @@ namespace KzTags::Character
 
 	/** A foot touching the ground: the Footstep notify's cue by default. */
 	KZGAMEPLAY_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Footstep);
+
+	/** A breath going out: the Breathing component's Exhale Cue by default. */
+	KZGAMEPLAY_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Breath);
 }

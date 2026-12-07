@@ -1,6 +1,7 @@
 // Copyright 2026 kirzo
 
 #include "Characters/KzBreathingComponent.h"
+#include "Characters/KzCharacterTags.h"
 #include "Combat/KzCombatTags.h"
 
 #include "AudioDevice.h"
@@ -25,6 +26,7 @@ UKzBreathingComponent::UKzBreathingComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
 	MuteTags.AddTag(KzTags::Combat::State_Dead);
+	ExhaleCue = KzTags::Character::GameplayCue_Breath;
 }
 
 void UKzBreathingComponent::AddEffort(float Amount)
