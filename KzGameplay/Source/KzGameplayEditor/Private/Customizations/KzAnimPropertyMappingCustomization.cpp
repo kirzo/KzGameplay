@@ -1,28 +1,17 @@
 // Copyright 2026 kirzo
 
 #include "Customizations/KzAnimPropertyMappingCustomization.h"
+#include "Customizations/KzPropertyPicker.h"
 #include "Animation/KzAnimInstance.h"
 #include "DetailLayoutBuilder.h"
 #include "DetailWidgetRow.h"
 #include "Engine/Blueprint.h"
-#include "Framework/MultiBox/MultiBoxBuilder.h"
 #include "IDetailChildrenBuilder.h"
 #include "IDetailPropertyRow.h"
 #include "PropertyHandle.h"
-#include "Widgets/Input/SComboButton.h"
 #include "Widgets/Text/STextBlock.h"
 
 #define LOCTEXT_NAMESPACE "KzAnimPropertyMappingCustomization"
-
-namespace
-{
-	FName GetName(const TSharedPtr<IPropertyHandle>& Handle)
-	{
-		FName Value;
-		Handle->GetValue(Value);
-		return Value;
-	}
-}
 
 void FKzAnimPropertyMappingCustomization::CustomizeHeader(TSharedRef<IPropertyHandle> PropertyHandle, FDetailWidgetRow& HeaderRow, IPropertyTypeCustomizationUtils& Utils)
 {
@@ -43,7 +32,7 @@ void FKzAnimPropertyMappingCustomization::CustomizeHeader(TSharedRef<IPropertyHa
 			{
 				const UClass* Class = GetSourceClass();
 				return Class
-					? FText::Format(LOCTEXT("Summary", "{0}.{1} -> {2}"), Class->GetDisplayNameText(), FText::FromName(GetName(SourcePropertyHandle)), FText::FromName(GetName(TargetPropertyHandle)))
+					? FText::Format(LOCTEXT("Summary", "{0}.{1} -> {2}"), Class->GetDisplayNameText(), FText::FromName(KzPropertyPicker::GetName(SourcePropertyHandle)), FText::FromName(KzPropertyPicker::GetName(TargetPropertyHandle)))
 					: FText::GetEmpty();
 			}))
 		];
@@ -52,8 +41,8 @@ void FKzAnimPropertyMappingCustomization::CustomizeHeader(TSharedRef<IPropertyHa
 void FKzAnimPropertyMappingCustomization::CustomizeChildren(TSharedRef<IPropertyHandle> PropertyHandle, IDetailChildrenBuilder& ChildBuilder, IPropertyTypeCustomizationUtils& Utils)
 {
 	ChildBuilder.AddProperty(SourceClassHandle.ToSharedRef());
-	AddPicker(ChildBuilder, SourcePropertyHandle.ToSharedRef(), &FKzAnimPropertyMappingCustomization::GetSourceOptions);
-	AddPicker(ChildBuilder, TargetPropertyHandle.ToSharedRef(), &FKzAnimPropertyMappingCustomization::GetTargetOptions);
+	AddPicker(ChildBuilder, SourcePropertyHandle, &FKzAnimPropertyMappingCustomization::GetSourceOptions, &FKzAnimPropertyMappingCustomization::FindSource);
+	AddPicker(ChildBuilder, TargetPropertyHandle, &FKzAnimPropertyMappingCustomization::GetTargetOptions, &FKzAnimPropertyMappingCustomization::FindTarget);
 }
 
 UClass* FKzAnimPropertyMappingCustomization::GetSourceClass() const
@@ -61,6 +50,18 @@ UClass* FKzAnimPropertyMappingCustomization::GetSourceClass() const
 	UObject* Value = nullptr;
 	SourceClassHandle->GetValue(Value);
 	return Cast<UClass>(Value);
+}
+
+const FProperty* FKzAnimPropertyMappingCustomization::FindSource() const
+{
+	const UClass* Class = GetSourceClass();
+	return Class ? Class->FindPropertyByName(KzPropertyPicker::GetName(SourcePropertyHandle)) : nullptr;
+}
+
+const FProperty* FKzAnimPropertyMappingCustomization::FindTarget() const
+{
+	const UClass* Class = KzPropertyPicker::GetOwnerClass(TargetPropertyHandle);
+	return Class ? Class->FindPropertyByName(KzPropertyPicker::GetName(TargetPropertyHandle)) : nullptr;
 }
 
 TArray<const FProperty*> FKzAnimPropertyMappingCustomization::GetSourceOptions() const
@@ -82,17 +83,14 @@ TArray<const FProperty*> FKzAnimPropertyMappingCustomization::GetSourceOptions()
 TArray<const FProperty*> FKzAnimPropertyMappingCustomization::GetTargetOptions() const
 {
 	TArray<const FProperty*> Options;
-
-	const UClass* SourceClass = GetSourceClass();
-	const FProperty* Source = SourceClass ? SourceClass->FindPropertyByName(GetName(SourcePropertyHandle)) : nullptr;
-	TArray<UObject*> Outers;
-	TargetPropertyHandle->GetOuterObjects(Outers);
-	if (!Source || Outers.IsEmpty() || !Outers[0])
+	const FProperty* Source = FindSource();
+	const UClass* Class = KzPropertyPicker::GetOwnerClass(TargetPropertyHandle);
+	if (!Source || !Class)
 	{
 		return Options;
 	}
 
-	for (TFieldIterator<FProperty> It(Outers[0]->GetClass()); It; ++It)
+	for (TFieldIterator<FProperty> It(Class); It; ++It)
 	{
 		if (It->HasAnyPropertyFlags(CPF_BlueprintVisible) && UBlueprint::GetBlueprintFromClass(It->GetOwnerClass()) && FKzAnimPropertyMap::CanCopy(Source, *It))
 		{
@@ -102,9 +100,11 @@ TArray<const FProperty*> FKzAnimPropertyMappingCustomization::GetTargetOptions()
 	return Options;
 }
 
-void FKzAnimPropertyMappingCustomization::AddPicker(IDetailChildrenBuilder& ChildBuilder, TSharedRef<IPropertyHandle> Handle, FGetOptions GetOptions)
+void FKzAnimPropertyMappingCustomization::AddPicker(IDetailChildrenBuilder& ChildBuilder, TSharedPtr<IPropertyHandle> Handle, FGetOptions GetOptions, FFindProperty FindPicked)
 {
-	ChildBuilder.AddProperty(Handle).CustomWidget()
+	const TSharedRef<FKzAnimPropertyMappingCustomization> Self = StaticCastSharedRef<FKzAnimPropertyMappingCustomization>(AsShared());
+
+	ChildBuilder.AddProperty(Handle.ToSharedRef()).CustomWidget()
 		.NameContent()
 		[
 			Handle->CreatePropertyNameWidget()
@@ -112,27 +112,11 @@ void FKzAnimPropertyMappingCustomization::AddPicker(IDetailChildrenBuilder& Chil
 		.ValueContent()
 		.MinDesiredWidth(200.0f)
 		[
-			SNew(SComboButton)
-			.OnGetMenuContent(FOnGetContent::CreateSPLambda(this, [this, Handle, GetOptions]()
-			{
-				TArray<const FProperty*> Options = (this->*GetOptions)();
-				Options.Sort([](const FProperty& A, const FProperty& B) { return A.GetName() < B.GetName(); });
-
-				FMenuBuilder Menu(true, nullptr);
-				Menu.AddMenuEntry(LOCTEXT("None", "None"), FText::GetEmpty(), FSlateIcon(), FUIAction(FExecuteAction::CreateLambda([Handle]() { Handle->SetValue(FName()); })));
-				for (const FProperty* Option : Options)
-				{
-					const FName Name = Option->GetFName();
-					Menu.AddMenuEntry(FText::FromName(Name), Option->GetToolTipText(), FSlateIcon(), FUIAction(FExecuteAction::CreateLambda([Handle, Name]() { Handle->SetValue(Name); })));
-				}
-				return Menu.MakeWidget();
-			}))
-			.ButtonContent()
-			[
-				SNew(STextBlock)
-				.Font(IDetailLayoutBuilder::GetDetailFont())
-				.Text_Lambda([Handle]() { return FText::FromName(GetName(Handle)); })
-			]
+			KzPropertyPicker::Make(
+				[Self, GetOptions]() { return (Self.Get().*GetOptions)(); },
+				[Handle]() { return KzPropertyPicker::GetName(Handle); },
+				[Self, FindPicked]() { return (Self.Get().*FindPicked)(); },
+				[Handle](const FProperty* Property) { Handle->SetValue(Property ? Property->GetFName() : NAME_None); })
 		];
 }
 

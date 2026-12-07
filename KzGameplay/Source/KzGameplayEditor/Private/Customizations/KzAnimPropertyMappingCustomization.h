@@ -18,11 +18,14 @@ public:
 
 private:
 	using FGetOptions = TArray<const FProperty*> (FKzAnimPropertyMappingCustomization::*)() const;
+	using FFindProperty = const FProperty* (FKzAnimPropertyMappingCustomization::*)() const;
 
 	UClass* GetSourceClass() const;
+	const FProperty* FindSource() const;
+	const FProperty* FindTarget() const;
 	TArray<const FProperty*> GetSourceOptions() const;
 	TArray<const FProperty*> GetTargetOptions() const;
-	void AddPicker(IDetailChildrenBuilder& ChildBuilder, TSharedRef<IPropertyHandle> Handle, FGetOptions GetOptions);
+	void AddPicker(IDetailChildrenBuilder& ChildBuilder, TSharedPtr<IPropertyHandle> Handle, FGetOptions GetOptions, FFindProperty FindPicked);
 
 	TSharedPtr<IPropertyHandle> SourceClassHandle;
 	TSharedPtr<IPropertyHandle> SourcePropertyHandle;

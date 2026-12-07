@@ -12,6 +12,7 @@
 #include "Customizations/KzAnimTimeCustomization.h"
 #include "Customizations/KzLightingRigCustomization.h"
 #include "Customizations/KzAnimPropertyMappingCustomization.h"
+#include "Customizations/KzGameplayTagPropertyMappingCustomization.h"
 #include "Sequencer/KzLightingTrackEditor.h"
 #include "ISequencerModule.h"
 #include "Animation/KzAnimationNotifyState.h"
@@ -51,6 +52,8 @@
 #include "GameplayTagContainer.h"
 
 #define LOCTEXT_NAMESPACE "FKzGameplayEditorModule"
+
+static const FName GameplayTagPropertyMappingName(TEXT("GameplayTagBlueprintPropertyMapping"));
 
 /** Builds read-only rows for an equipment layout's inherited slots, walking the parent chain. */
 static TArray<TSharedPtr<FKzStackRow>> BuildEquipmentLayoutInheritedRows(UObject* Asset)
@@ -207,6 +210,9 @@ void FKzGameplayEditorModule::OnStartupModule()
 	RegisterPropertyLayout<FKzAnimTime, FKzAnimTimeCustomization>();
 	RegisterPropertyLayout<FKzAnimPropertyMapping, FKzAnimPropertyMappingCustomization>();
 
+	// Replaces GAS's, registered by GameplayAbilitiesEditor in an earlier loading phase. By name: GAS doesn't export the struct.
+	FModuleManager::LoadModuleChecked<FPropertyEditorModule>("PropertyEditor").RegisterCustomPropertyTypeLayout(GameplayTagPropertyMappingName, FOnGetPropertyTypeCustomizationInstance::CreateStatic(&FKzGameplayTagPropertyMappingCustomization::MakeInstance));
+
 	RegisterComponentVisualizer<UKzEngagementComponent, FKzEngagementVisualizer>();
 	RegisterComponentVisualizer<UKzSpawnComponent, FKzSpawnVisualizer>();
 	RegisterComponentVisualizer<UKzEncounterComponent, FKzEncounterVisualizer>();
@@ -228,6 +234,11 @@ void FKzGameplayEditorModule::OnShutdownModule()
 	if (ISequencerModule* SequencerModule = FModuleManager::GetModulePtr<ISequencerModule>(TEXT("Sequencer")))
 	{
 		SequencerModule->UnRegisterTrackEditor(LightingTrackEditorHandle);
+	}
+
+	if (FPropertyEditorModule* PropertyEditorModule = FModuleManager::GetModulePtr<FPropertyEditorModule>("PropertyEditor"))
+	{
+		PropertyEditorModule->UnregisterCustomPropertyTypeLayout(GameplayTagPropertyMappingName);
 	}
 
 	KzAnimationPreview::Unregister(UKzAnimationSource_MontageBase::StaticClass());

@@ -9,17 +9,13 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogKzAnim, Log, All);
 
-namespace
+bool FKzAnimPropertyMap::CanCopy(const FProperty* Source, const FProperty* Target)
 {
-	bool IsFloatingPoint(const FProperty* Property)
+	auto IsFloatingPoint = [](const FProperty* Property)
 	{
 		const FNumericProperty* Numeric = CastField<FNumericProperty>(Property);
 		return Numeric && Numeric->IsFloatingPoint();
-	}
-}
-
-bool FKzAnimPropertyMap::CanCopy(const FProperty* Source, const FProperty* Target)
-{
+	};
 	return Source && Target && (Source->SameType(Target) || (IsFloatingPoint(Source) && IsFloatingPoint(Target)));
 }
 
