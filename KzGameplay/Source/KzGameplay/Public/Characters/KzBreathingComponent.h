@@ -8,6 +8,8 @@
 #include "GameplayTagContainer.h"
 #include "KzBreathingComponent.generated.h"
 
+class AController;
+class APawn;
 class UAudioComponent;
 class USceneComponent;
 class USoundBase;
@@ -88,6 +90,10 @@ class KZGAMEPLAY_API UKzBreathingComponent : public UActorComponent
 public:
 	UKzBreathingComponent();
 
+	/** Breathes only while a local player controls the owning pawn. Off, its tick stops, effort included. */
+	UPROPERTY(EditAnywhere, Category = "Breathing")
+	bool bOnlyPlayerControlled = true;
+
 	/** What tires the owner. */
 	UPROPERTY(EditAnywhere, Category = "Breathing|Effort")
 	TMap<FGameplayTag, FKzEffortSource> EffortByTag;
@@ -165,6 +171,11 @@ private:
 	bool bExhaled = true;
 	bool bMuted = false;
 
+	UFUNCTION()
+	void HandleControllerChanged(APawn* Pawn, AController* OldController, AController* NewController);
+
+	void UpdatePlayerControl();
+	void FadeOutSounds();
 	void GatherTags(FGameplayTagContainer& OutTags) const;
 	void UpdateEffort(const FGameplayTagContainer& Tags, float DeltaTime);
 	void StartBreath(const FGameplayTagContainer& Tags);

@@ -8,6 +8,7 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
+#include "GameFramework/PlayerController.h"
 #include "GameplayCueManager.h"
 #include "GameplayTagAssetInterface.h"
 #include "Sound/SoundBase.h"
@@ -51,6 +52,44 @@ void UKzBreathingComponent::BeginPlay()
 
 	// The first breath starts within a second, so characters that begin together don't breathe in step
 	BreathTime = FMath::FRand() * BreathPeriod;
+
+	if (bOnlyPlayerControlled)
+	{
+		if (APawn* Pawn = Cast<APawn>(GetOwner()))
+		{
+			Pawn->ReceiveControllerChangedDelegate.AddDynamic(this, &UKzBreathingComponent::HandleControllerChanged);
+		}
+		UpdatePlayerControl();
+	}
+}
+
+void UKzBreathingComponent::HandleControllerChanged(APawn* Pawn, AController* OldController, AController* NewController)
+{
+	UpdatePlayerControl();
+}
+
+void UKzBreathingComponent::UpdatePlayerControl()
+{
+	const APawn* Pawn = Cast<APawn>(GetOwner());
+	const APlayerController* Player = Pawn ? Pawn->GetController<APlayerController>() : nullptr;
+	const bool bControlled = Player && Player->IsLocalController();
+	if (!bControlled)
+	{
+		FadeOutSounds();
+	}
+	SetComponentTickEnabled(bControlled);
+}
+
+void UKzBreathingComponent::FadeOutSounds()
+{
+	for (const TWeakObjectPtr<UAudioComponent>& Sound : Sounds)
+	{
+		if (UAudioComponent* Audio = Sound.Get())
+		{
+			Audio->FadeOut(MuteFadeOut, 0.0f);
+		}
+	}
+	Sounds.Reset();
 }
 
 void UKzBreathingComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
@@ -64,14 +103,7 @@ void UKzBreathingComponent::TickComponent(float DeltaTime, ELevelTick TickType, 
 	const bool bNowMuted = Tags.HasAny(MuteTags);
 	if (bNowMuted && !bMuted)
 	{
-		for (const TWeakObjectPtr<UAudioComponent>& Sound : Sounds)
-		{
-			if (UAudioComponent* Audio = Sound.Get())
-			{
-				Audio->FadeOut(MuteFadeOut, 0.0f);
-			}
-		}
-		Sounds.Reset();
+		FadeOutSounds();
 	}
 	bMuted = bNowMuted;
 

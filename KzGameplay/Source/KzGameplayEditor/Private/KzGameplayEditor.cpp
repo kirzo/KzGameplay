@@ -11,6 +11,7 @@
 #include "Customizations/KzHitDirectionCustomization.h"
 #include "Customizations/KzAnimTimeCustomization.h"
 #include "Customizations/KzLightingRigCustomization.h"
+#include "Customizations/KzAnimPropertyMappingCustomization.h"
 #include "Sequencer/KzLightingTrackEditor.h"
 #include "ISequencerModule.h"
 #include "Animation/KzAnimationNotifyState.h"
@@ -22,6 +23,7 @@
 #include "Capabilities/KzCapabilitySet.h"
 #include "Animation/KzAnimationPreview.h"
 #include "Animation/KzAnimationSource.h"
+#include "Animation/KzAnimInstance.h"
 #include "Combat/KzComboEditor.h"
 #include "Combat/KzComboNodeBodies.h"
 #include "Combat/KzComboGraph.h"
@@ -203,6 +205,7 @@ void FKzGameplayEditorModule::OnStartupModule()
 	LightingTrackEditorHandle = SequencerModule.RegisterTrackEditor(FOnCreateTrackEditor::CreateStatic(&FKzLightingTrackEditor::CreateTrackEditor));
 	RegisterPropertyLayout<FKzHitDirection, FKzHitDirectionCustomization>();
 	RegisterPropertyLayout<FKzAnimTime, FKzAnimTimeCustomization>();
+	RegisterPropertyLayout<FKzAnimPropertyMapping, FKzAnimPropertyMappingCustomization>();
 
 	RegisterComponentVisualizer<UKzEngagementComponent, FKzEngagementVisualizer>();
 	RegisterComponentVisualizer<UKzSpawnComponent, FKzSpawnVisualizer>();
