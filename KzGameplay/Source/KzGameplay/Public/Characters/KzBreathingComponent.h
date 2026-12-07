@@ -51,8 +51,8 @@ struct FKzBreathLevel
 	UPROPERTY(EditAnywhere, Category = "Breathing")
 	TObjectPtr<USoundBase> ExhaleSound;
 
-	/** How deep the breath is: the alpha of an additive chest animation. */
-	UPROPERTY(EditAnywhere, Category = "Breathing", meta = (ClampMin = 0))
+	/** How deep the breath is: the alpha of an additive chest animation, whose pose is the deepest breath. */
+	UPROPERTY(EditAnywhere, Category = "Breathing", meta = (ClampMin = 0, ClampMax = 1))
 	float Depth = 1.0f;
 };
 
