@@ -1,6 +1,8 @@
 // Copyright 2026 kirzo
 
 #include "Cinematics/KzCinematicSubsystem.h"
+#include "Cinematics/KzCinematicModeSettings.h"
+#include "Facts/KzFactSubsystem.h"
 #include "Components/AudioComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
@@ -90,13 +92,38 @@ void UKzCinematicSubsystem::Refresh(APlayerController* Player, FPlayerMode& Mode
 
 	const bool bChanged = Wanted.bHidePlayer != Mode.Applied.bHidePlayer || Wanted.bBlockInput != Mode.Applied.bBlockInput || Wanted.HiddenUILayers != Mode.Applied.HiddenUILayers;
 	Mode.Applied = Wanted;
-	if (Mode.Sources.IsEmpty())
+
+	// Held while any source asks for the mode, whatever it asks for
+	const bool bActive = !Mode.Sources.IsEmpty();
+	const bool bFactsChanged = bActive != Mode.bHoldsFacts;
+	Mode.bHoldsFacts = bActive;
+
+	if (!bActive)
 	{
 		Modes.Remove(Player);
 	}
 	if (bChanged)
 	{
 		OnCinematicModeChanged.Broadcast(Player, Wanted);
+	}
+
+	// Last, with Mode no longer touched: what follows a fact may push or remove cinematic mode itself
+	if (bFactsChanged)
+	{
+		AddFacts(bActive ? 1 : -1);
+	}
+}
+
+void UKzCinematicSubsystem::AddFacts(int32 Count) const
+{
+	UKzFactSubsystem* Facts = UKzFactSubsystem::Get(this);
+	if (!Facts)
+	{
+		return;
+	}
+	for (const FGameplayTag& Fact : UKzCinematicModeSettings::Get()->FactsWhileActive)
+	{
+		Facts->AddFact(Fact, Count, this);
 	}
 }
 

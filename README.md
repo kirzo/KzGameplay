@@ -68,6 +68,7 @@ What a cinematic or a conversation takes away from gameplay while it lasts, per 
 
 * **Push / Remove Cinematic Mode:** requests come by source and add up, so a conversation that hides the HUD and a sequence inside it that hides the player both hold. When the last one goes, everything is back as it was, and what was already hidden or off before stays so.
 * **Settings:** *Hide Player* hides the pawn and every actor attached to it, such as its equipment, pauses their animation (so notify sounds such as breathing stop) and sounds, and turns their collision off. *Block Input* takes the gameplay input from the pawn and stops it; UI input keeps working. *Hidden UI Layers* names UI layers for a UI that hides them (the KzUI integration does, on a `KzHUD`).
+* **Facts:** *Facts While Active* (Project Settings -> Plugins -> Kz Cinematic Mode) are held while a player is in cinematic mode, whatever put them in it, like a combat's: for a Fact Watcher that cuts ambient lines when a cinematic starts. Put them under the Transient Fact Roots.
 * **Cinematic Mode task:** keeps the mode while it runs and takes it back when stopped, for an interactable's *While Action*: an interaction that plays a cinematic or a conversation holds it exactly as long.
 
 ### 🎒 Fragment-Based Inventory & Items

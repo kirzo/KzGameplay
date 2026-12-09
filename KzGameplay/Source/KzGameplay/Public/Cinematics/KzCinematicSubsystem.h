@@ -91,6 +91,9 @@ private:
 
 		TWeakObjectPtr<APawn> BlockedPawn;
 		bool bPawnInputWasEnabled = false;
+
+		/** Whether the settings' Facts While Active are added for this player. */
+		bool bHoldsFacts = false;
 	};
 
 	static UKzCinematicSubsystem* Get(const APlayerController* Player);
@@ -102,6 +105,9 @@ private:
 	static void ShowPlayer(FPlayerMode& Mode);
 	static void BlockInput(FPlayerMode& Mode, APlayerController* Player, APawn* Pawn);
 	static void UnblockInput(FPlayerMode& Mode, APlayerController* Player);
+
+	/** Adds Count to each of the settings' Facts While Active. */
+	void AddFacts(int32 Count) const;
 
 	TMap<TObjectKey<APlayerController>, FPlayerMode> Modes;
 };
