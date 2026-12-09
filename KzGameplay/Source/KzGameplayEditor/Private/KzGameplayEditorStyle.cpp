@@ -44,7 +44,10 @@ FKzGameplayEditorStyle::FKzGameplayEditorStyle()
 		{ TEXT("ScriptableCondition_HasCapability"), TEXT("ScriptableCondition_HasCapability") },
 		{ TEXT("ScriptableCondition_Attitude"), TEXT("ScriptableCondition_Attitude") },
 		{ TEXT("ScriptableTask_EquipItem"), TEXT("EquipmentLayout") },
+		{ TEXT("ScriptableTask_StowItem"), TEXT("ScriptableTask_StowItem") },
 		{ TEXT("ScriptableTask_GrantItem"), TEXT("ItemDefinition") },
+		{ TEXT("ScriptableTask_SetDataLayer"), TEXT("ScriptableTask_SetDataLayer") },
+		{ TEXT("ScriptableTask_SetEnabled"), TEXT("ScriptableTask_SetEnabled") },
 		{ TEXT("ScriptableTask_LinkAnimLayers"), TEXT("AnimLayer") },
 		{ TEXT("ScriptableTask_LinkAnimLayerByQuery"), TEXT("AnimLayer") },
 		{ TEXT("ScriptableTask_CinematicMode"), TEXT("ScriptableTask_CinematicMode") },
@@ -175,5 +178,11 @@ FKzGameplayEditorStyle::FKzGameplayEditorStyle()
 	{
 		Set("ClassIcon.KzItemFragment_LimbicPoseBase", new FSlateVectorImageBrush(Limbic->GetBaseDir() / TEXT("Resources/Icons/Puppeteer.svg"), FVector2D(16.0f, 16.0f)));
 		Set("ClassIcon.KzAnimationSource_LimbicActionBase", new FSlateVectorImageBrush(Limbic->GetBaseDir() / TEXT("Resources/Icons/Puppeteer.svg"), FVector2D(16.0f, 16.0f)));
+	}
+
+	// KzGameplayUI has no editor module: its task's icon lives in its own Resources
+	if (const TSharedPtr<IPlugin> GameplayUI = IPluginManager::Get().FindEnabledPlugin(TEXT("KzGameplayUI")))
+	{
+		Set("ClassIcon.ScriptableTask_HideUILayers", new FSlateVectorImageBrush(GameplayUI->GetBaseDir() / TEXT("Resources/Icons/ScriptableTask_HideUILayers.svg"), FVector2D(16.0f, 16.0f)));
 	}
 }
