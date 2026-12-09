@@ -11,6 +11,7 @@
 #include "Components/CanvasPanelSlot.h"
 #include "Components/TextBlock.h"
 #include "GameFramework/Pawn.h"
+#include "Kismet/GameplayStatics.h"
 
 void UKzInteractionPromptWidget::SetPlacement(EKzInteractionPromptPlacement NewPlacement)
 {
@@ -40,6 +41,32 @@ const FKzInteractionPromptReason* UKzInteractionPromptWidget::FindReason(FGamepl
 	return nullptr;
 }
 
+void UKzInteractionPromptWidget::BindInteractor(APawn* Pawn)
+{
+	if (UKzInteractorComponent* Old = Interactor.Get())
+	{
+		Old->OnInteractBlocked.RemoveDynamic(this, &UKzInteractionPromptWidget::HandleInteractBlocked);
+	}
+
+	InteractorPawn = Pawn;
+	Interactor = UKzSystemLibrary::FindComponentInActorOrController<UKzInteractorComponent>(Pawn);
+
+	if (UKzInteractorComponent* New = Interactor.Get())
+	{
+		New->OnInteractBlocked.AddUniqueDynamic(this, &UKzInteractionPromptWidget::HandleInteractBlocked);
+	}
+}
+
+void UKzInteractionPromptWidget::HandleInteractBlocked(UKzInteractableComponent* Interactable, FGameplayTag Reason)
+{
+	const FKzInteractionPromptReason* Entry = FindReason(Reason);
+	if (Entry && Entry->PressSound)
+	{
+		UGameplayStatics::PlaySound2D(this, Entry->PressSound);
+	}
+	OnBlockedPress(Interactable, Reason);
+}
+
 void UKzInteractionPromptWidget::NativePreConstruct()
 {
 	Super::NativePreConstruct();
@@ -62,6 +89,14 @@ void UKzInteractionPromptWidget::NativeConstruct()
 	Prompt->SetVisibility(ESlateVisibility::Collapsed);
 }
 
+void UKzInteractionPromptWidget::NativeDestruct()
+{
+	// Constructed again, it looks the interactor up again
+	BindInteractor(nullptr);
+
+	Super::NativeDestruct();
+}
+
 void UKzInteractionPromptWidget::OnShowPrompt_Implementation()
 {
 	Prompt->SetVisibility(ESlateVisibility::HitTestInvisible);
@@ -80,8 +115,7 @@ void UKzInteractionPromptWidget::NativeTick(const FGeometry& MyGeometry, float I
 	APawn* Pawn = GetOwningPlayerPawn();
 	if (Pawn != InteractorPawn.Get())
 	{
-		InteractorPawn = Pawn;
-		Interactor = UKzSystemLibrary::FindComponentInActorOrController<UKzInteractorComponent>(Pawn);
+		BindInteractor(Pawn);
 	}
 
 	UKzInteractorComponent* InteractorComponent = Interactor.Get();

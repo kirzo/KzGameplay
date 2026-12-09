@@ -12,6 +12,7 @@ class APawn;
 class UKzInteractableComponent;
 class UKzInteractorComponent;
 class UKzTextStyle;
+class USoundBase;
 class UTextBlock;
 
 UENUM(BlueprintType)
@@ -36,6 +37,10 @@ struct KZGAMEPLAYUI_API FKzInteractionPromptReason
 	/** Prompt Text's look meanwhile, if it is a KzTextBlock. None keeps the look it would have otherwise. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction")
 	TSubclassOf<UKzTextStyle> Look;
+
+	/** Played when the player presses interact on it. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction")
+	TObjectPtr<USoundBase> PressSound;
 };
 
 /**
@@ -110,8 +115,13 @@ protected:
 	UFUNCTION(BlueprintImplementableEvent, Category = "Interaction")
 	void OnPromptChanged(UKzInteractableComponent* Interactable, bool bAvailable, FGameplayTag Reason);
 
+	/** The player pressed interact on something that cannot be used, after its reason's Press Sound. */
+	UFUNCTION(BlueprintImplementableEvent, Category = "Interaction")
+	void OnBlockedPress(UKzInteractableComponent* Interactable, FGameplayTag Reason);
+
 	virtual void NativePreConstruct() override;
 	virtual void NativeConstruct() override;
+	virtual void NativeDestruct() override;
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 
 private:
@@ -120,6 +130,12 @@ private:
 
 	/** The entry of Reason, or of its closest parent with one. */
 	const FKzInteractionPromptReason* FindReason(FGameplayTag Reason) const;
+
+	/** Listens to the interactor of Pawn, and no longer to the last one. */
+	void BindInteractor(APawn* Pawn);
+
+	UFUNCTION()
+	void HandleInteractBlocked(UKzInteractableComponent* Interactable, FGameplayTag Reason);
 
 	TWeakObjectPtr<APawn> InteractorPawn;
 	TWeakObjectPtr<UKzInteractorComponent> Interactor;

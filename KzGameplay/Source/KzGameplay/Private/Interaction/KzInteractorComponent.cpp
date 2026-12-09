@@ -173,14 +173,15 @@ void UKzInteractorComponent::PerformScan()
 		CurrentFocus = BestCandidate;
 		OnCurrentInteractableChanged.Broadcast(BestCandidate, OldInteractable);
 
+		// Not through Interact, which is the player's press: a blocked automatic one would report a blocked press every scan
 		if (BestCandidate && BestCandidate->bIsAutomaticInteraction && !BestCandidate->bTriggerRepeatedly)
 		{
-			Interact();
+			InteractWith(CurrentFocus.Get());
 		}
 	}
 	else if (BestCandidate && BestCandidate->bIsAutomaticInteraction && BestCandidate->bTriggerRepeatedly)
 	{
-		Interact();
+		InteractWith(CurrentFocus.Get());
 	}
 
 	// Polled every scan rather than only on focus change: what blocks an interaction can appear or clear
@@ -342,7 +343,18 @@ void UKzInteractorComponent::UpdateFocusAvailability()
 
 EKzInteractionResult UKzInteractorComponent::Interact()
 {
-	return InteractWith(CurrentFocus.Get());
+	UKzInteractableComponent* Focus = CurrentFocus.Get();
+
+	// Decided on what the player sees, which also spares a client asking for what would be refused
+	if (Focus && !bFocusAvailable)
+	{
+		const FGameplayTag Reason = FocusUnavailableReason;
+		OnInteractBlocked.Broadcast(Focus, Reason);
+		Focus->OnInteractBlocked.Broadcast(this, Reason);
+		return EKzInteractionResult::Ignored;
+	}
+
+	return InteractWith(Focus);
 }
 
 EKzInteractionResult UKzInteractorComponent::InteractWith(UKzInteractableComponent* Target)

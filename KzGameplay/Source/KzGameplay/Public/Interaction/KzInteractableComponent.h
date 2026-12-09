@@ -18,6 +18,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnInteractableFocusDelegate, UKzInt
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnInteractableActionDelegate, UKzInteractorComponent*, Interactor);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnInteractableEndedDelegate, UKzInteractorComponent*, Interactor, EKzInteractionEndReason, Reason, FGameplayTag, Detail);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnInteractableActionStartedDelegate, UKzInteractorComponent*, Interactor, FGameplayTag, InputTag);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnInteractableBlockedDelegate, UKzInteractorComponent*, Interactor, FGameplayTag, Reason);
 
 /** What failing an interaction rule does before the interaction starts. */
 UENUM(BlueprintType)
@@ -218,6 +219,10 @@ public:
 	/** Fired when the interaction has been successfully triggered, on every machine, right after OnInteractionBegun. */
 	UPROPERTY(BlueprintAssignable, Category = "Interaction|Events")
 	FOnInteractableActionDelegate OnInteract;
+
+	/** Fired when an interactor tries to use this while it cannot be used, with why not, for it to react (Local/Client only). */
+	UPROPERTY(BlueprintAssignable, Category = "Interaction|Events")
+	FOnInteractableBlockedDelegate OnInteractBlocked;
 
 	/**
 	 * Fired when an interaction with this ends, whoever ended it, on every machine, right after OnInteractionEnded. The Interactor may already be gone.

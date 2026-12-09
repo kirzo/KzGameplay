@@ -13,6 +13,7 @@
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnCurrentInteractableChangedDelegate, UKzInteractableComponent*, NewInteractable, UKzInteractableComponent*, OldInteractable);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnInteractorInteractionEndedDelegate, UKzInteractableComponent*, Interactable, EKzInteractionEndReason, Reason, FGameplayTag, Detail);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnFocusAvailabilityChangedDelegate, UKzInteractableComponent*, Interactable, bool, bAvailable, FGameplayTag, Reason);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnInteractBlockedDelegate, UKzInteractableComponent*, Interactable, FGameplayTag, Reason);
 
 /**
  * What the server tells everyone about this interactor's engagement. Interaction handles are local to each
@@ -135,6 +136,10 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Interaction|Events")
 	FOnFocusAvailabilityChangedDelegate OnFocusAvailabilityChanged;
 
+	/** Fired when Interact is called while the focus cannot be used, with why not: a press on something blocked, for a sound or an effect. */
+	UPROPERTY(BlueprintAssignable, Category = "Interaction|Events")
+	FOnInteractBlockedDelegate OnInteractBlocked;
+
 	// ==========================================
 	// RUNTIME LOGIC
 	// ==========================================
@@ -156,7 +161,9 @@ public:
 	FGameplayTag GetNearbyFocusUnavailableReason() const { return NearbyFocusUnavailableReason; }
 
 	/**
-	 * Starts an interaction with the current focus.
+	 * Starts an interaction with the current focus: the player's press.
+	 * If the last scan found the focus unavailable, as the prompt shows it, it asks nobody: it fires OnInteractBlocked here
+	 * and on the focus and returns Ignored.
 	 * On a client without authority this asks the server and returns Pending: the real outcome arrives
 	 * through OnInteractionEnded / the subsystem's OnInteractionBegun, never as a return value.
 	 */
