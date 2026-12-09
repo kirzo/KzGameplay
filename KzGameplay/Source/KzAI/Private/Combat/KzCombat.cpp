@@ -8,6 +8,7 @@
 #include "Components/StateTreeComponent.h"
 #include "Engagement/KzEngagementComponent.h"
 #include "Engine/World.h"
+#include "Facts/KzFactSubsystem.h"
 #include "GameFramework/Controller.h"
 #include "GameFramework/Pawn.h"
 #include "GameplayTagAssetInterface.h"
@@ -318,9 +319,17 @@ void UKzCombat::Setup(UKzCombatConfig* InConfig, bool bInAutoStart)
 
 void UKzCombat::ApplyConfig(UKzCombatConfig* NewConfig)
 {
+	if (bActive)
+	{
+		AddActiveFacts(-1);
+	}
 	Config = NewConfig;
 	Pool->ApplySettings(GetConfig()->Pool);
 	Dispatcher->ApplySettings(GetConfig()->Dispatcher);
+	if (bActive)
+	{
+		AddActiveFacts(1);
+	}
 }
 
 const UKzCombatConfig* UKzCombat::GetConfig() const
@@ -330,6 +339,10 @@ const UKzCombatConfig* UKzCombat::GetConfig() const
 
 void UKzCombat::Start()
 {
+	if (!bActive)
+	{
+		AddActiveFacts(1);
+	}
 	bActive = true;
 	Pool->Reset();
 	Dispatcher->Start();
@@ -349,8 +362,25 @@ void UKzCombat::Start()
 
 void UKzCombat::End()
 {
+	if (bActive)
+	{
+		AddActiveFacts(-1);
+	}
 	bActive = false;
 	Dispatcher->Stop();
+}
+
+void UKzCombat::AddActiveFacts(int32 Count) const
+{
+	UKzFactSubsystem* Facts = UKzFactSubsystem::Get(this);
+	if (!Facts)
+	{
+		return;
+	}
+	for (const FGameplayTag& Fact : GetConfig()->FactsWhileActive)
+	{
+		Facts->AddFact(Fact, Count, this);
+	}
 }
 
 UKzCombatant* UKzCombat::Join(APawn* Pawn, AActor* Target, UKzAttackSet* Attacks)

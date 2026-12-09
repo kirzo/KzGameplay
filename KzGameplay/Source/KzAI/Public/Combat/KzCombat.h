@@ -178,4 +178,7 @@ private:
 
 	bool bAutoStart = false;
 	bool bActive = false;
+
+	/** Adds Count to each of the config's Facts While Active. */
+	void AddActiveFacts(int32 Count) const;
 };

@@ -33,6 +33,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Start")
 	bool bCooldownOnStart = false;
 
+	/**
+	 * Facts each combat with this config holds while active, such as being in combat: one count added when it starts and taken back when
+	 * it ends. Put them under the Transient Fact Roots, so a save or a reload never finds them stuck.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Facts")
+	FGameplayTagContainer FactsWhileActive;
+
 	/** An attacker with any of these can't be given an attack, such as one already attacking, reacting to a hit or dead. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attackers")
 	FGameplayTagContainer BlockedTags;
