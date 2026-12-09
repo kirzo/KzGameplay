@@ -4,8 +4,10 @@
 #include "StateTreeExecutionContext.h"
 #include "Combat/KzCombat.h"
 #include "Combat/KzCombatSubsystem.h"
+#include "Combat/KzCombatTags.h"
 #include "Engagement/KzEngagementComponent.h"
 #include "GameFramework/Pawn.h"
+#include "GameplayTagAssetInterface.h"
 #include "NavigationSystem.h"
 
 //----------------------------------------------------------------------//
@@ -40,9 +42,11 @@ EStateTreeRunStatus FKzStateTreeTask_EngageTarget::Tick(FStateTreeExecutionConte
 		Engagement->Engage(InstanceData.Actor, InstanceData.Weight, InstanceData.PreferredArea);
 	}
 
-	// With attacks, it fights in its combat while it has a target
+	// With attacks, it fights in its combat while it has a target and lives: as a global task it ticks on after death
 	APawn* Pawn = Cast<APawn>(InstanceData.Actor);
-	UKzCombatSubsystem* Subsystem = Pawn && InstanceData.Attacks && InstanceData.Target ? UKzCombatSubsystem::Get(Pawn) : nullptr;
+	const IGameplayTagAssetInterface* Tags = Cast<IGameplayTagAssetInterface>(Pawn);
+	const bool bDead = Tags && Tags->HasMatchingGameplayTag(KzTags::Combat::State_Dead);
+	UKzCombatSubsystem* Subsystem = Pawn && InstanceData.Attacks && InstanceData.Target && !bDead ? UKzCombatSubsystem::Get(Pawn) : nullptr;
 	UKzCombat* Combat = Subsystem ? Subsystem->GetCombatFor(Pawn) : nullptr;
 	if (Combat != InstanceData.Combat.Get())
 	{
