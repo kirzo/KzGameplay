@@ -151,6 +151,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Interaction")
 	UKzInteractableComponent* GetNearbyFocus() const { return NearbyFocus.Get(); }
 
+	/** Why the nearby focus would not be usable up close, if what blocks it says why. */
+	UFUNCTION(BlueprintPure, Category = "Interaction")
+	FGameplayTag GetNearbyFocusUnavailableReason() const { return NearbyFocusUnavailableReason; }
+
 	/**
 	 * Starts an interaction with the current focus.
 	 * On a client without authority this asks the server and returns Pending: the real outcome arrives
@@ -251,6 +255,7 @@ protected:
 
 	TSet<TWeakObjectPtr<UKzInteractableComponent>> NearbyInteractables;
 	TWeakObjectPtr<UKzInteractableComponent> NearbyFocus;
+	FGameplayTag NearbyFocusUnavailableReason;
 
 	/** What the last scan had in range, before filters, for the focus and for nearby: Hysteresis keeps them while they drift out. */
 	TSet<TWeakObjectPtr<UKzInteractableComponent>> FocusInRange;

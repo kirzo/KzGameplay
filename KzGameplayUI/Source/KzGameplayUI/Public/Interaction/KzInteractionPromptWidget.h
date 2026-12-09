@@ -5,11 +5,13 @@
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "GameplayTagContainer.h"
+#include "Templates/SubclassOf.h"
 #include "KzInteractionPromptWidget.generated.h"
 
 class APawn;
 class UKzInteractableComponent;
 class UKzInteractorComponent;
+class UKzTextStyle;
 class UTextBlock;
 
 UENUM(BlueprintType)
@@ -21,11 +23,27 @@ enum class EKzInteractionPromptPlacement : uint8
 	Screen
 };
 
+/** How the prompt shows an interactable that cannot be used for one reason, nearby or focused. */
+USTRUCT(BlueprintType)
+struct KZGAMEPLAYUI_API FKzInteractionPromptReason
+{
+	GENERATED_BODY()
+
+	/** Focused, it still shows as if only nearby: its nearby text, without keys. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction")
+	bool bShowAsHint = false;
+
+	/** Prompt Text's look meanwhile, if it is a KzTextBlock. None keeps the look it would have otherwise. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction")
+	TSubclassOf<UKzTextStyle> Look;
+};
+
 /**
  * The owning player's interaction prompt: shows the Prompt Text of the interactable their pawn's interactor focuses or, before anything
  * is focused, of the best one nearby, greyed and without keys. Hides while there is neither or an interaction is running. Make it full
  * screen, with Prompt in a Canvas Panel, whose anchors Placement sets, also in the designer. The keys go inside Prompt, as a
- * KzInputKeysWidget, a KzTextBlock with {Input.Interact} or a KzInputIcon with an Input Tag, named Keys.
+ * KzInputKeysWidget, a KzTextBlock with {Input.Interact} or a KzInputIcon with an Input Tag, named Keys. A KzTextBlock Prompt Text
+ * takes the looks of its style, Nearby Look while only nearby, and those of Reasons while what it shows cannot be used.
  */
 UCLASS(Abstract)
 class KZGAMEPLAYUI_API UKzInteractionPromptWidget : public UUserWidget
@@ -36,7 +54,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Interaction")
 	void SetPlacement(EKzInteractionPromptPlacement NewPlacement);
 
-	/** Whether the prompt shows something only nearby, not focused yet. */
+	/** Whether the prompt shows something as only nearby: not focused yet, or focused but unavailable for a reason shown as a hint. */
 	UFUNCTION(BlueprintPure, Category = "Interaction")
 	bool IsShowingNearby() const { return bShownNearby; }
 
@@ -72,6 +90,14 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Interaction", meta = (EditCondition = "Placement == EKzInteractionPromptPlacement::World && bKeepOnScreen"))
 	float EdgeMargin = 50.0f;
 
+	/** Prompt Text's look while only nearby, if it is a KzTextBlock. None keeps its Disabled look. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction")
+	TSubclassOf<UKzTextStyle> NearbyLook;
+
+	/** How what cannot be used for these reasons shows. A reason without an entry takes its closest parent's. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction")
+	TMap<FGameplayTag, FKzInteractionPromptReason> Reasons;
+
 	/** The prompt appears, its text already set. By default Prompt becomes visible: an override that animates it in calls the parent first. */
 	UFUNCTION(BlueprintNativeEvent, Category = "Interaction")
 	void OnShowPrompt();
@@ -80,7 +106,7 @@ protected:
 	UFUNCTION(BlueprintNativeEvent, Category = "Interaction")
 	void OnHidePrompt();
 
-	/** The prompt changed: another interactable, none, the same one getting focused, or becoming usable or not, with why not. Nearby only, it is not available. */
+	/** The prompt changed: another interactable, none, the same one getting focused, or becoming usable or not, with why not. Nearby only, it is not available, and Reason says why it would not be up close. */
 	UFUNCTION(BlueprintImplementableEvent, Category = "Interaction")
 	void OnPromptChanged(UKzInteractableComponent* Interactable, bool bAvailable, FGameplayTag Reason);
 
@@ -91,6 +117,9 @@ protected:
 private:
 	/** Anchors Prompt at the screen center, where World placement moves it from, or at Screen Position. */
 	void ApplyPlacement();
+
+	/** The entry of Reason, or of its closest parent with one. */
+	const FKzInteractionPromptReason* FindReason(FGameplayTag Reason) const;
 
 	TWeakObjectPtr<APawn> InteractorPawn;
 	TWeakObjectPtr<UKzInteractorComponent> Interactor;
@@ -105,6 +134,7 @@ private:
 	bool bPromptShown = false;
 	bool bShownAvailable = true;
 	bool bShownNearby = false;
+	FGameplayTag ShownReason;
 
 	/** What Keys is when shown, as laid out. */
 	ESlateVisibility KeysVisibility = ESlateVisibility::Visible;

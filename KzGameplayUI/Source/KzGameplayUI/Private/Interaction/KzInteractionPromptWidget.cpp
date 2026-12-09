@@ -4,6 +4,8 @@
 #include "Interaction/KzInteractableComponent.h"
 #include "Interaction/KzInteractorComponent.h"
 #include "Kismet/KzSystemLibrary.h"
+#include "KzTextBlock.h"
+#include "KzTextStyle.h"
 #include "KzUIFunctionLibrary.h"
 
 #include "Components/CanvasPanelSlot.h"
@@ -26,6 +28,18 @@ void UKzInteractionPromptWidget::ApplyPlacement()
 	Prompt->SetRenderTranslation(FVector2D::ZeroVector);
 }
 
+const FKzInteractionPromptReason* UKzInteractionPromptWidget::FindReason(FGameplayTag Reason) const
+{
+	for (FGameplayTag Tag = Reason; Tag.IsValid(); Tag = Tag.RequestDirectParent())
+	{
+		if (const FKzInteractionPromptReason* Entry = Reasons.Find(Tag))
+		{
+			return Entry;
+		}
+	}
+	return nullptr;
+}
+
 void UKzInteractionPromptWidget::NativePreConstruct()
 {
 	Super::NativePreConstruct();
@@ -43,6 +57,7 @@ void UKzInteractionPromptWidget::NativeConstruct()
 	bPromptShown = false;
 	bShownAvailable = true;
 	bShownNearby = false;
+	ShownReason = FGameplayTag();
 	KeysVisibility = Keys ? Keys->GetVisibility() : ESlateVisibility::Visible;
 	Prompt->SetVisibility(ESlateVisibility::Collapsed);
 }
@@ -75,9 +90,21 @@ void UKzInteractionPromptWidget::NativeTick(const FGeometry& MyGeometry, float I
 
 	// Before anything can be used, what is near enough to notice
 	UKzInteractableComponent* Target = Focus ? Focus : (bFree ? InteractorComponent->GetNearbyFocus() : nullptr);
-	const bool bNearby = !Focus && Target;
+	FGameplayTag Reason = Focus ? InteractorComponent->GetFocusUnavailableReason() : (Target ? InteractorComponent->GetNearbyFocusUnavailableReason() : FGameplayTag());
+	const FKzInteractionPromptReason* ReasonEntry = FindReason(Reason);
+
+	// Focused but unavailable for a reason shown as a hint, it shows what it shows nearby, which may be nothing
+	const bool bHint = Focus && !InteractorComponent->IsFocusAvailable() && ReasonEntry && ReasonEntry->bShowAsHint;
+	if (bHint && !Focus->ShowsNearbyPrompt())
+	{
+		Target = nullptr;
+		Reason = FGameplayTag();
+		ReasonEntry = nullptr;
+	}
+
+	const bool bNearby = Target && (!Focus || bHint);
 	const bool bShow = Target != nullptr;
-	const bool bAvailable = Focus ? InteractorComponent->IsFocusAvailable() : !bNearby;
+	const bool bAvailable = !Target || (!bNearby && InteractorComponent->IsFocusAvailable());
 	const bool bFocusChanged = Target != Shown.Get() || bShow != bPromptShown || bNearby != bShownNearby;
 
 	// On every new target, even if empty, and when its text changes; formatting with the arguments only then, not every frame
@@ -88,11 +115,12 @@ void UKzInteractionPromptWidget::NativeTick(const FGeometry& MyGeometry, float I
 		PromptText->SetText(bNearby ? Target->GetNearbyPromptText(InteractorComponent) : Target->GetPromptText(InteractorComponent));
 	}
 
-	if (bFocusChanged || bAvailable != bShownAvailable)
+	if (bFocusChanged || bAvailable != bShownAvailable || Reason != ShownReason)
 	{
 		Shown = Target;
 		bShownAvailable = bAvailable;
 		bShownNearby = bNearby;
+		ShownReason = Reason;
 		if (Target)
 		{
 			Anchor = Target;
@@ -100,6 +128,21 @@ void UKzInteractionPromptWidget::NativeTick(const FGeometry& MyGeometry, float I
 		if (PromptText)
 		{
 			PromptText->SetIsEnabled(bAvailable);
+		}
+		// Kept while hiding, so an animated hide goes out with the look it had
+		UKzTextBlock* KzPromptText = Cast<UKzTextBlock>(PromptText);
+		if (KzPromptText && Target)
+		{
+			TSubclassOf<UKzTextStyle> Look;
+			if (ReasonEntry)
+			{
+				Look = ReasonEntry->Look;
+			}
+			if (!Look && bNearby)
+			{
+				Look = NearbyLook;
+			}
+			KzPromptText->SetLookOverride(Look);
 		}
 		if (Keys)
 		{
@@ -118,7 +161,7 @@ void UKzInteractionPromptWidget::NativeTick(const FGeometry& MyGeometry, float I
 				OnHidePrompt();
 			}
 		}
-		OnPromptChanged(Target, bAvailable, Focus ? InteractorComponent->GetFocusUnavailableReason() : FGameplayTag());
+		OnPromptChanged(Target, bAvailable, Reason);
 
 		// This tick runs mid-paint: unmeasured, Prompt would be laid out this frame with the size of its last content, or none
 		const TSharedPtr<SWidget> PromptWidget = Prompt->GetCachedWidget();

@@ -258,6 +258,13 @@ void UKzInteractorComponent::UpdateNearby(const UKzInteractionSubsystem& Subsyst
 	}
 	NearbyFocus = BestNearby;
 
+	// Like the focus, only the one a prompt shows is evaluated
+	NearbyFocusUnavailableReason = FGameplayTag();
+	if (BestNearby)
+	{
+		BestNearby->GetAvailability(this, NearbyFocusUnavailableReason);
+	}
+
 	// Swapped before telling anyone: a listener may stop the scan, which clears the set
 	const TSet<TWeakObjectPtr<UKzInteractableComponent>> Previous = MoveTemp(NearbyInteractables);
 	NearbyInteractables = NowNearby;
@@ -283,6 +290,7 @@ void UKzInteractorComponent::ClearNearby()
 	FocusInRange.Reset();
 	NearbyInRange.Reset();
 	NearbyFocus.Reset();
+	NearbyFocusUnavailableReason = FGameplayTag();
 
 	const TSet<TWeakObjectPtr<UKzInteractableComponent>> Previous = MoveTemp(NearbyInteractables);
 	NearbyInteractables.Reset();
