@@ -15,6 +15,7 @@ public class KzGameplayUI : ModuleRules
 				"GameplayAbilities",
 				"GameplayTags",
 				"KzUI",
+				"ScriptableFramework",
 				"UMG"
 			}
 			);
