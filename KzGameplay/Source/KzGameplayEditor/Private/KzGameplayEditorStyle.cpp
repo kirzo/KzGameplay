@@ -69,6 +69,7 @@ FKzGameplayEditorStyle::FKzGameplayEditorStyle()
 		{ TEXT("ScriptableCondition_IsCurrentCheckpoint"), TEXT("ScriptableCondition_IsCurrentCheckpoint") },
 		{ TEXT("ScriptableTask_ForgetSaveGroup"), TEXT("ScriptableTask_ForgetSaveGroup") },
 		{ TEXT("ScriptableTask_SaveGame"), TEXT("Save") },
+		{ TEXT("ScriptableCondition_InteractionActionRunning"), TEXT("ScriptableCondition_InteractionActionRunning") },
 	};
 	for (const auto& Pair : ScriptableObjects)
 	{
