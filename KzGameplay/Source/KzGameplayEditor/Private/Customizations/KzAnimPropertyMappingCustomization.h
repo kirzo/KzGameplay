@@ -31,3 +31,20 @@ private:
 	TSharedPtr<IPropertyHandle> SourcePropertyHandle;
 	TSharedPtr<IPropertyHandle> TargetPropertyHandle;
 };
+
+/** Target Property lists the Anim Blueprint's object variables, the ones a table's asset can go into. */
+class FKzAnimDatabaseMappingCustomization : public IPropertyTypeCustomization
+{
+public:
+	static TSharedRef<IPropertyTypeCustomization> MakeInstance() { return MakeShared<FKzAnimDatabaseMappingCustomization>(); }
+
+	virtual void CustomizeHeader(TSharedRef<IPropertyHandle> PropertyHandle, FDetailWidgetRow& HeaderRow, IPropertyTypeCustomizationUtils& Utils) override;
+	virtual void CustomizeChildren(TSharedRef<IPropertyHandle> PropertyHandle, IDetailChildrenBuilder& ChildBuilder, IPropertyTypeCustomizationUtils& Utils) override;
+
+private:
+	const FProperty* FindTarget() const;
+	TArray<const FProperty*> GetTargetOptions() const;
+
+	TSharedPtr<IPropertyHandle> MappingHandle;
+	TSharedPtr<IPropertyHandle> TargetPropertyHandle;
+};

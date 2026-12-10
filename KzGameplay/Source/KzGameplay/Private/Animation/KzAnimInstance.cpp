@@ -2,8 +2,10 @@
 
 #include "Animation/KzAnimInstance.h"
 
+#include "AbilitySystemComponent.h"
 #include "AbilitySystemGlobals.h"
 #include "Components/ActorComponent.h"
+#include "Components/KzDatabaseComponent.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
@@ -90,6 +92,73 @@ void FKzAnimPropertyMap::Update(UAnimInstance* AnimInstance) const
 	}
 }
 
+void FKzAnimDatabaseMap::Initialize(UAnimInstance* AnimInstance)
+{
+	if (UAbilitySystemComponent* Listened = AbilitySystem.Get())
+	{
+		Listened->RegisterGenericGameplayTagEvent().Remove(TagsChangedHandle);
+	}
+	AbilitySystem.Reset();
+	TagsChangedHandle.Reset();
+	Bindings.Reset();
+	bDirty = false;
+
+	const AActor* Owner = AnimInstance->GetOwningActor();
+	Database = Owner ? Owner->FindComponentByClass<UKzDatabaseComponent>() : nullptr;
+	if (!Database.IsValid())
+	{
+		return;
+	}
+
+	for (int32 Index = 0; Index < Mappings.Num(); ++Index)
+	{
+		const FObjectProperty* TargetProperty = CastField<FObjectProperty>(AnimInstance->GetClass()->FindPropertyByName(Mappings[Index].TargetProperty));
+		if (!TargetProperty)
+		{
+			UE_LOG(LogKzAnim, Warning, TEXT("%s: %s is not an object variable to set from the database."), *AnimInstance->GetClass()->GetName(), *Mappings[Index].TargetProperty.ToString());
+			continue;
+		}
+
+		Bindings.Add({ Index, TargetProperty });
+	}
+	if (Bindings.IsEmpty())
+	{
+		return;
+	}
+
+	bDirty = true;
+	if (UAbilitySystemComponent* Source = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Owner))
+	{
+		AbilitySystem = Source;
+		TagsChangedHandle = Source->RegisterGenericGameplayTagEvent().AddWeakLambda(AnimInstance, [this](const FGameplayTag, int32) { bDirty = true; });
+	}
+}
+
+void FKzAnimDatabaseMap::Update(UAnimInstance* AnimInstance)
+{
+	const UKzDatabaseComponent* Component = Database.Get();
+	if (!bDirty || !Component)
+	{
+		return;
+	}
+	bDirty = false;
+
+	const UObject* Defaults = AnimInstance->GetClass()->GetDefaultObject();
+	for (const FBinding& Binding : Bindings)
+	{
+		const UClass* ValueClass = Binding.TargetProperty->PropertyClass;
+		const FKzDatabaseItem* Item = Component->ResolveItem(FKzTypeDef(EPropertyBagPropertyType::SoftObject, ValueClass), Mappings[Binding.Mapping].Query);
+		const FSoftObjectPtr* Answer = Item ? static_cast<const FSoftObjectPtr*>(Item->Value.GetData()) : nullptr;
+
+		UObject* Value = Answer ? Answer->LoadSynchronous() : nullptr;
+		if (!Value || !Value->IsA(ValueClass))
+		{
+			Value = Binding.TargetProperty->GetObjectPropertyValue_InContainer(Defaults);
+		}
+		Binding.TargetProperty->SetObjectPropertyValue_InContainer(AnimInstance, Value);
+	}
+}
+
 void UKzAnimInstance::NativeInitializeAnimation()
 {
 	Super::NativeInitializeAnimation();
@@ -105,6 +174,7 @@ void UKzAnimInstance::NativeInitializeAnimation()
 	}
 
 	ComponentPropertyMap.Initialize(this);
+	DatabasePropertyMap.Initialize(this);
 }
 
 void UKzAnimInstance::NativeBeginPlay()
@@ -113,6 +183,7 @@ void UKzAnimInstance::NativeBeginPlay()
 
 	// A native mesh can initialize its animation before the Blueprint components exist
 	ComponentPropertyMap.Initialize(this);
+	DatabasePropertyMap.Initialize(this);
 }
 
 void UKzAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
@@ -120,6 +191,7 @@ void UKzAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	Super::NativeUpdateAnimation(DeltaSeconds);
 
 	ComponentPropertyMap.Update(this);
+	DatabasePropertyMap.Update(this);
 
 	if (!MovementComponent)
 	{

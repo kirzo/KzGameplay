@@ -120,4 +120,75 @@ void FKzAnimPropertyMappingCustomization::AddPicker(IDetailChildrenBuilder& Chil
 		];
 }
 
+void FKzAnimDatabaseMappingCustomization::CustomizeHeader(TSharedRef<IPropertyHandle> PropertyHandle, FDetailWidgetRow& HeaderRow, IPropertyTypeCustomizationUtils& Utils)
+{
+	MappingHandle = PropertyHandle;
+	TargetPropertyHandle = PropertyHandle->GetChildHandle(GET_MEMBER_NAME_CHECKED(FKzAnimDatabaseMapping, TargetProperty));
+
+	HeaderRow
+		.NameContent()
+		[
+			PropertyHandle->CreatePropertyNameWidget()
+		]
+		.ValueContent()
+		[
+			SNew(STextBlock)
+			.Font(IDetailLayoutBuilder::GetDetailFont())
+			.Text(TAttribute<FText>::CreateSPLambda(this, [this]()
+			{
+				TArray<void*> Mappings;
+				MappingHandle->AccessRawData(Mappings);
+				const FKzAnimDatabaseMapping* Mapping = Mappings.Num() == 1 ? static_cast<const FKzAnimDatabaseMapping*>(Mappings[0]) : nullptr;
+				return Mapping
+					? FText::Format(LOCTEXT("DatabaseSummary", "{0} -> {1}"), FText::FromString(Mapping->Query.RequireTags.ToStringSimple()), FText::FromName(Mapping->TargetProperty))
+					: FText::GetEmpty();
+			}))
+		];
+}
+
+void FKzAnimDatabaseMappingCustomization::CustomizeChildren(TSharedRef<IPropertyHandle> PropertyHandle, IDetailChildrenBuilder& ChildBuilder, IPropertyTypeCustomizationUtils& Utils)
+{
+	ChildBuilder.AddProperty(PropertyHandle->GetChildHandle(GET_MEMBER_NAME_CHECKED(FKzAnimDatabaseMapping, Query)).ToSharedRef());
+
+	const TSharedRef<FKzAnimDatabaseMappingCustomization> Self = StaticCastSharedRef<FKzAnimDatabaseMappingCustomization>(AsShared());
+	const TSharedPtr<IPropertyHandle> Handle = TargetPropertyHandle;
+
+	ChildBuilder.AddProperty(Handle.ToSharedRef()).CustomWidget()
+		.NameContent()
+		[
+			Handle->CreatePropertyNameWidget()
+		]
+		.ValueContent()
+		.MinDesiredWidth(200.0f)
+		[
+			KzPropertyPicker::Make(
+				[Self]() { return Self->GetTargetOptions(); },
+				[Handle]() { return KzPropertyPicker::GetName(Handle); },
+				[Self]() { return Self->FindTarget(); },
+				[Handle](const FProperty* Property) { Handle->SetValue(Property ? Property->GetFName() : NAME_None); })
+		];
+}
+
+const FProperty* FKzAnimDatabaseMappingCustomization::FindTarget() const
+{
+	const UClass* Class = KzPropertyPicker::GetOwnerClass(TargetPropertyHandle);
+	return Class ? Class->FindPropertyByName(KzPropertyPicker::GetName(TargetPropertyHandle)) : nullptr;
+}
+
+TArray<const FProperty*> FKzAnimDatabaseMappingCustomization::GetTargetOptions() const
+{
+	TArray<const FProperty*> Options;
+	if (const UClass* Class = KzPropertyPicker::GetOwnerClass(TargetPropertyHandle))
+	{
+		for (TFieldIterator<FProperty> It(Class); It; ++It)
+		{
+			if (It->HasAnyPropertyFlags(CPF_BlueprintVisible) && UBlueprint::GetBlueprintFromClass(It->GetOwnerClass()) && It->IsA<FObjectProperty>() && !It->IsA<FClassProperty>())
+			{
+				Options.Add(*It);
+			}
+		}
+	}
+	return Options;
+}
+
 #undef LOCTEXT_NAMESPACE

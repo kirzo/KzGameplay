@@ -209,6 +209,7 @@ void FKzGameplayEditorModule::OnStartupModule()
 	RegisterPropertyLayout<FKzHitDirection, FKzHitDirectionCustomization>();
 	RegisterPropertyLayout<FKzAnimTime, FKzAnimTimeCustomization>();
 	RegisterPropertyLayout<FKzAnimPropertyMapping, FKzAnimPropertyMappingCustomization>();
+	RegisterPropertyLayout<FKzAnimDatabaseMapping, FKzAnimDatabaseMappingCustomization>();
 
 	// Replaces GAS's, registered by GameplayAbilitiesEditor in an earlier loading phase. By name: GAS doesn't export the struct.
 	FModuleManager::LoadModuleChecked<FPropertyEditorModule>("PropertyEditor").RegisterCustomPropertyTypeLayout(GameplayTagPropertyMappingName, FOnGetPropertyTypeCustomizationInstance::CreateStatic(&FKzGameplayTagPropertyMappingCustomization::MakeInstance));

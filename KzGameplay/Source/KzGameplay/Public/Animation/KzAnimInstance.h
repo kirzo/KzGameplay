@@ -4,10 +4,13 @@
 
 #include "CoreMinimal.h"
 #include "Animation/AnimInstance.h"
+#include "Core/KzDatabase.h"
 #include "GameplayEffectTypes.h"
 #include "KzAnimInstance.generated.h"
 
+class UAbilitySystemComponent;
 class UCharacterMovementComponent;
+class UKzDatabaseComponent;
 
 /** One value of the owner, or of one of its components, copied into an Anim Blueprint variable. */
 USTRUCT()
@@ -55,7 +58,51 @@ private:
 	TArray<FBinding> Bindings;
 };
 
-/** Parent for Anim Blueprints: the owner's movement, and its tags and component values copied into variables. Which animations play is up to each Anim Blueprint. */
+/** An asset the owner's database answers a query with, set into an Anim Blueprint variable. */
+USTRUCT()
+struct KZGAMEPLAY_API FKzAnimDatabaseMapping
+{
+	GENERATED_BODY()
+
+	/** What to ask the owner's Database component. The owner's state is the context, so the row with the most of its tags wins. */
+	UPROPERTY(EditAnywhere, Category = "Mapping")
+	FKzDatabaseQuery Query;
+
+	/** An object variable of the Anim Blueprint, such as a Blend Space. Tables of soft references to its type answer; with no answer it keeps its default. */
+	UPROPERTY(EditAnywhere, Category = "Mapping")
+	FName TargetProperty;
+};
+
+/** Assets of the owner's database set into Anim Blueprint variables, and asked for again whenever the owner's gameplay tags change, such as the locomotion Blend Space of an armed character. */
+USTRUCT()
+struct KZGAMEPLAY_API FKzAnimDatabaseMap
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "Mapping")
+	TArray<FKzAnimDatabaseMapping> Mappings;
+
+	/** Finds the owner's database and each mapping's variable, and listens to the owner's tags. */
+	void Initialize(UAnimInstance* AnimInstance);
+
+	/** Game thread only: asks again when the owner's tags changed. */
+	void Update(UAnimInstance* AnimInstance);
+
+private:
+	struct FBinding
+	{
+		int32 Mapping = INDEX_NONE;
+		const FObjectProperty* TargetProperty = nullptr;
+	};
+
+	TArray<FBinding> Bindings;
+	TWeakObjectPtr<const UKzDatabaseComponent> Database;
+	TWeakObjectPtr<UAbilitySystemComponent> AbilitySystem;
+	FDelegateHandle TagsChangedHandle;
+	bool bDirty = false;
+};
+
+/** Parent for Anim Blueprints: the owner's movement, and its tags, component values and database assets copied into variables. Which animations play is up to each Anim Blueprint. */
 UCLASS()
 class KZGAMEPLAY_API UKzAnimInstance : public UAnimInstance
 {
@@ -68,6 +115,9 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "Components")
 	FKzAnimPropertyMap ComponentPropertyMap;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Database")
+	FKzAnimDatabaseMap DatabasePropertyMap;
 
 	UPROPERTY(BlueprintReadOnly, Category = "Movement")
 	float GroundSpeed = 0.0f;
