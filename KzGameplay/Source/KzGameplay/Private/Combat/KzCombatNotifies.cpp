@@ -14,6 +14,8 @@
 #include "Curves/CurveFloat.h"
 #include "Engine/CollisionProfile.h"
 #include "Engine/World.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Input/KzInputHandlerComponent.h"
 #include "Input/KzInputTags.h"
 #include "UObject/ObjectKey.h"
@@ -40,6 +42,57 @@ namespace
 
 	/** Per mesh, the distance each Knockback Window open on it picked as it opened. */
 	TMap<FKzWindowKey, float> KnockbackDistances;
+
+	/** Per mesh, the height each movement window open on it that lifts picked as it opened. */
+	TMap<FKzWindowKey, float> WindowHeights;
+
+	/** Per character, the movement windows holding it in the air: the first takes it off the ground, the last lets it fall. */
+	TMap<TObjectKey<ACharacter>, int32> Airborne;
+
+	const FName AirborneSource(TEXT("KzDisplacementAirborne"));
+
+	/** Flying, neither gravity nor the floor pulls it down mid-arc; flying, the move input would also steer it through the air. */
+	void LiftOff(ACharacter& Character)
+	{
+		if (Airborne.FindOrAdd(&Character)++ > 0)
+		{
+			return;
+		}
+
+		UCharacterMovementComponent* Movement = Character.GetCharacterMovement();
+		if (Movement && Movement->MovementMode != MOVE_None)
+		{
+			Movement->StopMovementImmediately();
+			Movement->SetMovementMode(MOVE_Flying);
+		}
+		if (UKzInputHandlerComponent* InputHandler = Character.FindComponentByClass<UKzInputHandlerComponent>())
+		{
+			InputHandler->PushInputIgnore(KzTags::Input::Move, AirborneSource, true, 0);
+		}
+	}
+
+	/** Falling at FallSpeed, it lands wherever the ground is. */
+	void SetDown(ACharacter& Character, float FallSpeed)
+	{
+		int32* Count = Airborne.Find(&Character);
+		if (!Count || --(*Count) > 0)
+		{
+			return;
+		}
+		Airborne.Remove(&Character);
+
+		UCharacterMovementComponent* Movement = Character.GetCharacterMovement();
+		if (Movement && Movement->MovementMode == MOVE_Flying)
+		{
+			Movement->StopMovementImmediately();
+			Movement->SetMovementMode(MOVE_Falling);
+			Movement->Velocity.Z = FallSpeed;
+		}
+		if (UKzInputHandlerComponent* InputHandler = Character.FindComponentByClass<UKzInputHandlerComponent>())
+		{
+			InputHandler->RemoveInputIgnore(KzTags::Input::Move, AirborneSource);
+		}
+	}
 
 	/** The area under the curve from From to To, sampled halfway through Steps equal steps. */
 	float IntegrateCurve(const FRichCurve& Curve, float From, float To, int32 Steps)
@@ -209,7 +262,14 @@ float UKzAnimNotifyState_Displacement::GetShare(float From, float To) const
 	return Whole > UE_SMALL_NUMBER ? IntegrateCurve(*Curve, From, To, 8) / Whole : To - From;
 }
 
-float UKzAnimNotifyState_Displacement::TickShare(const USkeletalMeshComponent* MeshComp, float FrameDeltaTime, float Duration)
+float UKzAnimNotifyState_Displacement::GetHeightAt(float Time) const
+{
+	const float T = FMath::Clamp(Time, 0.0f, 1.0f);
+	const FRichCurve* Curve = HeightCurve.GetRichCurveConst();
+	return Curve && !Curve->IsEmpty() ? Curve->Eval(T) : 4.0f * T * (1.0f - T);
+}
+
+float UKzAnimNotifyState_Displacement::TickShare(const USkeletalMeshComponent* MeshComp, float FrameDeltaTime, float Duration) const
 {
 	const FRichCurve* Curve = SpeedCurve.GetRichCurveConst();
 	if (!Curve || Curve->IsEmpty())
@@ -217,16 +277,84 @@ float UKzAnimNotifyState_Displacement::TickShare(const USkeletalMeshComponent* M
 		return FrameDeltaTime / Duration;
 	}
 
-	float& Elapsed = WindowTimes.FindOrAdd(FKzWindowKey(MeshComp, this));
-	const float Share = GetShare(Elapsed / Duration, (Elapsed + FrameDeltaTime) / Duration);
+	// This tick is already counted, by NotifyTick
+	const float* Elapsed = WindowTimes.Find(FKzWindowKey(MeshComp, this));
+	const float Now = Elapsed ? *Elapsed : FrameDeltaTime;
+	return GetShare((Now - FrameDeltaTime) / Duration, Now / Duration);
+}
+
+void UKzAnimNotifyState_Displacement::NotifyBegin(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, float TotalDuration, const FAnimNotifyEventReference& EventReference)
+{
+	Super::NotifyBegin(MeshComp, Animation, TotalDuration, EventReference);
+
+	const FKzWindowKey Key(MeshComp, this);
+	WindowTimes.Add(Key, 0.0f);
+
+	// Only in game: a preview would lift its character out of view
+	AActor* Owner = MeshComp ? MeshComp->GetOwner() : nullptr;
+	const float Picked = FMath::FRandRange(HeightRange.Min, HeightRange.Max);
+	if (!Owner || !Owner->GetWorld() || !Owner->GetWorld()->IsGameWorld() || Picked <= 0.0f || TotalDuration <= 0.0f)
+	{
+		return;
+	}
+
+	WindowHeights.Add(Key, Picked);
+	if (ACharacter* Character = Cast<ACharacter>(Owner))
+	{
+		LiftOff(*Character);
+	}
+}
+
+void UKzAnimNotifyState_Displacement::NotifyTick(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, float FrameDeltaTime, const FAnimNotifyEventReference& EventReference)
+{
+	Super::NotifyTick(MeshComp, Animation, FrameDeltaTime, EventReference);
+
+	const FKzWindowKey Key(MeshComp, this);
+	float& Elapsed = WindowTimes.FindOrAdd(Key);
 	Elapsed += FrameDeltaTime;
-	return Share;
+
+	const float* Picked = WindowHeights.Find(Key);
+	AActor* Owner = MeshComp ? MeshComp->GetOwner() : nullptr;
+	const FAnimNotifyEvent* Event = EventReference.GetNotify();
+	const float Duration = Event ? Event->GetDuration() : 0.0f;
+	if (!Picked || !Owner || Duration <= 0.0f)
+	{
+		return;
+	}
+
+	const float Rise = (GetHeightAt(Elapsed / Duration) - GetHeightAt((Elapsed - FrameDeltaTime) / Duration)) * *Picked * GetHeightScale(*Owner);
+	if (!FMath::IsNearlyZero(Rise))
+	{
+		UKzCombatLibrary::MoveBy(*Owner, FVector(0.0, 0.0, Rise));
+	}
 }
 
 void UKzAnimNotifyState_Displacement::NotifyEnd(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, const FAnimNotifyEventReference& EventReference)
 {
+	// First what hears the window, such as a Warp Window's last step, then the fall
 	Super::NotifyEnd(MeshComp, Animation, EventReference);
-	WindowTimes.Remove(FKzWindowKey(MeshComp, this));
+
+	const FKzWindowKey Key(MeshComp, this);
+	float Elapsed = 0.0f;
+	WindowTimes.RemoveAndCopyValue(Key, Elapsed);
+	float Picked = 0.0f;
+	ACharacter* Character = MeshComp ? Cast<ACharacter>(MeshComp->GetOwner()) : nullptr;
+	if (!WindowHeights.RemoveAndCopyValue(Key, Picked) || !Character)
+	{
+		return;
+	}
+
+	// The curve's slope where it is left, so it keeps falling instead of stopping in the air
+	const FAnimNotifyEvent* Event = EventReference.GetNotify();
+	const float Duration = Event ? Event->GetDuration() : 0.0f;
+	float FallSpeed = 0.0f;
+	if (Duration > 0.0f)
+	{
+		constexpr float Step = 0.01f;
+		const float T = FMath::Clamp(Elapsed / Duration, Step, 1.0f);
+		FallSpeed = (GetHeightAt(T) - GetHeightAt(T - Step)) / Step * Picked * GetHeightScale(*Character) / Duration;
+	}
+	SetDown(*Character, FallSpeed);
 }
 
 UKzAnimNotifyState_WarpWindow::UKzAnimNotifyState_WarpWindow()
@@ -234,6 +362,17 @@ UKzAnimNotifyState_WarpWindow::UKzAnimNotifyState_WarpWindow()
 #if WITH_EDITORONLY_DATA
 	NotifyColor = FColor(170, 90, 210);
 #endif
+}
+
+void UKzAnimNotifyState_WarpWindow::PostLoad()
+{
+	Super::PostLoad();
+
+	if (Height_DEPRECATED >= 0.0f)
+	{
+		HeightRange = FFloatInterval(Height_DEPRECATED, Height_DEPRECATED);
+		Height_DEPRECATED = -1.0f;
+	}
 }
 
 UKzAnimNotifyState_TagWindow::UKzAnimNotifyState_TagWindow()
@@ -370,6 +509,13 @@ void UKzAnimNotifyState_KnockbackWindow::NotifyEnd(USkeletalMeshComponent* MeshC
 {
 	Super::NotifyEnd(MeshComp, Animation, EventReference);
 	KnockbackDistances.Remove(FKzWindowKey(MeshComp, this));
+}
+
+float UKzAnimNotifyState_KnockbackWindow::GetHeightScale(const AActor& Owner) const
+{
+	FVector Direction;
+	float Scale = 1.0f;
+	return UKzGameplayAbility_HitReaction::FindKnockback(&Owner, Direction, Scale) ? Scale : 1.0f;
 }
 
 FString UKzAnimNotifyState_KnockbackWindow::GetNotifyName_Implementation() const

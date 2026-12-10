@@ -107,7 +107,10 @@ public:
 	virtual FString GetNotifyName_Implementation() const override;
 };
 
-/** A window that moves the mesh's owner over its length, at the speed its Speed Curve gives along it. */
+/**
+ * A window that moves the mesh's owner over its length, at the speed its Speed Curve gives along it, and with a Height lifts it off the ground along
+ * its Height Curve: flying meanwhile, with Input.Move ignored, and falling from wherever it is left. In animation time, so a hit stop holds it in the air.
+ */
 UCLASS(Abstract)
 class KZGAMEPLAY_API UKzAnimNotifyState_Displacement : public UKzAnimationNotifyState
 {
@@ -121,14 +124,33 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Movement")
 	FRuntimeFloatCurve SpeedCurve;
 
+	/** How high it lifts the mesh's owner, in centimeters: each time the window opens, somewhere between Min and Max. Zero stays on the ground. */
+	UPROPERTY(EditAnywhere, Category = "Movement", meta = (DisplayName = "Height"))
+	FFloatInterval HeightRange = FFloatInterval(0.0f, 0.0f);
+
+	/**
+	 * The height along the window, X from 0 to 1 through it, Y from 0, the ground, to 1, the Height picked: the peak where it reaches 1. Without
+	 * keys, up and back down evenly, the peak halfway. Ending above 0, it falls from there.
+	 */
+	UPROPERTY(EditAnywhere, Category = "Movement")
+	FRuntimeFloatCurve HeightCurve;
+
 	/** The share of the window's distance between From and To, fractions of the window. */
 	float GetShare(float From, float To) const;
 
+	/** The Height Curve at Time, a fraction of the window. */
+	float GetHeightAt(float Time) const;
+
+	virtual void NotifyBegin(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, float TotalDuration, const FAnimNotifyEventReference& EventReference) override;
+	virtual void NotifyTick(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, float FrameDeltaTime, const FAnimNotifyEventReference& EventReference) override;
 	virtual void NotifyEnd(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, const FAnimNotifyEventReference& EventReference) override;
 
 protected:
-	/** The share of the distance this tick covers, keeping how far into the window the mesh is, in animation time. */
-	float TickShare(const USkeletalMeshComponent* MeshComp, float FrameDeltaTime, float Duration);
+	/** The share of the distance this tick covers, by how far into the window the mesh is, in animation time. */
+	float TickShare(const USkeletalMeshComponent* MeshComp, float FrameDeltaTime, float Duration) const;
+
+	/** Times the Height picked, such as the Knockback of the hit reacted to. */
+	virtual float GetHeightScale(const AActor& Owner) const { return 1.0f; }
 };
 
 /** While it lasts, the attacker closes in on its target, or steps forward without one, along an arc if it has a Height. */
@@ -139,6 +161,8 @@ class KZGAMEPLAY_API UKzAnimNotifyState_WarpWindow : public UKzAnimNotifyState_D
 
 public:
 	UKzAnimNotifyState_WarpWindow();
+
+	virtual void PostLoad() override;
 
 	/** The gap left between attacker and target. A target already closer is not approached. */
 	UPROPERTY(EditAnywhere, Category = "Warp Window", meta = (ClampMin = "0", Units = "Centimeters"))
@@ -152,9 +176,10 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Warp Window", meta = (ClampMin = "0", Units = "Centimeters"))
 	float FallbackDistance = 100.0f;
 
-	/** The peak of a leap: the attacker rises to it halfway through the window and comes back down by its end. Zero stays on the ground. */
-	UPROPERTY(EditAnywhere, Category = "Warp Window", meta = (ClampMin = "0", Units = "Centimeters"))
-	float Height = 0.0f;
+private:
+	/** Windows saved with a single height, before the range: PostLoad gives it to both ends. */
+	UPROPERTY()
+	float Height_DEPRECATED = -1.0f;
 };
 
 /**
@@ -205,6 +230,10 @@ public:
 	virtual void NotifyTick(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, float FrameDeltaTime, const FAnimNotifyEventReference& EventReference) override;
 	virtual void NotifyEnd(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, const FAnimNotifyEventReference& EventReference) override;
 	virtual FString GetNotifyName_Implementation() const override;
+
+protected:
+	/** The hit's Knockback lifts it higher too, as it pushes it farther. */
+	virtual float GetHeightScale(const AActor& Owner) const override;
 
 private:
 	/** Windows saved with a single distance, before the range: PostLoad gives it to both ends. */

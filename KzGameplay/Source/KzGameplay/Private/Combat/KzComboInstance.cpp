@@ -579,6 +579,7 @@ void UKzComboInstance::UpdateWarp(float DeltaTime)
 	const float TimeLeft = WarpTimeLeft;
 	WarpTimeLeft -= DeltaTime;
 
+	// Along the ground only: the window lifts it by its Height itself
 	FVector Delta = FVector::ZeroVector;
 	if (Allowed > 0.0f)
 	{
@@ -591,17 +592,6 @@ void UKzComboInstance::UpdateWarp(float DeltaTime)
 		Delta = Direction * Step;
 	}
 
-	// Height over the window is 4·H·t·(1−t): the peak halfway, back down at the end.
-	if (bWarpAirborne)
-	{
-		auto ArcHeight = [this, Window](float Left)
-		{
-			const float T = FMath::Clamp(1.0f - Left / WarpDuration, 0.0f, 1.0f);
-			return 4.0f * Window->Height * T * (1.0f - T);
-		};
-		Delta.Z = ArcHeight(WarpTimeLeft) - ArcHeight(TimeLeft);
-	}
-
 	if (!Delta.IsNearlyZero())
 	{
 		UKzCombatLibrary::MoveBy(*User, Delta);
@@ -610,51 +600,10 @@ void UKzComboInstance::UpdateWarp(float DeltaTime)
 
 void UKzComboInstance::SetWarp(const UKzAnimationNotifyState* Notify, float Duration)
 {
-	// The arc's vertical speed where it is left, the derivative of 4·H·t·(1−t), so it keeps falling instead of stopping in the air.
-	float ExitSpeed = 0.0f;
-	if (const UKzAnimNotifyState_WarpWindow* Open = bWarpAirborne ? Cast<UKzAnimNotifyState_WarpWindow>(Warp.Get()) : nullptr)
-	{
-		const float T = FMath::Clamp(1.0f - WarpTimeLeft / WarpDuration, 0.0f, 1.0f);
-		ExitSpeed = 4.0f * Open->Height * (1.0f - 2.0f * T) / WarpDuration;
-	}
-
 	Warp = Notify;
 	WarpDuration = Duration;
 	WarpTimeLeft = Duration;
 	WarpMoved = 0.0f;
-
-	const UKzAnimNotifyState_WarpWindow* Window = Cast<UKzAnimNotifyState_WarpWindow>(Notify);
-	const bool bAirborne = Window && Window->Height > 0.0f && Duration > 0.0f;
-	if (bAirborne == bWarpAirborne)
-	{
-		return;
-	}
-	bWarpAirborne = bAirborne;
-
-	// Flying, neither gravity nor the floor pulls it down mid-arc; falling afterwards lands it wherever the ground is.
-	const ACharacter* Character = Cast<ACharacter>(Context.User);
-	if (UCharacterMovementComponent* Movement = Character ? Character->GetCharacterMovement() : nullptr)
-	{
-		if (bAirborne ? Movement->MovementMode != MOVE_None : Movement->MovementMode == MOVE_Flying)
-		{
-			Movement->StopMovementImmediately();
-			Movement->SetMovementMode(bAirborne ? MOVE_Flying : MOVE_Falling);
-			Movement->Velocity.Z = ExitSpeed;
-		}
-	}
-
-	// Flying, the move input would steer it through the air.
-	if (UKzInputHandlerComponent* InputHandler = Context.User ? Context.User->FindComponentByClass<UKzInputHandlerComponent>() : nullptr)
-	{
-		if (bAirborne)
-		{
-			InputHandler->PushInputIgnore(KzTags::Input::Move, GetFName(), true, 0);
-		}
-		else
-		{
-			InputHandler->RemoveInputIgnore(KzTags::Input::Move, GetFName());
-		}
-	}
 }
 
 void UKzComboInstance::StopTime(const FKzComboNode_Attack& Attack, int32 AttackPlay, TConstArrayView<FKzComboHit> Impact)
