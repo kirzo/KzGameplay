@@ -110,13 +110,13 @@ class KZGAMEPLAY_API UKzAnimInstance : public UAnimInstance
 
 protected:
 	/** Owner gameplay tags mirrored into this Anim Blueprint's variables, such as State.Armed into bIsArmed. */
-	UPROPERTY(EditDefaultsOnly, Category = "GameplayTags")
+	UPROPERTY(EditDefaultsOnly, Category = "Property Maps")
 	FGameplayTagBlueprintPropertyMap GameplayTagPropertyMap;
 
-	UPROPERTY(EditDefaultsOnly, Category = "Components")
+	UPROPERTY(EditDefaultsOnly, Category = "Property Maps")
 	FKzAnimPropertyMap ComponentPropertyMap;
 
-	UPROPERTY(EditDefaultsOnly, Category = "Database")
+	UPROPERTY(EditDefaultsOnly, Category = "Property Maps")
 	FKzAnimDatabaseMap DatabasePropertyMap;
 
 	UPROPERTY(BlueprintReadOnly, Category = "Movement")
