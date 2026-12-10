@@ -29,6 +29,8 @@
 namespace
 {
 	constexpr int32 BodyWidth = FKzComboNodeRenderer::Width;
+	constexpr float BodyMargin = 6.0f;
+	constexpr float NodeWidth = BodyWidth + 2.0f * BodyMargin;
 	constexpr int32 SettleFrames = 30;
 	const FLinearColor ChipTextColor(FColor(0xDD, 0xE1, 0xE6));
 	const FLinearColor WarningColor(0.95f, 0.45f, 0.2f);
@@ -283,7 +285,7 @@ namespace
 		];
 
 		return SNew(SBox)
-			.Padding(FMargin(6.0f, 4.0f, 6.0f, 2.0f))
+			.Padding(FMargin(BodyMargin, 4.0f, BodyMargin, 2.0f))
 			[
 				Body
 			];
@@ -302,7 +304,7 @@ namespace
 
 void KzComboNodeBodies::Register()
 {
-	KzGraphEditor::RegisterNodeBody(FKzComboNode_Attack::StaticStruct(), FKzOnMakeGraphNodeBody::CreateStatic(&MakeAttackBody));
+	KzGraphEditor::RegisterNodeBody(FKzComboNode_Attack::StaticStruct(), FKzOnMakeGraphNodeBody::CreateStatic(&MakeAttackBody), NodeWidth);
 	KzGraphEditor::RegisterNodeDoubleClick(FKzComboNode_Attack::StaticStruct(), FKzOnGraphNodeDoubleClicked::CreateStatic(&OpenAnimation));
 }
 
