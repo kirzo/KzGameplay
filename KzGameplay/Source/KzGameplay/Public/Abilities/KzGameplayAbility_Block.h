@@ -14,12 +14,22 @@ class UKzInputHandlerComponent;
 class UKzItemFragment_Defense;
 struct FKzGuardState;
 
+/** How Lower Time counts when Lower Animation plays. */
+UENUM()
+enum class EKzLowerTimeMode : uint8
+{
+	/** Lower Time alone keeps the guard down; Lower Animation only shows it coming down. */
+	Override,
+	/** Lower Time counts once Lower Animation lets the guard go: at a Cancel Window open to abilities, or as it blends out. */
+	Additive
+};
+
 /**
  * Raises a guard while its input is held: State.Blocking, and State.Parrying for the Defense item's Parry Window right after it goes up. Both are its
  * own, since they come and go while it runs, so neither belongs in Activation Owned Tags. A parried hit plays Parry Animation facing the attacker, and
  * its Cancel Windows open the guard: what State.Blocking holds back, such as an attack, may start then, and ends the block. If the parry plays out with
- * the input still held, the guard is back up. Let go, the guard comes down through Lower Animation, or Lower Time without one, and can't be raised
- * again meanwhile, so pressing over and over doesn't parry every time. It also keeps how worn the guard is, against the Guard of the Defense item,
+ * the input still held, the guard is back up. Let go, the guard comes down through Lower Animation and Lower Time, as Lower Time Mode says, and can't
+ * be raised again meanwhile, so pressing over and over doesn't parry every time. It also keeps how worn the guard is, against the Guard of the Defense item,
  * which comes back as that item's Guard Recovery says, on the Kz Ability System Component, which replicates it; the item's Wear Parameter shows it.
  * Once broken, it can't be raised again for the item's Broken Time.
  */
@@ -52,16 +62,17 @@ public:
 	virtual bool CanActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayTagContainer* SourceTags = nullptr, const FGameplayTagContainer* TargetTags = nullptr, FGameplayTagContainer* OptionalRelevantTags = nullptr) const override;
 
 protected:
-	/**
-	 * Played as the guard comes down once let go, normally Montage (By Query). The guard can't be raised again until it ends or a Cancel Window open to
-	 * abilities begins.
-	 */
+	/** Played as the guard comes down once let go, normally Montage (By Query). Raising the guard again cuts what is left of it. */
 	UPROPERTY(EditDefaultsOnly, Instanced, Category = "Block")
 	TObjectPtr<UKzAnimationSource> LowerAnimation;
 
-	/** How long the guard takes to come down when Lower Animation plays nothing, during which it can't be raised again. */
+	/** How long the guard can't be raised again once let go: all of it, or after Lower Animation, as Lower Time Mode says. */
 	UPROPERTY(EditDefaultsOnly, Category = "Block")
 	FKzAnimTime LowerTime = FKzAnimTime(8.0f, EKzAnimTimeUnit::Frames);
+
+	/** Whether Lower Time is all the guard takes to come down or comes after Lower Animation. */
+	UPROPERTY(EditDefaultsOnly, Category = "Block", meta = (EditCondition = "LowerAnimation != nullptr", EditConditionHides))
+	EKzLowerTimeMode LowerTimeMode = EKzLowerTimeMode::Override;
 
 	/**
 	 * Played on a parry, facing the attacker and ignoring movement, normally Montage (By Query) with Reaction.Parry and the parried attack's tags in its
@@ -87,9 +98,12 @@ private:
 	void FinishParry();
 	void StopParry(bool bStop);
 
-	/** Lets the guard down, and ends once Lower Animation or Lower Time is over. */
+	/** Lets the guard down, and ends once Lower Time is over, counted as Lower Time Mode says. */
 	void Lower();
 	void OnLowerNotify(const UKzAnimationNotifyState* Notify, bool bBegin, float Duration);
+
+	/** Ends once Lower Time is over, from now unless it already counts. */
+	void StartLowerTime();
 
 	/** Broken Time is over. */
 	void EndBroken();

@@ -285,6 +285,12 @@ void UKzGameplayAbility_Block::ActivateAbility(const FGameplayAbilitySpecHandle 
 		Guard.bRaised = true;
 	});
 
+	if (LowerPlay)
+	{
+		LowerPlay->Stop(0.1f);
+		LowerPlay.Reset();
+	}
+
 	bRaised = true;
 	SetBlocking(true);
 	const float ParrySeconds = Defense && Defense->ParryAngle > 0.0f ? Defense->ParryWindow.ToSeconds(nullptr) : 0.0f;
@@ -321,11 +327,12 @@ void UKzGameplayAbility_Block::EndAbility(const FGameplayAbilitySpecHandle Handl
 		LowerPlay->OnNotify.RemoveAll(this);
 		LowerPlay->OnBlendOut.RemoveAll(this);
 		LowerPlay->OnEnded.RemoveAll(this);
+		// Otherwise kept while it plays on, for raising the guard again to cut it
 		if (bWasCancelled)
 		{
 			LowerPlay->Stop(0.2f);
+			LowerPlay.Reset();
 		}
-		LowerPlay.Reset();
 	}
 	StopParry(bWasCancelled);
 	SetBlocking(false);
@@ -465,11 +472,11 @@ void UKzGameplayAbility_Block::StopParry(bool bStop)
 
 void UKzGameplayAbility_Block::OnLowerNotify(const UKzAnimationNotifyState* Notify, bool bBegin, float Duration)
 {
-	// The guard is down from here on, though the animation plays on
+	// Lower Time counts from here, though the animation plays on
 	const UKzAnimNotifyState_CancelWindow* Window = Cast<UKzAnimNotifyState_CancelWindow>(Notify);
 	if (bBegin && Window && Window->bAbilities)
 	{
-		K2_EndAbility();
+		StartLowerTime();
 	}
 }
 
@@ -492,16 +499,27 @@ void UKzGameplayAbility_Block::Lower()
 	Context.Mesh = GetCurrentActorInfo() ? GetCurrentActorInfo()->SkeletalMeshComponent.Get() : nullptr;
 	Context.User = Avatar;
 	LowerPlay = LowerAnimation ? LowerAnimation->Play(Context) : nullptr;
-	if (LowerPlay)
+	if (LowerPlay && LowerTimeMode == EKzLowerTimeMode::Additive)
 	{
 		LowerPlay->OnNotify.AddUObject(this, &UKzGameplayAbility_Block::OnLowerNotify);
-		LowerPlay->OnBlendOut.AddWeakLambda(this, [this]() { K2_EndAbility(); });
-		LowerPlay->OnEnded.AddWeakLambda(this, [this](bool) { K2_EndAbility(); });
+		LowerPlay->OnBlendOut.AddWeakLambda(this, [this]() { StartLowerTime(); });
+		LowerPlay->OnEnded.AddWeakLambda(this, [this](bool) { StartLowerTime(); });
+		return;
+	}
+	StartLowerTime();
+}
+
+void UKzGameplayAbility_Block::StartLowerTime()
+{
+	const AActor* Avatar = GetAvatarActorFromActorInfo();
+	UWorld* World = Avatar ? Avatar->GetWorld() : nullptr;
+	if (World && World->GetTimerManager().IsTimerActive(LowerTimer))
+	{
 		return;
 	}
 
 	const float Seconds = LowerTime.ToSeconds(nullptr);
-	if (Seconds > 0.0f)
+	if (World && Seconds > 0.0f)
 	{
 		World->GetTimerManager().SetTimer(LowerTimer, FTimerDelegate::CreateWeakLambda(this, [this]() { K2_EndAbility(); }), Seconds, false);
 	}
