@@ -57,17 +57,20 @@ void UKzGameplayAbility_Block::BreakGuard(const UKzItemFragment_Defense& Defense
 	const AActor* Avatar = GetAvatarActorFromActorInfo();
 	UWorld* World = Avatar ? Avatar->GetWorld() : nullptr;
 	UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
-	if (!World || !ASC || Defense.BrokenTime <= 0.0f)
+	if (World && ASC && Defense.BrokenTime > 0.0f)
 	{
-		return;
+		if (!bBroken)
+		{
+			bBroken = true;
+			ASC->AddLooseGameplayTag(KzTags::Combat::State_GuardBroken);
+		}
+		World->GetTimerManager().SetTimer(BrokenTimer, FTimerDelegate::CreateUObject(this, &UKzGameplayAbility_Block::EndBroken), Defense.BrokenTime, false);
 	}
 
-	if (!bBroken)
+	if (IsActive())
 	{
-		bBroken = true;
-		ASC->AddLooseGameplayTag(KzTags::Combat::State_GuardBroken);
+		K2_CancelAbility();
 	}
-	World->GetTimerManager().SetTimer(BrokenTimer, FTimerDelegate::CreateUObject(this, &UKzGameplayAbility_Block::EndBroken), Defense.BrokenTime, false);
 }
 
 bool UKzGameplayAbility_Block::CanActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayTagContainer* SourceTags, const FGameplayTagContainer* TargetTags, FGameplayTagContainer* OptionalRelevantTags) const

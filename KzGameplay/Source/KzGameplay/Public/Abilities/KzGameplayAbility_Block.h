@@ -37,7 +37,7 @@ public:
 	/** Wears the guard down by a blocked hit. */
 	void WearGuard(float GuardDamage);
 
-	/** Breaks the guard: it can't be raised again for the Defense item's Broken Time, with State.GuardBroken, and is whole again after. */
+	/** Breaks the guard, which ends the block: it can't be raised again for the Defense item's Broken Time, with State.GuardBroken, and is whole again after. */
 	void BreakGuard(const UKzItemFragment_Defense& Defense);
 
 	virtual bool CanActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayTagContainer* SourceTags = nullptr, const FGameplayTagContainer* TargetTags = nullptr, FGameplayTagContainer* OptionalRelevantTags = nullptr) const override;
