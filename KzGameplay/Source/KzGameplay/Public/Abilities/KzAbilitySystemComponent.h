@@ -4,10 +4,34 @@
 
 #include "CoreMinimal.h"
 #include "AbilitySystemComponent.h"
+#include "Engine/TimerHandle.h"
 #include "KzAbilitySystemComponent.generated.h"
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FKzAbilityInputTagSignature, FGameplayTag, InputTag, bool, bPressed);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FKzGameplayEventSignature, const FGameplayTag&, Tag, FGameplayEventData, EventData);
+
+/** How worn the guard of the Block ability is, against the Guard of the Defense item. */
+USTRUCT()
+struct KZGAMEPLAY_API FKzGuardState
+{
+	GENERATED_BODY()
+
+	/** As it stood when the guard came down, or now while it is up. */
+	UPROPERTY()
+	float Wear = 0.0f;
+
+	/** Server world time the guard came down, which recovery counts from. */
+	UPROPERTY()
+	double LoweredAt = 0.0;
+
+	/** Nothing comes back while it is up. */
+	UPROPERTY()
+	bool bRaised = false;
+
+	/** Fully worn, and nothing comes back, until Broken Time is over. */
+	UPROPERTY()
+	bool bBroken = false;
+};
 
 /**
  * Custom Ability System Component for KzGameplay.
@@ -50,6 +74,14 @@ public:
 	 */
 	void ReplayKeptInput(float Buffer);
 
+	/** The Block ability's guard: here so it outlives the ability, and replicated so every machine shows it. */
+	UPROPERTY(ReplicatedUsing = OnRep_GuardState)
+	FKzGuardState GuardState;
+
+	/** Shows the guard's wear again each frame it comes back. */
+	FTimerHandle GuardWearTimer;
+
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual bool GetShouldTick() const override;
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 	virtual void NotifyAbilityActivated(const FGameplayAbilitySpecHandle Handle, UGameplayAbility* Ability) override;
@@ -75,6 +107,9 @@ protected:
 	virtual void CancelTagChanged(const FGameplayTag Tag, int32 NewCount);
 
 private:
+	UFUNCTION()
+	void OnRep_GuardState();
+
 	/** Activates what the input activates, by its own spec or by event. True if anything did; OutTried, if anything tried. */
 	bool ActivateFromInput(const FGameplayTag& InputTag, bool& bOutTried);
 

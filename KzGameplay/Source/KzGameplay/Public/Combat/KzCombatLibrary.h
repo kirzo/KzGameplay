@@ -36,6 +36,10 @@ public:
 	/** Holder's equipped item with the Defense fragment that blocks widest, not put away; null without one. */
 	static const UKzItemFragment_Defense* FindHeldDefense(const AActor& Holder);
 
+	/** How worn Holder's guard is now, from 0, whole, to 1, broken, against the Guard of the Defense item it holds; 0 without one. */
+	UFUNCTION(BlueprintPure, Category = "Combat")
+	static float GetGuardWear(const AActor* Holder);
+
 	/** The side something at From is on, seen from Actor: Direction.Front, Back, Left or Right. */
 	UFUNCTION(BlueprintPure, Category = "Combat")
 	static FGameplayTag GetDirectionTag(const AActor* Actor, const FVector& From);

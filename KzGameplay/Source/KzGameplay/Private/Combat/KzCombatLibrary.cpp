@@ -173,6 +173,11 @@ const UKzItemFragment_Defense* UKzCombatLibrary::FindHeldDefense(const AActor& H
 	return Angle > 0.0f && Defense.Item ? Defense.Item->FindFragmentByClass<UKzItemFragment_Defense>() : nullptr;
 }
 
+float UKzCombatLibrary::GetGuardWear(const AActor* Holder)
+{
+	return UKzGameplayAbility_Block::GetGuardWear(Holder);
+}
+
 void UKzCombatLibrary::ApplyComboHit(AActor* Attacker, const FKzComboHit& Hit, TSubclassOf<UGameplayEffect> DamageEffect, float BaseDamage, const UObject* SourceObject)
 {
 	AActor* Target = Hit.Hit.GetActor();

@@ -8,9 +8,11 @@
 #include "KzGameplayAbility_Block.generated.h"
 
 class FKzAnimationPlay;
+class UKzAbilitySystemComponent;
 class UKzAnimationSource;
 class UKzInputHandlerComponent;
 class UKzItemFragment_Defense;
+struct FKzGuardState;
 
 /**
  * Raises a guard while its input is held: State.Blocking, and State.Parrying for the Defense item's Parry Window right after it goes up. Both are its
@@ -18,7 +20,8 @@ class UKzItemFragment_Defense;
  * its Cancel Windows open the guard: what State.Blocking holds back, such as an attack, may start then, and ends the block. If the parry plays out with
  * the input still held, the guard is back up. Let go, the guard comes down through Lower Animation, or Lower Time without one, and can't be raised
  * again meanwhile, so pressing over and over doesn't parry every time. It also keeps how worn the guard is, against the Guard of the Defense item,
- * which comes back as that item's Guard Recovery says. Once broken, it can't be raised again for the item's Broken Time.
+ * which comes back as that item's Guard Recovery says, on the Kz Ability System Component, which replicates it; the item's Wear Parameter shows it.
+ * Once broken, it can't be raised again for the item's Broken Time.
  */
 UCLASS()
 class KZGAMEPLAY_API UKzGameplayAbility_Block : public UKzGameplayAbility
@@ -39,6 +42,12 @@ public:
 
 	/** Breaks the guard, which ends the block: it can't be raised again for the Defense item's Broken Time, with State.GuardBroken, and is whole again after. */
 	void BreakGuard(const UKzItemFragment_Defense& Defense);
+
+	/** How worn Holder's guard is now, from 0, whole, to 1, broken, against the Guard of the Defense item it holds; 0 without one. On every machine. */
+	static float GetGuardWear(const AActor* Holder);
+
+	/** Puts the guard's wear in the Wear Parameter of each Defense item equipped, and again each frame while it comes back. */
+	static void ShowGuardWear(UKzAbilitySystemComponent& ASC);
 
 	virtual bool CanActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayTagContainer* SourceTags = nullptr, const FGameplayTagContainer* TargetTags = nullptr, FGameplayTagContainer* OptionalRelevantTags = nullptr) const override;
 
@@ -85,6 +94,15 @@ private:
 	/** Broken Time is over. */
 	void EndBroken();
 
+	/** The guard on the Kz Ability System Component; null without one, when it never wears. */
+	const FKzGuardState* GetGuard() const;
+
+	/** Changes the guard and shows it. */
+	void EditGuard(TFunctionRef<void(FKzGuardState&)> Edit);
+
+	/** The guard came down: recovery counts from now. */
+	void MarkLowered();
+
 	void SetBlocking(bool bBlock);
 	void SetParrying(bool bParry);
 	bool IsHeld() const;
@@ -103,17 +121,10 @@ private:
 
 	bool bBlocking = false;
 	bool bParrying = false;
-	bool bBroken = false;
 
 	FTimerHandle ParryTimer;
 	FTimerHandle LowerTimer;
 
 	/** Outlives the ability, which the break itself ends. */
 	FTimerHandle BrokenTimer;
-
-	/** How much blocked hits have worn the guard, against the Defense item's Guard. */
-	float GuardWear = 0.0f;
-
-	/** World time the guard last came down, which Over Time recovery counts from. */
-	double LoweredAt = 0.0;
 };

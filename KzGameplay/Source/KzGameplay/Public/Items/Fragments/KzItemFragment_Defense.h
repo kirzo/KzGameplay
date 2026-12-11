@@ -58,6 +58,13 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Block", meta = (ClampMin = "0", Units = "Seconds"))
 	float BrokenTime = 2.0f;
 
+	/**
+	 * Material parameter the item's meshes get the guard's wear in while equipped, on every machine: 0 whole, 1 broken, rising with each blocked hit
+	 * and falling as it comes back. A blade that glows hotter, a shield that cracks. None sets nothing.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Block", meta = (EditCondition = "Guard > 0", EditConditionHides))
+	FName WearParameter;
+
 	/** Executed on the holder when it blocks, at the item: sparks, a clang. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Block", meta = (Categories = "GameplayCue"))
 	FGameplayTag BlockCue;
@@ -65,6 +72,10 @@ public:
 	/** Executed when the block breaks; none uses the Block Cue. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Block", meta = (Categories = "GameplayCue"))
 	FGameplayTag GuardBreakCue;
+
+	/** Executed at the item when Broken Time is over and the guard is whole again. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Block", meta = (Categories = "GameplayCue", EditCondition = "BrokenTime > 0", EditConditionHides))
+	FGameplayTag GuardRestoredCue;
 
 	/** How holder and attacker freeze when it blocks; none, they don't. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Block")

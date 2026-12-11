@@ -2,8 +2,10 @@
 
 #include "Abilities/KzAbilitySystemComponent.h"
 #include "Abilities/KzGameplayAbility.h"
+#include "Abilities/KzGameplayAbility_Block.h"
 #include "Combat/KzTimeDilationSubsystem.h"
 #include "Engine/World.h"
+#include "Net/UnrealNetwork.h"
 
 namespace
 {
@@ -13,6 +15,19 @@ namespace
 
 UKzAbilitySystemComponent::UKzAbilitySystemComponent()
 {
+}
+
+void UKzAbilitySystemComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+	// Always: a client that predicted the same change still has to show it
+	DOREPLIFETIME_CONDITION_NOTIFY(UKzAbilitySystemComponent, GuardState, COND_None, REPNOTIFY_Always);
+}
+
+void UKzAbilitySystemComponent::OnRep_GuardState()
+{
+	UKzGameplayAbility_Block::ShowGuardWear(*this);
 }
 
 void UKzAbilitySystemComponent::AbilityInputTagPressed(const FGameplayTag& InputTag)

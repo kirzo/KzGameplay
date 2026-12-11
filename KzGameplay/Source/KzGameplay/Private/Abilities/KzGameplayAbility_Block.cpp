@@ -1,6 +1,7 @@
 // Copyright 2026 kirzo
 
 #include "Abilities/KzGameplayAbility_Block.h"
+#include "Abilities/KzAbilitySystemComponent.h"
 #include "Abilities/Tasks/AbilityTask_WaitGameplayEvent.h"
 #include "Abilities/Tasks/AbilityTask_WaitInputTag.h"
 #include "AbilitySystemComponent.h"
@@ -9,11 +10,75 @@
 #include "Combat/KzCombatLibrary.h"
 #include "Combat/KzCombatNotifies.h"
 #include "Combat/KzCombatTags.h"
+#include "Components/MeshComponent.h"
 #include "Engine/World.h"
+#include "Equipment/KzEquipmentComponent.h"
+#include "GameFramework/GameStateBase.h"
 #include "Input/KzInputHandlerComponent.h"
 #include "Input/KzInputTags.h"
 #include "Items/Fragments/KzItemFragment_Defense.h"
+#include "Items/KzItemDefinition.h"
 #include "TimerManager.h"
+
+namespace
+{
+	/** The server's world time on any machine, which the guard's times are in. */
+	double GetGuardTime(const UWorld& World)
+	{
+		const AGameStateBase* GameState = World.GetGameState();
+		return GameState ? GameState->GetServerWorldTimeSeconds() : World.GetTimeSeconds();
+	}
+
+	/** Wear as it stands at Now, by the item's recovery: fully worn while broken. */
+	float GetCurrentWear(const FKzGuardState& Guard, const UKzItemFragment_Defense& Defense, double Now)
+	{
+		if (Guard.bBroken)
+		{
+			return Defense.Guard;
+		}
+		if (Guard.bRaised || Defense.GuardRecovery != EKzGuardRecovery::OverTime)
+		{
+			return Guard.Wear;
+		}
+		const double Recovering = FMath::Max(Now - Guard.LoweredAt - Defense.RecoveryDelay, 0.0);
+		return FMath::Max(Guard.Wear - Defense.RecoveryRate * static_cast<float>(Recovering), 0.0f);
+	}
+
+	/** Each equipped item that defends, put away or not. */
+	void ForEachDefenseItem(const AActor& Holder, TFunctionRef<void(const UKzItemFragment_Defense&, const FKzItemInstance&)> Visit)
+	{
+		const UKzEquipmentComponent* Equipment = Holder.FindComponentByClass<UKzEquipmentComponent>();
+		if (!Equipment)
+		{
+			return;
+		}
+
+		for (const FEquippedSlot& Slot : Equipment->GetSlots())
+		{
+			const UKzItemDefinition* Item = Slot.Instance.IsValid() ? Slot.Instance.ItemDef.Get() : nullptr;
+			if (const UKzItemFragment_Defense* Defense = Item ? Item->FindFragmentByClass<UKzItemFragment_Defense>() : nullptr)
+			{
+				Visit(*Defense, Slot.Instance);
+			}
+		}
+	}
+
+	/** On the item's own meshes: its actor's, or the one spawned for it on the holder. */
+	void SetMaterialParameter(const FKzItemInstance& Instance, FName Parameter, float Value)
+	{
+		if (Instance.SpawnedActor)
+		{
+			Instance.SpawnedActor->ForEachComponent<UMeshComponent>(false, [Parameter, Value](UMeshComponent* Mesh)
+			{
+				Mesh->SetScalarParameterValueOnMaterials(Parameter, Value);
+			});
+		}
+		else if (Instance.SpawnedComponent)
+		{
+			Instance.SpawnedComponent->SetScalarParameterValueOnMaterials(Parameter, Value);
+		}
+	}
+}
 
 UKzGameplayAbility_Block::UKzGameplayAbility_Block()
 {
@@ -41,27 +106,33 @@ UKzGameplayAbility_Block* UKzGameplayAbility_Block::FindActive(const AActor* Ava
 
 bool UKzGameplayAbility_Block::WouldBreak(const UKzItemFragment_Defense& Defense, float GuardDamage) const
 {
-	return Defense.Guard > 0.0f && GuardWear + GuardDamage >= Defense.Guard;
+	const FKzGuardState* Guard = GetGuard();
+	return Defense.Guard > 0.0f && Guard && Guard->Wear + GuardDamage >= Defense.Guard;
 }
 
 void UKzGameplayAbility_Block::WearGuard(float GuardDamage)
 {
-	GuardWear += FMath::Max(GuardDamage, 0.0f);
+	EditGuard([GuardDamage](FKzGuardState& Guard) { Guard.Wear += FMath::Max(GuardDamage, 0.0f); });
 }
 
 void UKzGameplayAbility_Block::BreakGuard(const UKzItemFragment_Defense& Defense)
 {
-	// Whole again by the time it can be raised
-	GuardWear = 0.0f;
-
 	const AActor* Avatar = GetAvatarActorFromActorInfo();
 	UWorld* World = Avatar ? Avatar->GetWorld() : nullptr;
 	UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
-	if (World && ASC && Defense.BrokenTime > 0.0f)
+	const bool bLock = World && ASC && Defense.BrokenTime > 0.0f;
+
+	// Whole again by the time it can be raised, and fully worn until then
+	EditGuard([bLock](FKzGuardState& Guard)
 	{
-		if (!bBroken)
+		Guard.Wear = 0.0f;
+		Guard.bBroken |= bLock;
+	});
+
+	if (bLock)
+	{
+		if (!ASC->HasMatchingGameplayTag(KzTags::Combat::State_GuardBroken))
 		{
-			bBroken = true;
 			ASC->AddLooseGameplayTag(KzTags::Combat::State_GuardBroken);
 		}
 		// On the ability system: ending an ability clears every timer bound to it, and the break ends this one
@@ -83,8 +154,10 @@ void UKzGameplayAbility_Block::BreakGuard(const UKzItemFragment_Defense& Defense
 
 bool UKzGameplayAbility_Block::CanActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayTagContainer* SourceTags, const FGameplayTagContainer* TargetTags, FGameplayTagContainer* OptionalRelevantTags) const
 {
+	// The loose tag is the server's; a client knows from the replicated guard
 	const UAbilitySystemComponent* ASC = ActorInfo ? ActorInfo->AbilitySystemComponent.Get() : nullptr;
-	if (ASC && ASC->HasMatchingGameplayTag(KzTags::Combat::State_GuardBroken))
+	const UKzAbilitySystemComponent* KzASC = Cast<UKzAbilitySystemComponent>(ASC);
+	if ((ASC && ASC->HasMatchingGameplayTag(KzTags::Combat::State_GuardBroken)) || (KzASC && KzASC->GuardState.bBroken))
 	{
 		return false;
 	}
@@ -94,11 +167,101 @@ bool UKzGameplayAbility_Block::CanActivateAbility(const FGameplayAbilitySpecHand
 void UKzGameplayAbility_Block::EndBroken()
 {
 	UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
-	if (ASC && bBroken)
+	const AActor* Avatar = GetAvatarActorFromActorInfo();
+	if (!ASC || !Avatar)
+	{
+		return;
+	}
+
+	if (ASC->HasMatchingGameplayTag(KzTags::Combat::State_GuardBroken))
 	{
 		ASC->RemoveLooseGameplayTag(KzTags::Combat::State_GuardBroken);
 	}
-	bBroken = false;
+	EditGuard([](FKzGuardState& Guard) { Guard.bBroken = false; });
+
+	ForEachDefenseItem(*Avatar, [ASC](const UKzItemFragment_Defense& Defense, const FKzItemInstance& Instance)
+	{
+		if (Defense.GuardRestoredCue.IsValid())
+		{
+			// No location: it spawns at the item, as the other defense cues do
+			FGameplayCueParameters Parameters;
+			Parameters.TargetAttachComponent = Instance.SpawnedActor ? Instance.SpawnedActor->GetRootComponent() : Instance.SpawnedComponent.Get();
+			ASC->ExecuteGameplayCue(Defense.GuardRestoredCue, Parameters);
+		}
+	});
+}
+
+float UKzGameplayAbility_Block::GetGuardWear(const AActor* Holder)
+{
+	const UKzAbilitySystemComponent* ASC = Cast<UKzAbilitySystemComponent>(UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Holder));
+	const UKzItemFragment_Defense* Defense = Holder ? UKzCombatLibrary::FindHeldDefense(*Holder) : nullptr;
+	const UWorld* World = Holder ? Holder->GetWorld() : nullptr;
+	if (!ASC || !Defense || !World || Defense->Guard <= 0.0f)
+	{
+		return 0.0f;
+	}
+	return FMath::Clamp(GetCurrentWear(ASC->GuardState, *Defense, GetGuardTime(*World)) / Defense->Guard, 0.0f, 1.0f);
+}
+
+void UKzGameplayAbility_Block::ShowGuardWear(UKzAbilitySystemComponent& ASC)
+{
+	const AActor* Avatar = ASC.GetAvatarActor();
+	UWorld* World = ASC.GetWorld();
+	if (!Avatar || !World || World->GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+
+	const double Now = GetGuardTime(*World);
+	const FKzGuardState& Guard = ASC.GuardState;
+	bool bComingBack = false;
+	ForEachDefenseItem(*Avatar, [&](const UKzItemFragment_Defense& Defense, const FKzItemInstance& Instance)
+	{
+		if (Defense.WearParameter.IsNone() || Defense.Guard <= 0.0f)
+		{
+			return;
+		}
+		const float Wear = GetCurrentWear(Guard, Defense, Now);
+		SetMaterialParameter(Instance, Defense.WearParameter, FMath::Clamp(Wear / Defense.Guard, 0.0f, 1.0f));
+		bComingBack |= Wear > 0.0f && !Guard.bRaised && !Guard.bBroken && Defense.GuardRecovery == EKzGuardRecovery::OverTime;
+	});
+
+	FTimerManager& Timers = World->GetTimerManager();
+	Timers.ClearTimer(ASC.GuardWearTimer);
+	if (bComingBack)
+	{
+		UKzAbilitySystemComponent* Owner = &ASC;
+		ASC.GuardWearTimer = Timers.SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(Owner, [Owner]() { ShowGuardWear(*Owner); }));
+	}
+}
+
+const FKzGuardState* UKzGameplayAbility_Block::GetGuard() const
+{
+	const UKzAbilitySystemComponent* ASC = Cast<UKzAbilitySystemComponent>(GetAbilitySystemComponentFromActorInfo());
+	return ASC ? &ASC->GuardState : nullptr;
+}
+
+void UKzGameplayAbility_Block::EditGuard(TFunctionRef<void(FKzGuardState&)> Edit)
+{
+	if (UKzAbilitySystemComponent* ASC = Cast<UKzAbilitySystemComponent>(GetAbilitySystemComponentFromActorInfo()))
+	{
+		Edit(ASC->GuardState);
+		ShowGuardWear(*ASC);
+	}
+}
+
+void UKzGameplayAbility_Block::MarkLowered()
+{
+	bRaised = false;
+
+	const AActor* Avatar = GetAvatarActorFromActorInfo();
+	const UWorld* World = Avatar ? Avatar->GetWorld() : nullptr;
+	const double Now = World ? GetGuardTime(*World) : 0.0;
+	EditGuard([Now](FKzGuardState& Guard)
+	{
+		Guard.bRaised = false;
+		Guard.LoweredAt = Now;
+	});
 }
 
 void UKzGameplayAbility_Block::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData)
@@ -115,15 +278,12 @@ void UKzGameplayAbility_Block::ActivateAbility(const FGameplayAbilitySpecHandle 
 
 	// What came back of the guard while it was down
 	const UKzItemFragment_Defense* Defense = UKzCombatLibrary::FindHeldDefense(*Avatar);
-	if (Defense && Defense->GuardRecovery == EKzGuardRecovery::OverTime)
+	const double Now = GetGuardTime(*World);
+	EditGuard([Defense, Now](FKzGuardState& Guard)
 	{
-		const double Recovering = FMath::Max(World->GetTimeSeconds() - LoweredAt - Defense->RecoveryDelay, 0.0);
-		GuardWear = FMath::Max(GuardWear - Defense->RecoveryRate * static_cast<float>(Recovering), 0.0f);
-	}
-	else
-	{
-		GuardWear = 0.0f;
-	}
+		Guard.Wear = Defense && Defense->GuardRecovery == EKzGuardRecovery::OverTime ? GetCurrentWear(Guard, *Defense, Now) : 0.0f;
+		Guard.bRaised = true;
+	});
 
 	bRaised = true;
 	SetBlocking(true);
@@ -150,12 +310,11 @@ void UKzGameplayAbility_Block::EndAbility(const FGameplayAbilitySpecHandle Handl
 	{
 		World->GetTimerManager().ClearTimer(ParryTimer);
 		World->GetTimerManager().ClearTimer(LowerTimer);
-		if (bRaised)
-		{
-			LoweredAt = World->GetTimeSeconds();
-		}
 	}
-	bRaised = false;
+	if (bRaised)
+	{
+		MarkLowered();
+	}
 
 	if (LowerPlay)
 	{
@@ -324,8 +483,7 @@ void UKzGameplayAbility_Block::Lower()
 		return;
 	}
 
-	bRaised = false;
-	LoweredAt = World->GetTimeSeconds();
+	MarkLowered();
 	SetBlocking(false);
 	SetParrying(false);
 	World->GetTimerManager().ClearTimer(ParryTimer);
