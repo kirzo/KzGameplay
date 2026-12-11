@@ -361,7 +361,7 @@ void UKzComboInstance::SweepHitboxes()
 	const UKzAnimNotifyState_HitWindow* Window = HitWindow.Get();
 	FKzComboHit Template;
 	Template.DamageMultiplier = Attack->DamageMultiplier * (Window ? Window->DamageMultiplier : 1.0f);
-	Template.GuardDamage = Attack->bOwnGuardDamage ? Attack->GuardDamage : Context.BaseDamage * Template.DamageMultiplier;
+	Template.GuardDamage = Window && Window->bOwnGuardDamage ? Window->GuardDamage : Context.BaseDamage * Template.DamageMultiplier;
 	Template.Reaction = Window ? Window->Reaction : FGameplayTag();
 	Template.AttackTags = Attack->AttackTags;
 	if (Window)

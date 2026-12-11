@@ -130,7 +130,7 @@ struct KZGAMEPLAY_API FKzComboHit
 	UPROPERTY(BlueprintReadOnly, Category = "Combo")
 	float DamageMultiplier = 1.0f;
 
-	/** How much it wears down a block: its attack's own Guard Damage, or else its damage. */
+	/** How much it wears down a block: its Hit Window's own Guard Damage, or else its damage. */
 	UPROPERTY(BlueprintReadOnly, Category = "Combo")
 	float GuardDamage = 0.0f;
 

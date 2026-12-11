@@ -154,6 +154,10 @@ FString UKzAnimNotifyState_HitWindow::GetNotifyName_Implementation() const
 	{
 		Parts.Add(TEXT("x") + FString::SanitizeFloat(DamageMultiplier));
 	}
+	if (bOwnGuardDamage)
+	{
+		Parts.Add(TEXT("Guard ") + FString::SanitizeFloat(GuardDamage));
+	}
 	if (!FMath::IsNearlyEqual(Knockback, 1.0f))
 	{
 		Parts.Add(TEXT("Knockback x") + FString::SanitizeFloat(Knockback));

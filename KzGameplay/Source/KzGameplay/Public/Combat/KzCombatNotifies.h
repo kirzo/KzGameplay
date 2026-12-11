@@ -36,6 +36,14 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Hit Window", meta = (ClampMin = "0"))
 	float DamageMultiplier = 1.0f;
 
+	/** This hit wears a block down by Guard Damage rather than by the damage it would do, such as 1 so a guard of 3 breaks on the third. */
+	UPROPERTY(EditAnywhere, Category = "Hit Window")
+	bool bOwnGuardDamage = false;
+
+	/** How much this hit wears a block down, against the Guard of the defending item. */
+	UPROPERTY(EditAnywhere, Category = "Hit Window", meta = (ClampMin = "0", EditCondition = "bOwnGuardDamage", EditConditionHides))
+	float GuardDamage = 1.0f;
+
 	/** Sent with this hit along with the attack's, for defenses and reactions: Attack.Unblockable, Attack.Undodgeable, Attack.GuardBreak. */
 	UPROPERTY(EditAnywhere, Category = "Hit Window", meta = (Categories = "Attack"))
 	FGameplayTagContainer AttackTags;
