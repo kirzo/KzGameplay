@@ -54,6 +54,10 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Block", meta = (ClampMin = "0", Units = "Seconds", EditCondition = "Guard > 0 && GuardRecovery == EKzGuardRecovery::OverTime", EditConditionHides))
 	float RecoveryDelay = 1.0f;
 
+	/** Comes back a whole point at a time, one every 1 / Recovery Rate seconds, rather than bit by bit: half a point back never stops half a hit. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Block", meta = (EditCondition = "Guard > 0 && GuardRecovery == EKzGuardRecovery::OverTime", EditConditionHides))
+	bool bWholeUnits = false;
+
 	/** How long after the guard breaks it can't be raised again, with State.GuardBroken; then it is whole again. Kept by the Block ability. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Block", meta = (ClampMin = "0", Units = "Seconds"))
 	float BrokenTime = 2.0f;

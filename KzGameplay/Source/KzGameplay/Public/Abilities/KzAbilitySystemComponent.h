@@ -31,6 +31,10 @@ struct KZGAMEPLAY_API FKzGuardState
 	/** Fully worn, and nothing comes back, until Broken Time is over. */
 	UPROPERTY()
 	bool bBroken = false;
+
+	/** Server world time the guard broke, which Broken Time counts from. */
+	UPROPERTY()
+	double BrokenAt = 0.0;
 };
 
 /**

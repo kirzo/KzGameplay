@@ -178,6 +178,11 @@ float UKzCombatLibrary::GetGuardWear(const AActor* Holder)
 	return UKzGameplayAbility_Block::GetGuardWear(Holder);
 }
 
+FKzGuardInfo UKzCombatLibrary::GetGuard(const AActor* Holder)
+{
+	return UKzGameplayAbility_Block::GetGuard(Holder);
+}
+
 void UKzCombatLibrary::ApplyComboHit(AActor* Attacker, const FKzComboHit& Hit, TSubclassOf<UGameplayEffect> DamageEffect, float BaseDamage, const UObject* SourceObject)
 {
 	AActor* Target = Hit.Hit.GetActor();

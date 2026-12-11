@@ -40,6 +40,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Combat")
 	static float GetGuardWear(const AActor* Holder);
 
+	/** How Holder's guard stands now, on any machine: its points, what is left, the next one coming back and the break. Empty without one that wears. */
+	UFUNCTION(BlueprintPure, Category = "Combat")
+	static FKzGuardInfo GetGuard(const AActor* Holder);
+
 	/** The side something at From is on, seen from Actor: Direction.Front, Back, Left or Right. */
 	UFUNCTION(BlueprintPure, Category = "Combat")
 	static FGameplayTag GetDirectionTag(const AActor* Actor, const FVector& From);

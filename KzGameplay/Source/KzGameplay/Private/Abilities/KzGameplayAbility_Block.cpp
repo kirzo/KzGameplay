@@ -29,6 +29,16 @@ namespace
 		return GameState ? GameState->GetServerWorldTimeSeconds() : World.GetTimeSeconds();
 	}
 
+	/** How much has come back at Now since the guard came down, by the item's recovery, before taking it off the wear. */
+	double GetRecovered(const FKzGuardState& Guard, const UKzItemFragment_Defense& Defense, double Now)
+	{
+		if (Guard.bBroken || Guard.bRaised || Defense.GuardRecovery != EKzGuardRecovery::OverTime)
+		{
+			return 0.0;
+		}
+		return Defense.RecoveryRate * FMath::Max(Now - Guard.LoweredAt - Defense.RecoveryDelay, 0.0);
+	}
+
 	/** Wear as it stands at Now, by the item's recovery: fully worn while broken. */
 	float GetCurrentWear(const FKzGuardState& Guard, const UKzItemFragment_Defense& Defense, double Now)
 	{
@@ -36,12 +46,8 @@ namespace
 		{
 			return Defense.Guard;
 		}
-		if (Guard.bRaised || Defense.GuardRecovery != EKzGuardRecovery::OverTime)
-		{
-			return Guard.Wear;
-		}
-		const double Recovering = FMath::Max(Now - Guard.LoweredAt - Defense.RecoveryDelay, 0.0);
-		return FMath::Max(Guard.Wear - Defense.RecoveryRate * static_cast<float>(Recovering), 0.0f);
+		const double Recovered = GetRecovered(Guard, Defense, Now);
+		return FMath::Max(Guard.Wear - static_cast<float>(Defense.bWholeUnits ? FMath::FloorToDouble(Recovered) : Recovered), 0.0f);
 	}
 
 	/** Each equipped item that defends, put away or not. */
@@ -121,12 +127,17 @@ void UKzGameplayAbility_Block::BreakGuard(const UKzItemFragment_Defense& Defense
 	UWorld* World = Avatar ? Avatar->GetWorld() : nullptr;
 	UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
 	const bool bLock = World && ASC && Defense.BrokenTime > 0.0f;
+	const double Now = World ? GetGuardTime(*World) : 0.0;
 
 	// Whole again by the time it can be raised, and fully worn until then
-	EditGuard([bLock](FKzGuardState& Guard)
+	EditGuard([bLock, Now](FKzGuardState& Guard)
 	{
 		Guard.Wear = 0.0f;
-		Guard.bBroken |= bLock;
+		if (bLock)
+		{
+			Guard.bBroken = true;
+			Guard.BrokenAt = Now;
+		}
 	});
 
 	if (bLock)
@@ -201,6 +212,34 @@ float UKzGameplayAbility_Block::GetGuardWear(const AActor* Holder)
 		return 0.0f;
 	}
 	return FMath::Clamp(GetCurrentWear(ASC->GuardState, *Defense, GetGuardTime(*World)) / Defense->Guard, 0.0f, 1.0f);
+}
+
+FKzGuardInfo UKzGameplayAbility_Block::GetGuard(const AActor* Holder)
+{
+	FKzGuardInfo Info;
+	const UKzAbilitySystemComponent* ASC = Cast<UKzAbilitySystemComponent>(UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Holder));
+	const UKzItemFragment_Defense* Defense = Holder ? UKzCombatLibrary::FindHeldDefense(*Holder) : nullptr;
+	const UWorld* World = Holder ? Holder->GetWorld() : nullptr;
+	if (!ASC || !Defense || !World || Defense->Guard <= 0.0f)
+	{
+		return Info;
+	}
+
+	const FKzGuardState& Guard = ASC->GuardState;
+	const double Now = GetGuardTime(*World);
+	Info.Points = FMath::CeilToInt(Defense->Guard);
+	Info.Remaining = FMath::Clamp(Defense->Guard - GetCurrentWear(Guard, *Defense, Now), 0.0f, Defense->Guard);
+	Info.bRaised = Guard.bRaised;
+	Info.bBroken = Guard.bBroken;
+	if (Guard.bBroken)
+	{
+		Info.BrokenProgress = Defense->BrokenTime > 0.0f ? FMath::Clamp(static_cast<float>((Now - Guard.BrokenAt) / Defense->BrokenTime), 0.0f, 1.0f) : 1.0f;
+	}
+	else if (Defense->bWholeUnits && Info.Remaining < Defense->Guard)
+	{
+		Info.Next = static_cast<float>(FMath::Frac(GetRecovered(Guard, *Defense, Now)));
+	}
+	return Info;
 }
 
 void UKzGameplayAbility_Block::ShowGuardWear(UKzAbilitySystemComponent& ASC)

@@ -114,6 +114,35 @@ struct KZGAMEPLAY_API FKzHitDefense
 	TObjectPtr<USceneComponent> Component;
 };
 
+/** How a holder's guard stands, against the Guard of the Defense item it holds, for a HUD to show. */
+USTRUCT(BlueprintType)
+struct KZGAMEPLAY_API FKzGuardInfo
+{
+	GENERATED_BODY()
+
+	/** Guard rounded up: how many points it has. Zero without a Defense item whose guard wears. */
+	UPROPERTY(BlueprintReadOnly, Category = "Guard")
+	int32 Points = 0;
+
+	/** How much of the guard is left, from 0 to Guard. */
+	UPROPERTY(BlueprintReadOnly, Category = "Guard")
+	float Remaining = 0.0f;
+
+	/** With Whole Units, how far the next point is from coming back, from 0 to 1. It doesn't count until whole. */
+	UPROPERTY(BlueprintReadOnly, Category = "Guard")
+	float Next = 0.0f;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Guard")
+	bool bRaised = false;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Guard")
+	bool bBroken = false;
+
+	/** While broken, how much of Broken Time has gone by, from 0 to 1. */
+	UPROPERTY(BlueprintReadOnly, Category = "Guard")
+	float BrokenProgress = 0.0f;
+};
+
 /** Something an attack hit, once per Hit Window. */
 USTRUCT(BlueprintType)
 struct KZGAMEPLAY_API FKzComboHit

@@ -12,6 +12,7 @@ class UKzAbilitySystemComponent;
 class UKzAnimationSource;
 class UKzInputHandlerComponent;
 class UKzItemFragment_Defense;
+struct FKzGuardInfo;
 struct FKzGuardState;
 
 /** How Lower Time counts when Lower Animation plays. */
@@ -55,6 +56,9 @@ public:
 
 	/** How worn Holder's guard is now, from 0, whole, to 1, broken, against the Guard of the Defense item it holds; 0 without one. On every machine. */
 	static float GetGuardWear(const AActor* Holder);
+
+	/** How Holder's guard stands now, on any machine; empty without a Defense item whose guard wears. */
+	static FKzGuardInfo GetGuard(const AActor* Holder);
 
 	/** Puts the guard's wear in the Wear Parameter of each Defense item equipped, and again each frame while it comes back. */
 	static void ShowGuardWear(UKzAbilitySystemComponent& ASC);
