@@ -109,6 +109,9 @@ private:
 	/** Wakes the rigs in view or blending in, and puts the rest to sleep. */
 	void UpdateRigs(const APlayerCameraManager* CameraManager) const;
 
+	/** With one view on screen, gives the other local players PlayerController's view target: their movement reads their own camera. */
+	void ShareView(const APlayerController* PlayerController) const;
+
 	/** In the editor, wakes the chosen camera and puts to sleep the others following Player; rigs following anything else are left be. Without a player, wakes them all. */
 	void UpdateEditorRigs(const AActor* Player) const;
 };

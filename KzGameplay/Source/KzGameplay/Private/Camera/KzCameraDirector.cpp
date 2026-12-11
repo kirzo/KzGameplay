@@ -5,6 +5,7 @@
 #include "Camera/KzCameraRigComponent.h"
 #include "Camera/KzCameraZone.h"
 #include "Core/KzRegistrySubsystem.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
@@ -150,6 +151,10 @@ void UKzCameraDirector::Tick(float DeltaTime)
 	APlayerController* PlayerController = GetPlayerController();
 	const APlayerCameraManager* CameraManager = PlayerController ? PlayerController->PlayerCameraManager.Get() : nullptr;
 	const AActor* Player = GetPlayer();
+	if (bGame && PlayerController)
+	{
+		ShareView(PlayerController);
+	}
 	if (!bGame && !Player)
 	{
 		// The stand-in is gone: every camera previews on its own again.
@@ -267,6 +272,25 @@ void UKzCameraDirector::UpdateRigs(const APlayerCameraManager* CameraManager) co
 		else if (Rig->IsAwake())
 		{
 			Rig->Sleep();
+		}
+	}
+}
+
+void UKzCameraDirector::ShareView(const APlayerController* PlayerController) const
+{
+	// Split screen gives every player a view of its own, which would need a rig per player: they keep theirs
+	const UGameViewportClient* Viewport = GetWorld()->GetGameViewport();
+	if (!Viewport || Viewport->GetCurrentSplitscreenConfiguration() != ESplitScreenType::None) return;
+
+	// The camera a blend goes to, from its start: what they see is the first player's blend, and they already move by the new camera
+	const APlayerCameraManager* CameraManager = PlayerController->PlayerCameraManager;
+	AActor* ViewTarget = CameraManager && CameraManager->PendingViewTarget.Target ? CameraManager->PendingViewTarget.Target.Get() : PlayerController->GetViewTarget();
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		APlayerController* Other = It->Get();
+		if (Other && Other != PlayerController && Other->IsLocalController() && Other->GetViewTarget() != ViewTarget)
+		{
+			Other->SetViewTarget(ViewTarget);
 		}
 	}
 }

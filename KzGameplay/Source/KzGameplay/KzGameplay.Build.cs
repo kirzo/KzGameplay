@@ -20,7 +20,8 @@ public class KzGameplay : ModuleRules
 				"KzLib",
 				"KzGraph",
 				"ScriptableFramework",
-				"DeveloperSettings"
+				"DeveloperSettings",
+				"InputCore"
 			}
 			);
 
@@ -33,7 +34,7 @@ public class KzGameplay : ModuleRules
 				"NavigationSystem",
 				"Slate",
 				"SlateCore",
-				"InputCore",
+				"ApplicationCore",
 				"ImageCore",
 				"RenderCore",
 				"Renderer",
