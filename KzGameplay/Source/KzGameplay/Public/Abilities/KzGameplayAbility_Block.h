@@ -13,12 +13,12 @@ class UKzInputHandlerComponent;
 class UKzItemFragment_Defense;
 
 /**
- * Raises a guard while its input is held: State.Blocking, and State.Parrying for the Parry Window right after it goes up. Both are its own, since they
- * come and go while it runs, so neither belongs in Activation Owned Tags. A parried hit plays Parry Animation facing the attacker, and its Cancel
- * Windows open the guard: what State.Blocking holds back, such as an attack, may start then, and ends the block. If the parry plays out with the input
- * still held, the guard is back up. Let go, the guard takes Lower Time to come down and can't be raised again meanwhile, so pressing over and over
- * doesn't parry every time. It also keeps how worn the guard is, against the Guard of the Defense item, which comes back as that item's Guard Recovery
- * says.
+ * Raises a guard while its input is held: State.Blocking, and State.Parrying for the Defense item's Parry Window right after it goes up. Both are its
+ * own, since they come and go while it runs, so neither belongs in Activation Owned Tags. A parried hit plays Parry Animation facing the attacker, and
+ * its Cancel Windows open the guard: what State.Blocking holds back, such as an attack, may start then, and ends the block. If the parry plays out with
+ * the input still held, the guard is back up. Let go, the guard comes down through Lower Animation, or Lower Time without one, and can't be raised
+ * again meanwhile, so pressing over and over doesn't parry every time. It also keeps how worn the guard is, against the Guard of the Defense item,
+ * which comes back as that item's Guard Recovery says.
  */
 UCLASS()
 class KZGAMEPLAY_API UKzGameplayAbility_Block : public UKzGameplayAbility
@@ -41,11 +41,14 @@ public:
 	void BreakGuard(const UKzItemFragment_Defense& Defense);
 
 protected:
-	/** How long after the guard goes up a hit within the Defense item's Parry Angle is parried rather than blocked. Zero never parries. */
-	UPROPERTY(EditDefaultsOnly, Category = "Block")
-	FKzAnimTime ParryWindow = FKzAnimTime(6.0f, EKzAnimTimeUnit::Frames);
+	/**
+	 * Played as the guard comes down once let go, normally Montage (By Query). The guard can't be raised again until it ends or a Cancel Window open to
+	 * abilities begins.
+	 */
+	UPROPERTY(EditDefaultsOnly, Instanced, Category = "Block")
+	TObjectPtr<UKzAnimationSource> LowerAnimation;
 
-	/** How long the guard takes to come down once let go, during which it can't be raised again. */
+	/** How long the guard takes to come down when Lower Animation plays nothing, during which it can't be raised again. */
 	UPROPERTY(EditDefaultsOnly, Category = "Block")
 	FKzAnimTime LowerTime = FKzAnimTime(8.0f, EKzAnimTimeUnit::Frames);
 
@@ -73,14 +76,16 @@ private:
 	void FinishParry();
 	void StopParry(bool bStop);
 
-	/** Lets the guard down, and ends once Lower Time has passed. */
+	/** Lets the guard down, and ends once Lower Animation or Lower Time is over. */
 	void Lower();
+	void OnLowerNotify(const UKzAnimationNotifyState* Notify, bool bBegin, float Duration);
 
 	void SetBlocking(bool bBlock);
 	void SetParrying(bool bParry);
 	bool IsHeld() const;
 
 	TSharedPtr<FKzAnimationPlay> ParryPlay;
+	TSharedPtr<FKzAnimationPlay> LowerPlay;
 
 	/** The parry's Cancel Windows open, which leave the guard open. */
 	int32 CancelWindows = 0;

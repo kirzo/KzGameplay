@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Animation/KzAnimationNotifyState.h"
 #include "Combat/KzCombatTypes.h"
 #include "GameplayTagContainer.h"
 #include "Items/KzItemFragment.h"
@@ -68,6 +69,10 @@ public:
 	/** How wide in front of its holder it parries; zero does not parry. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Parry", meta = (ClampMin = "0", ClampMax = "360", Units = "Degrees"))
 	float ParryAngle = 0.0f;
+
+	/** How long after the Block ability raises the guard a hit within Parry Angle is parried rather than blocked. Zero never parries. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Parry", meta = (EditCondition = "ParryAngle > 0", EditConditionHides))
+	FKzAnimTime ParryWindow = FKzAnimTime(6.0f, EKzAnimTimeUnit::Frames);
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Parry", meta = (Categories = "GameplayCue"))
 	FGameplayTag ParryCue;
