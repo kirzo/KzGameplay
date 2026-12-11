@@ -53,6 +53,7 @@ void UKzGameplayAbility_Combo::ActivateAbility(const FGameplayAbilitySpecHandle 
 	Context.Mesh = ActorInfo->SkeletalMeshComponent.Get();
 	Context.User = Avatar;
 	Context.Item = Item;
+	Context.BaseDamage = BaseDamage;
 	Context.StartTags = StartTags;
 	if (Melee && Equipped)
 	{

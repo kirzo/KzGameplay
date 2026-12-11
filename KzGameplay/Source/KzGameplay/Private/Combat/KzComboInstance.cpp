@@ -361,6 +361,7 @@ void UKzComboInstance::SweepHitboxes()
 	const UKzAnimNotifyState_HitWindow* Window = HitWindow.Get();
 	FKzComboHit Template;
 	Template.DamageMultiplier = Attack->DamageMultiplier * (Window ? Window->DamageMultiplier : 1.0f);
+	Template.GuardDamage = Attack->bOwnGuardDamage ? Attack->GuardDamage : Context.BaseDamage * Template.DamageMultiplier;
 	Template.Reaction = Window ? Window->Reaction : FGameplayTag();
 	Template.AttackTags = Attack->AttackTags;
 	if (Window)
@@ -426,7 +427,7 @@ void UKzComboInstance::SweepHitboxes()
 				FKzComboHit ComboHit = Template;
 				ComboHit.Hit = Hit;
 				ComboHit.Direction = Direction.ToWorld(Context.User ? Context.User->GetActorLocation() : Previous.GetLocation(), HitActor->GetActorLocation(), Current.GetLocation() - Previous.GetLocation());
-				ComboHit.Result = UKzCombatLibrary::ResolveHit(Context.User, HitActor, ComboHit.AttackTags, ComboHit.Defense);
+				ComboHit.Result = UKzCombatLibrary::ResolveHit(Context.User, HitActor, ComboHit.AttackTags, ComboHit.GuardDamage, ComboHit.Defense);
 
 				// Ignored targets can still be hit if they stop being invulnerable while the window lasts.
 				if (!ComboHit.Counts())

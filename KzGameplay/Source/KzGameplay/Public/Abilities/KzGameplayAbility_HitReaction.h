@@ -35,6 +35,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Reaction", meta = (Categories = "Reaction", ForceInlineRow))
 	TMap<FGameplayTag, TSubclassOf<UGameplayEffect>> Effects;
 
+	/** Reactions it leaves to other abilities, and their children: Reaction.Parry by default, which the Block ability plays. */
+	UPROPERTY(EditDefaultsOnly, Category = "Reaction", meta = (Categories = "Reaction"))
+	FGameplayTagContainer IgnoredReactions;
+
 	/**
 	 * The sides a blow can come in from, by the way each faces from the avatar (X forward, Y right, Z up). The closest to where the blow comes from goes
 	 * in the animation's context. Without one facing up or down, only where it comes from along the ground counts.
@@ -46,16 +50,24 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Direction", meta = (ClampMin = "0", ClampMax = "180", Units = "Degrees"))
 	float MaxTurn = 45.0f;
 
+	/**
+	 * Reactions, and their children, that turn the avatar all the way round to face whoever caused them, such as Reaction.Block, whatever Max Turn
+	 * says. The side ahead goes in the animation's context.
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "Direction", meta = (Categories = "Reaction"))
+	FGameplayTagContainer FaceInstigator;
+
 	/** How long that turn takes; zero turns at once. */
 	UPROPERTY(EditDefaultsOnly, Category = "Direction", meta = (ClampMin = "0", Units = "Seconds"))
 	float TurnTime = 0.1f;
 
+	virtual bool ShouldAbilityRespondToEvent(const FGameplayAbilityActorInfo* ActorInfo, const FGameplayEventData* Payload) const override;
 	virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData) override;
 	virtual void EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled) override;
 
 private:
-	/** The side the blow comes in from, and turns the avatar toward it. */
-	FGameplayTag FaceBlow(AActor& Avatar, const FVector& Blow, const FVector& FromInstigator);
+	/** The side the blow comes in from, and turns the avatar toward it; or with bFaceInstigator, the side ahead, turning to face whoever caused it. */
+	FGameplayTag FaceBlow(AActor& Avatar, const FVector& Blow, const FVector& FromInstigator, bool bFaceInstigator);
 
 	void TickTurn();
 	void OnAnimationEnded(bool bInterrupted);

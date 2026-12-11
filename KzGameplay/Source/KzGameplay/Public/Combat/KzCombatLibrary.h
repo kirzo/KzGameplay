@@ -9,6 +9,7 @@
 #include "KzCombatLibrary.generated.h"
 
 class UGameplayEffect;
+class UKzItemFragment_Defense;
 
 UCLASS()
 class KZGAMEPLAY_API UKzCombatLibrary : public UBlueprintFunctionLibrary
@@ -19,17 +20,21 @@ public:
 	/**
 	 * How Target takes a hit from Attacker: ignored if Attacker's faction sees it as friendly, unless Kz Combat allows friendly fire; then
 	 * State.Invulnerable, State.Parrying and State.Blocking in that order, the last two only within the angle of an equipped item with the Defense
-	 * fragment, which OutDefense names. Other targets without an ability system are always hit.
+	 * fragment, which OutDefense names. A block breaks against Attack.GuardBreak, or when GuardDamage wears through the guard its Block ability keeps.
+	 * Other targets without an ability system are always hit.
 	 */
 	UFUNCTION(BlueprintPure, Category = "Combat")
-	static EKzHitResult ResolveHit(const AActor* Attacker, const AActor* Target, const FGameplayTagContainer& AttackTags, FKzHitDefense& OutDefense);
+	static EKzHitResult ResolveHit(const AActor* Attacker, const AActor* Target, const FGameplayTagContainer& AttackTags, float GuardDamage, FKzHitDefense& OutDefense);
 
 	/**
 	 * Applies a combo hit as the combo ability does: the damage effect with BaseDamage times the hit's multiplier as Data.Damage, the reaction events
-	 * to defender and attacker, the attack's Impact Cue on a hit, and the defending item's cues on a block or a parry.
+	 * to defender and attacker, the attack's Impact Cue on a hit, the defending item's cues on a block or a parry, and the wear on the defender's guard.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Combat")
 	static void ApplyComboHit(AActor* Attacker, const FKzComboHit& Hit, TSubclassOf<UGameplayEffect> DamageEffect, float BaseDamage, const UObject* SourceObject);
+
+	/** Holder's equipped item with the Defense fragment that blocks widest, not put away; null without one. */
+	static const UKzItemFragment_Defense* FindHeldDefense(const AActor& Holder);
 
 	/** The side something at From is on, seen from Actor: Direction.Front, Back, Left or Right. */
 	UFUNCTION(BlueprintPure, Category = "Combat")

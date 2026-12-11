@@ -30,6 +30,7 @@ UKzGameplayAbility_HitReaction::UKzGameplayAbility_HitReaction()
 	Trigger.TriggerTag = KzTags::Combat::Reaction;
 	Trigger.TriggerSource = EGameplayAbilityTriggerSource::GameplayEvent;
 	AbilityTriggers.Add(Trigger);
+	IgnoredReactions.AddTag(KzTags::Combat::Reaction_Parry);
 
 	Directions.Add(KzTags::Combat::Direction_Front, FVector::ForwardVector);
 	Directions.Add(KzTags::Combat::Direction_Back, FVector::BackwardVector);
@@ -56,6 +57,11 @@ bool UKzGameplayAbility_HitReaction::FindKnockback(const AActor* Avatar, FVector
 		}
 	}
 	return false;
+}
+
+bool UKzGameplayAbility_HitReaction::ShouldAbilityRespondToEvent(const FGameplayAbilityActorInfo* ActorInfo, const FGameplayEventData* Payload) const
+{
+	return Super::ShouldAbilityRespondToEvent(ActorInfo, Payload) && !(Payload && Payload->EventTag.MatchesAny(IgnoredReactions));
 }
 
 void UKzGameplayAbility_HitReaction::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData)
@@ -103,7 +109,7 @@ void UKzGameplayAbility_HitReaction::ActivateAbility(const FGameplayAbilitySpecH
 	}
 	if (Avatar)
 	{
-		Context.Tags.AddTag(FaceBlow(*Avatar, Blow, FromInstigator));
+		Context.Tags.AddTag(FaceBlow(*Avatar, Blow, FromInstigator, Reaction.MatchesAny(FaceInstigator)));
 	}
 
 	Play = Animation && Reaction.IsValid() ? Animation->Play(Context) : nullptr;
@@ -135,12 +141,16 @@ void UKzGameplayAbility_HitReaction::EndAbility(const FGameplayAbilitySpecHandle
 	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
 }
 
-FGameplayTag UKzGameplayAbility_HitReaction::FaceBlow(AActor& Avatar, const FVector& Blow, const FVector& FromInstigator)
+FGameplayTag UKzGameplayAbility_HitReaction::FaceBlow(AActor& Avatar, const FVector& Blow, const FVector& FromInstigator, bool bFaceInstigator)
 {
-	// Where the blow comes from: along the ground, unless a side faces up or down.
+	// Where the blow comes from: along the ground, unless a side faces up or down; or from whoever caused it, to face them.
 	const bool bVertical = Algo::AnyOf(Directions, [](const TPair<FGameplayTag, FVector>& Side) { return !FMath::IsNearlyZero(Side.Value.GetSafeNormal().Z); });
 	FVector Incoming = -Blow.GetSafeNormal();
-	if (!bVertical)
+	if (bFaceInstigator && !FromInstigator.IsNearlyZero())
+	{
+		Incoming = -FromInstigator;
+	}
+	else if (!bVertical)
 	{
 		Incoming = Blow.Size2D() >= MinGroundPart ? -Blow.GetSafeNormal2D() : -FromInstigator;
 	}
@@ -149,7 +159,8 @@ FGameplayTag UKzGameplayAbility_HitReaction::FaceBlow(AActor& Avatar, const FVec
 		Incoming = Avatar.GetActorForwardVector();
 	}
 
-	const FVector Local = Avatar.GetActorTransform().InverseTransformVectorNoScale(Incoming);
+	// Facing it, the side ahead takes it
+	const FVector Local = bFaceInstigator ? FVector::ForwardVector : Avatar.GetActorTransform().InverseTransformVectorNoScale(Incoming);
 	const TPair<FGameplayTag, FVector>* Best = nullptr;
 	float BestDot = -2.0f;
 	for (const TPair<FGameplayTag, FVector>& Side : Directions)
@@ -166,13 +177,14 @@ FGameplayTag UKzGameplayAbility_HitReaction::FaceBlow(AActor& Avatar, const FVec
 		return FGameplayTag();
 	}
 
-	// The turn that has the blow come in along that side's way, at most MaxTurn.
+	// The turn that has the blow come in along that side's way, at most MaxTurn unless facing whoever caused it.
 	const FVector SideGround(Best->Value.X, Best->Value.Y, 0.0);
 	const FVector IncomingGround(Incoming.X, Incoming.Y, 0.0);
-	if (MaxTurn > 0.0f && !SideGround.IsNearlyZero() && !IncomingGround.IsNearlyZero())
+	const float Limit = bFaceInstigator ? 180.0f : MaxTurn;
+	if (Limit > 0.0f && !SideGround.IsNearlyZero() && !IncomingGround.IsNearlyZero())
 	{
 		TurnFrom = Avatar.GetActorRotation().Yaw;
-		TurnBy = FMath::Clamp(FMath::FindDeltaAngleDegrees(TurnFrom, IncomingGround.Rotation().Yaw - SideGround.Rotation().Yaw), -MaxTurn, MaxTurn);
+		TurnBy = FMath::Clamp(FMath::FindDeltaAngleDegrees(TurnFrom, IncomingGround.Rotation().Yaw - SideGround.Rotation().Yaw), -Limit, Limit);
 		TurnElapsed = 0.0f;
 		if (TurnTime > 0.0f && Avatar.GetWorld())
 		{

@@ -10,6 +10,17 @@
 
 class UKzHitStop;
 
+/** How a worn guard comes back. */
+UENUM(BlueprintType)
+enum class EKzGuardRecovery : uint8
+{
+	/** Whole again each time the guard is raised. */
+	OnRaise,
+
+	/** Bit by bit while the guard is down, after a delay. */
+	OverTime
+};
+
 /**
  * An item its holder defends with, such as a shield: without one equipped, State.Blocking and State.Parrying stop nothing.
  * While equipped it gives Equipment.Defense.Block and Equipment.Defense.Parry, for the abilities that need them.
@@ -24,11 +35,29 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Block", meta = (ClampMin = "0", ClampMax = "360", Units = "Degrees"))
 	float BlockAngle = 120.0f;
 
+	/**
+	 * How much the guard takes, by the Guard Damage of the hits it blocks, before it breaks: 3 against hits of 1 breaks on the third. Zero never wears
+	 * out; only Guard Break attacks break it. Kept by the Block ability, so a block from anywhere else never wears out either.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Block", meta = (ClampMin = "0"))
+	float Guard = 0.0f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Block", meta = (EditCondition = "Guard > 0", EditConditionHides))
+	EKzGuardRecovery GuardRecovery = EKzGuardRecovery::OnRaise;
+
+	/** How much of the guard comes back each second it is down. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Block", meta = (ClampMin = "0", EditCondition = "Guard > 0 && GuardRecovery == EKzGuardRecovery::OverTime", EditConditionHides))
+	float RecoveryRate = 1.0f;
+
+	/** How long after the guard is lowered it starts coming back. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Block", meta = (ClampMin = "0", Units = "Seconds", EditCondition = "Guard > 0 && GuardRecovery == EKzGuardRecovery::OverTime", EditConditionHides))
+	float RecoveryDelay = 1.0f;
+
 	/** Executed on the holder when it blocks, at the item: sparks, a clang. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Block", meta = (Categories = "GameplayCue"))
 	FGameplayTag BlockCue;
 
-	/** Executed when a Guard Break attack breaks the block; none uses the Block Cue. */
+	/** Executed when the block breaks; none uses the Block Cue. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Block", meta = (Categories = "GameplayCue"))
 	FGameplayTag GuardBreakCue;
 

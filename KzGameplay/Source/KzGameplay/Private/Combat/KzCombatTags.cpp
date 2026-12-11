@@ -28,7 +28,8 @@ namespace KzTags::Combat
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Reaction, "Reaction", "Events of how someone takes a combo hit.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Reaction_Hit, "Reaction.Hit", "A hit whose Hit Window asks for no reaction of its own.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Reaction_Block, "Reaction.Block", "The defender blocked a hit.");
-	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Reaction_GuardBreak, "Reaction.GuardBreak", "A Guard Break attack broke the defender's block.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Reaction_GuardBreak, "Reaction.GuardBreak", "The defender's block broke: a Guard Break attack, or a hit that wore its guard through.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Reaction_Parry, "Reaction.Parry", "The defender parried a hit, which the Block ability plays.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Reaction_Parried, "Reaction.Parried", "The attacker's hit was parried.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Reaction_Blocked, "Reaction.Blocked", "The attacker's hit was blocked: it bounces off.");
 
