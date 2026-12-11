@@ -109,7 +109,7 @@ struct KZGAMEPLAY_API FKzHitDefense
 	UPROPERTY(BlueprintReadOnly, Category = "Combo")
 	TObjectPtr<const UKzItemDefinition> Item;
 
-	/** The item's actor root or mesh, which the defense cues spawn on. */
+	/** The item's actor root or mesh, the defense cues' target component. */
 	UPROPERTY(BlueprintReadOnly, Category = "Combo")
 	TObjectPtr<USceneComponent> Component;
 };

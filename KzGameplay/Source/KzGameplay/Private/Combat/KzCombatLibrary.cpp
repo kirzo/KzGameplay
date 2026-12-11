@@ -111,7 +111,7 @@ namespace
 		ASC->ExecuteGameplayCue(Cue, Parameters);
 	}
 
-	/** A defense cue, on the defending item: no location, so the cue spawns at the item's socket rather than where the hitbox touched the body. */
+	/** A defense cue, where the blow landed: the item may still face elsewhere, until the defender turns to the blow. */
 	void ExecuteDefenseCue(UAbilitySystemComponent* ASC, FGameplayTag Cue, AActor* Attacker, const FKzComboHit& Hit, float Damage, const UObject* SourceObject)
 	{
 		if (!ASC || !Cue.IsValid())
@@ -120,6 +120,8 @@ namespace
 		}
 
 		FGameplayCueParameters Parameters;
+		Parameters.Location = Hit.Hit.ImpactPoint;
+		Parameters.Normal = Hit.Hit.ImpactNormal;
 		Parameters.TargetAttachComponent = Hit.Defense.Component.Get();
 		Parameters.Instigator = Attacker;
 		Parameters.EffectCauser = Attacker;

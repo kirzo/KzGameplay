@@ -69,7 +69,7 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Block", meta = (EditCondition = "Guard > 0", EditConditionHides))
 	FName WearParameter;
 
-	/** Executed on the holder when it blocks, at the item: sparks, a clang. */
+	/** Executed on the holder when it blocks, where the blow lands: sparks, a clang. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Block", meta = (Categories = "GameplayCue"))
 	FGameplayTag BlockCue;
 
