@@ -51,7 +51,43 @@ void UKzGameplayAbility_Block::WearGuard(float GuardDamage)
 
 void UKzGameplayAbility_Block::BreakGuard(const UKzItemFragment_Defense& Defense)
 {
-	GuardWear = FMath::Max(GuardWear, Defense.Guard);
+	// Whole again by the time it can be raised
+	GuardWear = 0.0f;
+
+	const AActor* Avatar = GetAvatarActorFromActorInfo();
+	UWorld* World = Avatar ? Avatar->GetWorld() : nullptr;
+	UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
+	if (!World || !ASC || Defense.BrokenTime <= 0.0f)
+	{
+		return;
+	}
+
+	if (!bBroken)
+	{
+		bBroken = true;
+		ASC->AddLooseGameplayTag(KzTags::Combat::State_GuardBroken);
+	}
+	World->GetTimerManager().SetTimer(BrokenTimer, FTimerDelegate::CreateUObject(this, &UKzGameplayAbility_Block::EndBroken), Defense.BrokenTime, false);
+}
+
+bool UKzGameplayAbility_Block::CanActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayTagContainer* SourceTags, const FGameplayTagContainer* TargetTags, FGameplayTagContainer* OptionalRelevantTags) const
+{
+	const UAbilitySystemComponent* ASC = ActorInfo ? ActorInfo->AbilitySystemComponent.Get() : nullptr;
+	if (ASC && ASC->HasMatchingGameplayTag(KzTags::Combat::State_GuardBroken))
+	{
+		return false;
+	}
+	return Super::CanActivateAbility(Handle, ActorInfo, SourceTags, TargetTags, OptionalRelevantTags);
+}
+
+void UKzGameplayAbility_Block::EndBroken()
+{
+	UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
+	if (ASC && bBroken)
+	{
+		ASC->RemoveLooseGameplayTag(KzTags::Combat::State_GuardBroken);
+	}
+	bBroken = false;
 }
 
 void UKzGameplayAbility_Block::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData)

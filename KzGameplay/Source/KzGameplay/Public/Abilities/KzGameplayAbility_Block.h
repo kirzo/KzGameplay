@@ -18,7 +18,7 @@ class UKzItemFragment_Defense;
  * its Cancel Windows open the guard: what State.Blocking holds back, such as an attack, may start then, and ends the block. If the parry plays out with
  * the input still held, the guard is back up. Let go, the guard comes down through Lower Animation, or Lower Time without one, and can't be raised
  * again meanwhile, so pressing over and over doesn't parry every time. It also keeps how worn the guard is, against the Guard of the Defense item,
- * which comes back as that item's Guard Recovery says.
+ * which comes back as that item's Guard Recovery says. Once broken, it can't be raised again for the item's Broken Time.
  */
 UCLASS()
 class KZGAMEPLAY_API UKzGameplayAbility_Block : public UKzGameplayAbility
@@ -37,8 +37,10 @@ public:
 	/** Wears the guard down by a blocked hit. */
 	void WearGuard(float GuardDamage);
 
-	/** Wears the guard all the way through, as it breaks. */
+	/** Breaks the guard: it can't be raised again for the Defense item's Broken Time, with State.GuardBroken, and is whole again after. */
 	void BreakGuard(const UKzItemFragment_Defense& Defense);
+
+	virtual bool CanActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayTagContainer* SourceTags = nullptr, const FGameplayTagContainer* TargetTags = nullptr, FGameplayTagContainer* OptionalRelevantTags = nullptr) const override;
 
 protected:
 	/**
@@ -80,6 +82,9 @@ private:
 	void Lower();
 	void OnLowerNotify(const UKzAnimationNotifyState* Notify, bool bBegin, float Duration);
 
+	/** Broken Time is over. */
+	void EndBroken();
+
 	void SetBlocking(bool bBlock);
 	void SetParrying(bool bParry);
 	bool IsHeld() const;
@@ -98,9 +103,13 @@ private:
 
 	bool bBlocking = false;
 	bool bParrying = false;
+	bool bBroken = false;
 
 	FTimerHandle ParryTimer;
 	FTimerHandle LowerTimer;
+
+	/** Outlives the ability, which the break itself ends. */
+	FTimerHandle BrokenTimer;
 
 	/** How much blocked hits have worn the guard, against the Defense item's Guard. */
 	float GuardWear = 0.0f;
