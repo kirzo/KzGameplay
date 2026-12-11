@@ -64,7 +64,15 @@ void UKzGameplayAbility_Block::BreakGuard(const UKzItemFragment_Defense& Defense
 			bBroken = true;
 			ASC->AddLooseGameplayTag(KzTags::Combat::State_GuardBroken);
 		}
-		World->GetTimerManager().SetTimer(BrokenTimer, FTimerDelegate::CreateUObject(this, &UKzGameplayAbility_Block::EndBroken), Defense.BrokenTime, false);
+		// On the ability system: ending an ability clears every timer bound to it, and the break ends this one
+		const TWeakObjectPtr<UKzGameplayAbility_Block> WeakThis(this);
+		World->GetTimerManager().SetTimer(BrokenTimer, FTimerDelegate::CreateWeakLambda(ASC, [WeakThis]()
+		{
+			if (UKzGameplayAbility_Block* Block = WeakThis.Get())
+			{
+				Block->EndBroken();
+			}
+		}), Defense.BrokenTime, false);
 	}
 
 	if (IsActive())
