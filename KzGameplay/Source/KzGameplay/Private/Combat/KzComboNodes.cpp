@@ -12,7 +12,7 @@
 namespace
 {
 	// What holds a hitbox turns this much at most between two steps of a sweep.
-	constexpr float MaxStepAngle = UE_DOUBLE_PI / 18.0;
+	constexpr float MaxStepAngle = UE_PI / 18.0f;
 	constexpr int32 MaxSteps = 8;
 }
 
