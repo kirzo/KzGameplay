@@ -40,8 +40,15 @@ namespace
 
 	FString GetAttackName(const FKzComboNode_Attack* Attack, int32 Node)
 	{
+#if WITH_EDITOR
+		// Only editor builds describe what an animation source plays
 		const FString Description = Attack && Attack->Animation ? Attack->Animation->GetDescription().ToString() : FString();
-		return Description.IsEmpty() ? FString::Printf(TEXT("node %d"), Node) : Description;
+		if (!Description.IsEmpty())
+		{
+			return Description;
+		}
+#endif
+		return FString::Printf(TEXT("node %d"), Node);
 	}
 }
 
