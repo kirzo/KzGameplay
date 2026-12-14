@@ -21,6 +21,9 @@ namespace
 	// How long what holds a dragged object back takes to show in its speed, so one frame of contact does not stop it
 	constexpr double ResistanceSmoothTime = 0.1;
 
+	// Closer than this to what they grabbed, a holder has no way to face
+	constexpr double MinFacingDistance = 5.0;
+
 	// Where a pose's forward points on the floor: unlike the rotator's yaw, it does not flip when the object rolls past 90 degrees
 	double GetHeading(const FQuat& Rotation)
 	{
@@ -111,6 +114,7 @@ void UKzTransportableComponent::OnInteractionBegun_Implementation(UKzInteractorC
 	FKzTransportHolder& Holder = Holders.AddDefaulted_GetRef();
 	Holder.Avatar = Avatar;
 	Holder.Capture = NewObject<UKzInputModifier_Capture>(this);
+	Holder.Interactable = Interactable;
 	Holder.LocalSpot = LocalSpot;
 	Holder.HeightOffset = (Mode == EKzTransportMode::Carry ? BaseZ : OwnerLocation.Z) - Avatar->GetActorLocation().Z;
 
@@ -476,7 +480,7 @@ void UKzTransportableComponent::TickCarried(float DeltaTime)
 	{
 		SpotVelocities.Add((GetSpot(Holders[Index]) - Fit.Spots[Index]) / DeltaTime);
 	}
-	SteerHolders(SpotVelocities);
+	SteerHolders(SpotVelocities, DeltaTime);
 
 	const float Load = GetHolderLoad();
 	for (const FKzTransportHolder& Holder : Holders)
@@ -562,14 +566,27 @@ void UKzTransportableComponent::TickDragged(float DeltaTime)
 	{
 		SpotVelocities.Add(MovedPrimitive->GetPhysicsLinearVelocityAtPoint(Spot));
 	}
-	SteerHolders(SpotVelocities);
+	SteerHolders(SpotVelocities, DeltaTime);
 }
 
-void UKzTransportableComponent::SteerHolders(TConstArrayView<FVector> SpotVelocities) const
+void UKzTransportableComponent::SteerHolders(TConstArrayView<FVector> SpotVelocities, float DeltaTime) const
 {
 	for (int32 Index = 0; Index < Holders.Num(); ++Index)
 	{
-		APawn* Pawn = Cast<APawn>(Holders[Index].Avatar);
+		const FKzTransportHolder& Holder = Holders[Index];
+		AActor* Avatar = Holder.Avatar;
+
+		// What they grabbed, not the object's centre, which may not line up with it. Standing on it, they keep their heading
+		const FVector ToInteractable = Holder.Interactable ? (Holder.Interactable->GetComponentLocation() - Avatar->GetActorLocation()) * FVector(1.0, 1.0, 0.0) : FVector::ZeroVector;
+		if (ToInteractable.SizeSquared() > FMath::Square(MinFacingDistance))
+		{
+			const FRotator Current = Avatar->GetActorRotation();
+			const float Desired = ToInteractable.Rotation().Yaw;
+			const float NewYaw = HolderTurnRate > 0.0f ? FMath::FixedTurn(Current.Yaw, Desired, HolderTurnRate * DeltaTime) : Desired;
+			Avatar->SetActorRotation(FRotator(Current.Pitch, NewYaw, Current.Roll));
+		}
+
+		APawn* Pawn = Cast<APawn>(Avatar);
 		const UPawnMovementComponent* Movement = Pawn ? Pawn->GetMovementComponent() : nullptr;
 		const float MaxSpeed = Movement ? Movement->GetMaxSpeed() : 0.0f;
 		if (MaxSpeed <= 0.0f)

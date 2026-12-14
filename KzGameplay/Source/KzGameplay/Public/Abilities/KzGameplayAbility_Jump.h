@@ -9,7 +9,7 @@
 /**
  * Jumps the avatar character on Input.Jump, as the engine's Character Jump ability does: Kz input reaches only Kz abilities that bind its tag,
  * so that one never hears it. Held, the jump goes on for the character's Jump Max Hold Time; let go, it stops. With Jump Max Count above 1 it
- * jumps again in the air. Granted by Capability.Jump.
+ * jumps again in the air. Not while State.Transporting has its hands busy. Granted by Capability.Jump.
  */
 UCLASS()
 class KZGAMEPLAY_API UKzGameplayAbility_Jump : public UKzGameplayAbility

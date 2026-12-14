@@ -41,6 +41,10 @@ struct FKzTransportHolder
 	UPROPERTY()
 	TObjectPtr<UKzInputModifier_Capture> Capture;
 
+	/** What the holder grabbed the object by, which they face: the object's centre may not line up with it. */
+	UPROPERTY()
+	TObjectPtr<UKzInteractableComponent> Interactable;
+
 	/** Where the holder stands, relative to the object and turned with its heading. */
 	FVector LocalSpot = FVector::ZeroVector;
 
@@ -51,7 +55,8 @@ struct FKzTransportHolder
 /**
  * Lets one or more characters move the owner together, lifting it (Carry) or dragging it along the floor (Drag). Their input is captured as
  * intent: the object moves as one body with its holders, optionally turning to fit everyone's push, and leads each holder back to the spot
- * they grabbed it from. Holders have State.Transporting while they hold it.
+ * they grabbed it from, turned to face what they grabbed. Holders have State.Transporting while they hold it, which keeps them from jumping
+ * and, on an AKzCharacter, from turning to where they are steered; another character needs its own movement to stop turning it.
  *
  * Expects the owner's root to be the moved primitive, with Query and Physics collision. It simulates physics whenever nobody carries it, with
  * its centre of mass lowered so that it rights itself instead of staying on its side. Carried, its holders bear its weight through
@@ -120,6 +125,10 @@ public:
 	/** How far a holder may end up from their spot before they let go: held back by geometry, or above or below a dragged object that fell. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Transportable", meta = (ClampMin = 0.0))
 	float BreakDistance = 60.0f;
+
+	/** How fast holders turn to face what they grabbed (degrees per second). 0 turns them at once. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Transportable", meta = (ClampMin = 0.0))
+	float HolderTurnRate = 720.0f;
 
 	/** Runs for every new holder. */
 	UPROPERTY(EditAnywhere, Category = "Transportable")
@@ -211,8 +220,8 @@ private:
 	/** Adds each holder's shape for a group sweep, and has Params ignore them. */
 	void GetHolderShapes(TArray<FKzGroupSweepShape, TInlineAllocator<5>>& OutShapes, FCollisionQueryParams& Params) const;
 
-	/** Moves each holder with their spot, at SpotVelocities, and back onto it. */
-	void SteerHolders(TConstArrayView<FVector> SpotVelocities) const;
+	/** Moves each holder with their spot, at SpotVelocities, and back onto it, turning them to face what they grabbed. */
+	void SteerHolders(TConstArrayView<FVector> SpotVelocities, float DeltaTime) const;
 
 	/** Drops a holder, and any destroyed one with it; the last one out lets a carried object go back to simulating. */
 	void RemoveHolder(AActor* Avatar);

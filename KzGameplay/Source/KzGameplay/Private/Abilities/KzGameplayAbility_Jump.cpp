@@ -2,6 +2,7 @@
 
 #include "Abilities/KzGameplayAbility_Jump.h"
 #include "Input/KzInputTags.h"
+#include "Interaction/KzInteractionTags.h"
 #include "GameFramework/Character.h"
 
 UKzGameplayAbility_Jump::UKzGameplayAbility_Jump()
@@ -13,6 +14,9 @@ UKzGameplayAbility_Jump::UKzGameplayAbility_Jump()
 	Binding.InputTag = KzTags::Input::Jump;
 	Binding.Policy = EKzAbilityInputPolicy::ActivateAndListen;
 	InputBindings.Add(Binding);
+
+	// Hands on something it carries or drags
+	ActivationBlockedTags.AddTag(KzTags::Interaction::State_Transporting);
 }
 
 bool UKzGameplayAbility_Jump::CanActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayTagContainer* SourceTags, const FGameplayTagContainer* TargetTags, FGameplayTagContainer* OptionalRelevantTags) const

@@ -9,6 +9,7 @@
 #include "Combat/KzCombatTags.h"
 #include "Input/KzInputHandlerComponent.h"
 #include "Input/KzInputTags.h"
+#include "Interaction/KzInteractionTags.h"
 
 #include "Animation/AnimInstance.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -30,6 +31,9 @@ AKzCharacter::AKzCharacter(const FObjectInitializer& ObjectInitializer)
 
 	// Strafing is facing the control rotation, whatever drives it: UKzGameplayAbility_Strafe holds this tag
 	FaceControlRotationTags.AddTag(KzTags::Character::State_Strafing);
+
+	// A transportable turns its holders to what they hold, so their movement must not turn them to where it steers them
+	RotationRateByTag.Add(KzTags::Interaction::State_Transporting, 0.0f);
 
 	for (FScriptableAction* Action : { &OnPossessedAction, &OnPossessedByAIAction, &OnPossessedByPlayerAction })
 	{
