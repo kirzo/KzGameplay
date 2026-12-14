@@ -12,6 +12,7 @@
 #include "Interaction/KzInteractableComponent.h"
 #include "Interaction/KzInteractionTags.h"
 #include "Interaction/KzInteractorComponent.h"
+#include "Math/KzMath.h"
 
 namespace
 {
@@ -23,13 +24,6 @@ namespace
 
 	// Closer than this to what they grabbed, a holder has no way to face
 	constexpr double MinFacingDistance = 5.0;
-
-	// Where a pose's forward points on the floor: unlike the rotator's yaw, it does not flip when the object rolls past 90 degrees
-	double GetHeading(const FQuat& Rotation)
-	{
-		const FVector Forward = Rotation.GetForwardVector();
-		return FMath::RadiansToDegrees(FMath::Atan2(Forward.Y, Forward.X));
-	}
 }
 
 UKzTransportableComponent::UKzTransportableComponent()
@@ -80,7 +74,7 @@ void UKzTransportableComponent::OnInteractionBegun_Implementation(UKzInteractorC
 	const FVector OwnerLocation = Owner->GetActorLocation();
 	if (!bLifted)
 	{
-		Yaw = GetHeading(Owner->GetActorQuat());
+		Yaw = FKzMath::GetUprightYaw(Owner->GetActorQuat());
 	}
 
 	if (Holders.IsEmpty())
@@ -96,18 +90,16 @@ void UKzTransportableComponent::OnInteractionBegun_Implementation(UKzInteractorC
 		}
 	}
 
-	// The interaction spot rides on the object, so measured in its own frame it is where the holder stands with the object level,
-	// whatever tilt it has right now; without a spot, wherever the holder is
+	// Where the interaction spot is now, which is where they walked to, or without one wherever they are. Measured with the heading alone,
+	// so they keep that place as the object rights itself between their hands or drags along tipped
 	FKzTransformSource Spot;
 	const bool bHasSpot = Interactable && Interactable->GetInteractionSpot(Spot, Avatar);
-	FVector LocalSpot = bHasSpot
-		? Owner->GetActorTransform().InverseTransformPositionNoScale(Spot.GetLocation())
-		: GetYawQuat().UnrotateVector(Avatar->GetActorLocation() - OwnerLocation);
+	FVector LocalSpot = GetYawQuat().UnrotateVector((bHasSpot ? Spot.GetLocation() : Avatar->GetActorLocation()) - OwnerLocation);
 	LocalSpot.Z = 0.0;
 
 	// They face the way the spot does; without one, what they grabbed, which the object's centre may not line up with
 	const FVector ToGrip = (Interactable ? Interactable->GetComponentLocation() : OwnerLocation) - Avatar->GetActorLocation();
-	const double Facing = bHasSpot ? GetHeading(Spot.GetTransform().GetRotation())
+	const double Facing = bHasSpot ? FKzMath::GetUprightYaw(Spot.GetTransform().GetRotation())
 		: ToGrip.SizeSquared2D() > FMath::Square(MinFacingDistance) ? ToGrip.Rotation().Yaw : Avatar->GetActorRotation().Yaw;
 
 	FKzTransportHolder& Holder = Holders.AddDefaulted_GetRef();
@@ -231,7 +223,7 @@ void UKzTransportableComponent::Lift()
 {
 	// Picked up in the pose it rests in, it eases level from there, and its weight goes to its holders
 	const FQuat Rotation = GetOwner()->GetActorQuat();
-	Yaw = GetHeading(Rotation);
+	Yaw = FKzMath::GetUprightYaw(Rotation);
 	Tilt = Rotation * GetYawQuat().Inverse();
 	PushedMass = 0.0f;
 
@@ -565,7 +557,7 @@ void UKzTransportableComponent::TickLifted(float DeltaTime)
 void UKzTransportableComponent::TickDragged(float DeltaTime)
 {
 	// Physics moves it, so its heading is wherever that left it
-	Yaw = GetHeading(GetOwner()->GetActorQuat());
+	Yaw = FKzMath::GetUprightYaw(GetOwner()->GetActorQuat());
 	const FHolderFit Fit = FitHolders();
 
 	const double BodyMass = MovedPrimitive->GetMass();

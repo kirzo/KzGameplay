@@ -9,6 +9,7 @@
 
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
+#include "Math/KzMath.h"
 
 namespace
 {
@@ -245,14 +246,17 @@ bool UKzInteractableComponent::GetInteractionSpot(FKzTransformSource& OutSpot, c
 			return true;
 		}
 
-		// In the body's frame scaled but not rotated, so distances compare as they do in the world
+		// Upright and turned with the body, so its sides are the ones it stands on now, also lying on one of them after a kick.
+		// Its box is measured in that frame as it lies, unscaled, so distances compare as they do in the world
 		const FTransform Frame = Body->GetComponentTransform();
-		const FTransform Unscaled(Frame.GetRotation(), Frame.GetLocation());
+		const FTransform Upright(FQuat(FVector::UpVector, FMath::DegreesToRadians(FKzMath::GetUprightYaw(Frame.GetRotation()))), Frame.GetLocation());
+		const FQuat Tilt = Upright.GetRotation().Inverse() * Frame.GetRotation();
 		const FVector Scale = Frame.GetScale3D();
 		const FBoxSphereBounds Local = Body->CalcLocalBounds();
-		const FVector Center = Local.Origin * Scale;
-		const FVector Extent = (Local.BoxExtent * Scale).GetAbs();
-		const FVector Offset = Unscaled.InverseTransformPosition(Instigator->GetActorLocation()) - Center;
+		const FVector Half = (Local.BoxExtent * Scale).GetAbs();
+		const FVector Center = Tilt.RotateVector(Local.Origin * Scale);
+		const FVector Extent = Tilt.RotateVector(FVector(Half.X, 0.0, 0.0)).GetAbs() + Tilt.RotateVector(FVector(0.0, Half.Y, 0.0)).GetAbs() + Tilt.RotateVector(FVector(0.0, 0.0, Half.Z)).GetAbs();
+		const FVector Offset = Upright.InverseTransformPosition(Instigator->GetActorLocation()) - Center;
 
 		// The side they are furthest out from, at the point of it nearest to them, on the floor
 		const bool bAlongX = FMath::Abs(Offset.X) - Extent.X > FMath::Abs(Offset.Y) - Extent.Y;
@@ -270,8 +274,8 @@ bool UKzInteractableComponent::GetInteractionSpot(FKzTransformSource& OutSpot, c
 		}
 
 		// Facing the side, and given relative to the body so it moves and turns with it
-		const FRotator Facing(0.0, Unscaled.TransformVectorNoScale(-Normal).Rotation().Yaw, 0.0);
-		const FTransform Spot(Facing, Unscaled.TransformPosition(Center + Point));
+		const FRotator Facing(0.0, Upright.TransformVectorNoScale(-Normal).Rotation().Yaw, 0.0);
+		const FTransform Spot(Facing, Upright.TransformPosition(Center + Point));
 		OutSpot = FKzTransformSource(Body, NAME_None, Spot.GetRelativeTransform(Frame));
 		return true;
 	}

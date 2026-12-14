@@ -29,6 +29,7 @@ enum class EKzInteractionSpotMode : uint8
 
 	/**
 	 * Spot Distance out from the side of the primitive this is attached to, or the owner's root, nearest to each interactor, facing it.
+	 * The sides are the ones it stands on as it lies now, so a crate kicked onto its side is grabbed from around it, not from above.
 	 * For what is grabbed from wherever one comes, as a crate.
 	 */
 	NearestSide
