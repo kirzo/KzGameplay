@@ -93,6 +93,14 @@ struct FKzTargetingRecord
 	TWeakObjectPtr<AActor> GivenTarget;
 	double Time = 0.0;
 };
+
+/** How far along an attack is, for the combat debug: before its first Hit Window, in one, or past them. */
+enum class EKzAttackDebugPhase : uint8
+{
+	WindingUp,
+	Striking,
+	Recovering
+};
 #endif
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FKzOnComboHit, const FKzComboHit&, Hit);
@@ -163,6 +171,12 @@ public:
 #if WITH_GAMEPLAY_DEBUGGER
 	/** The last search of User's attacks, if it attacked. */
 	static const FKzTargetingRecord* FindTargetingRecord(const AActor* User);
+
+	AActor* GetUser() const { return Context.User; }
+
+	/** The attack playing, by its animation's description. */
+	FString GetAttackDebugName() const;
+	EKzAttackDebugPhase GetAttackDebugPhase() const;
 #endif
 
 private:

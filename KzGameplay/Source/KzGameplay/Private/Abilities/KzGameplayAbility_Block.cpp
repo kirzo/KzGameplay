@@ -7,6 +7,7 @@
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemGlobals.h"
 #include "Animation/KzAnimationSource.h"
+#include "Combat/KzCombatDebug.h"
 #include "Combat/KzCombatLibrary.h"
 #include "Combat/KzCombatNotifies.h"
 #include "Combat/KzCombatTags.h"
@@ -620,7 +621,7 @@ void UKzGameplayAbility_Block::Raise()
 
 void UKzGameplayAbility_Block::OpenParry()
 {
-	const AActor* Avatar = GetAvatarActorFromActorInfo();
+	AActor* Avatar = GetAvatarActorFromActorInfo();
 	const UKzItemFragment_Defense* Defense = Avatar ? UKzCombatLibrary::FindHeldDefense(*Avatar) : nullptr;
 	const float Seconds = Defense && Defense->ParryAngle > 0.0f ? Defense->ParryWindow.ToSeconds(nullptr) : 0.0f;
 	if (Seconds <= 0.0f)
@@ -629,6 +630,9 @@ void UKzGameplayAbility_Block::OpenParry()
 	}
 
 	SetParrying(true);
+#if WITH_GAMEPLAY_DEBUGGER
+	KzCombatDebug::ParryOpened(*Avatar, ParryOn == EKzParryOn::Release, Seconds);
+#endif
 	Avatar->GetWorldTimerManager().SetTimer(ParryTimer, FTimerDelegate::CreateWeakLambda(this, [this]()
 	{
 		SetParrying(false);
@@ -683,6 +687,12 @@ void UKzGameplayAbility_Block::SetParrying(bool bParry)
 	else
 	{
 		ASC->RemoveLooseGameplayTag(KzTags::Combat::State_Parrying);
+#if WITH_GAMEPLAY_DEBUGGER
+		if (const AActor* Avatar = GetAvatarActorFromActorInfo())
+		{
+			KzCombatDebug::ParryClosed(*Avatar);
+		}
+#endif
 	}
 }
 
