@@ -6,6 +6,7 @@
 #include "AbilitySystemGlobals.h"
 #include "Animation/KzAnimationSource.h"
 #include "Collision/KzGJK.h"
+#include "Combat/KzCombatDebug.h"
 #include "Combat/KzCombatLibrary.h"
 #include "Combat/KzCombatNotifies.h"
 #include "Combat/KzCombatTags.h"
@@ -168,6 +169,12 @@ void UKzComboInstance::Tick(float DeltaTime)
 
 	UpdateFacing(UserDeltaTime);
 	UpdateWarp(UserDeltaTime);
+#if WITH_GAMEPLAY_DEBUGGER
+	if (KzCombatDebug::IsDrawing())
+	{
+		KzCombatDebug::DrawAttack(*this);
+	}
+#endif
 	if (HitWindows > 0)
 	{
 		SweepHitboxes();
@@ -438,7 +445,15 @@ void UKzComboInstance::SweepHitboxes()
 				HitActors.Add(HitActor);
 				bHit = true;
 				Impact.Add(ComboHit);
+#if WITH_GAMEPLAY_DEBUGGER
+				// Before whoever hears it changes the guard or the attack
+				const FKzGuardInfo GuardBefore = UKzCombatLibrary::GetGuard(HitActor);
+				const FString AttackName = GetAttackDebugName();
+#endif
 				OnHit.Broadcast(ComboHit);
+#if WITH_GAMEPLAY_DEBUGGER
+				KzCombatDebug::RecordHit(Context.User, ComboHit, AttackName, GuardBefore);
+#endif
 
 				// Whoever heard it may have stopped the combo or chained another attack.
 				if (!bRunning || Node != Playing)
@@ -517,6 +532,18 @@ bool UKzComboInstance::SearchTargets(UKzSensorComponent& Sensor, const FKzComboN
 const FKzTargetingRecord* UKzComboInstance::FindTargetingRecord(const AActor* User)
 {
 	return TargetingRecords.Find(User);
+}
+
+FString UKzComboInstance::GetAttackDebugName() const
+{
+	const FKzComboNode_Attack* Attack = GetAttack();
+	const FString Description = Attack && Attack->Animation ? Attack->Animation->GetDescription().ToString() : FString();
+	return Description.IsEmpty() ? FString::Printf(TEXT("node %d"), Node) : Description;
+}
+
+EKzAttackDebugPhase UKzComboInstance::GetAttackDebugPhase() const
+{
+	return HitWindows > 0 ? EKzAttackDebugPhase::Striking : bOpenedHitWindow ? EKzAttackDebugPhase::Recovering : EKzAttackDebugPhase::WindingUp;
 }
 #endif
 
@@ -662,13 +689,17 @@ void UKzComboInstance::StopTime(const FKzComboNode_Attack& Attack, int32 AttackP
 			}
 			break;
 		case EKzHitResult::Parried:
-			if (Defense && Defense->ParryHitStop)
+			if (Defense)
 			{
-				HoldHit(Defense->ParryHitStop, Defense->ParryHitStop->Duration, MakeArrayView(&HitActor, 1));
-			}
-			if (Defense && Defense->ParrySlow)
-			{
-				HoldHit(Defense->ParrySlow, Defense->ParrySlow->Duration, MakeArrayView(&HitActor, 1));
+				HoldHit(Defense->OnParry.HitStop, Defense->OnParry.GetHitStopDuration(), MakeArrayView(&HitActor, 1));
+				if (CanFire(Defense->OnParry.SlowMotion))
+				{
+					Defense->OnParry.SlowMotion->Apply(Context.User, Defense->OnParry.GetSlowMotionDuration());
+				}
+				if (Defense->AfterParry)
+				{
+					HoldHit(Defense->AfterParry, Defense->AfterParry->Duration, MakeArrayView(&HitActor, 1));
+				}
 			}
 			break;
 		default:
