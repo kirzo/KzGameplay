@@ -15,6 +15,7 @@
 #include "Engine/World.h"
 #include "Equipment/KzEquipmentComponent.h"
 #include "GameFramework/GameStateBase.h"
+#include "GameplayEffect.h"
 #include "Input/KzInputHandlerComponent.h"
 #include "Input/KzInputTags.h"
 #include "Items/Fragments/KzItemFragment_Defense.h"
@@ -390,6 +391,11 @@ void UKzGameplayAbility_Block::OnParry(FGameplayEventData Payload)
 
 	// One parry for each window
 	CloseParry();
+
+	if (ParryEffect)
+	{
+		BP_ApplyGameplayEffectToOwner(ParryEffect);
+	}
 
 	const AActor* Instigator = Payload.Instigator.Get();
 	const FVector ToInstigator = Instigator ? (Instigator->GetActorLocation() - Avatar->GetActorLocation()).GetSafeNormal2D() : FVector::ZeroVector;

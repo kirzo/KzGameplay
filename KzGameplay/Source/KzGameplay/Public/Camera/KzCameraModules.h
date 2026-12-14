@@ -53,7 +53,7 @@ enum class EKzCameraLeadSource : uint8
 UENUM(BlueprintType)
 enum class EKzCameraLookAt : uint8
 {
-	/** A fixed world direction. */
+	/** A fixed direction, given in the Look At's Space. */
 	Direction,
 
 	/** The rig's target. */
@@ -358,7 +358,7 @@ private:
 };
 
 /**
- * Keeps the camera at a fixed distance from the focus, like a spring arm without lag, moving it only along its resting view.
+ * Keeps the camera at a fixed distance from the focus, like a spring arm without lag, moving it only along one direction: by default its resting view.
  * Where it is along the spline and how high still come from the anchor, so limits and markers keep working.
  */
 UCLASS(meta = (DisplayName = "Arm"))
@@ -369,9 +369,20 @@ class KZGAMEPLAY_API UKzCameraModule_Arm : public UKzCameraModule
 public:
 	UKzCameraModule_Arm();
 
-	/** Distance from the camera to the focus, measured along the camera's resting view, so the target keeps its size on screen. */
+	/** Distance from the camera to the focus, measured along the arm's direction, so the target keeps its size on screen. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Arm", meta = (ClampMin = "0", ForceUnits = "Centimeters"))
 	float Length = 800.0f;
+
+	/**
+	 * The arm moves along the camera's view: Reference, the resting view hanging from its anchor; Camera, where the aim points it from where it hangs;
+	 * World, the camera's own rotation taken in world axes; Spline, the resting view as if it hung turned with the spline.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Arm")
+	EKzCameraSpace Space = EKzCameraSpace::Reference;
+
+	/** World axes the arm may move the camera along; the others are taken out of its direction. Without Z the arm stays level. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Arm", meta = (Bitmask, BitmaskEnum = "/Script/KzLib.EKzAxis3D"))
+	int32 Axes = static_cast<int32>(EKzAxis3D::X | EKzAxis3D::Y | EKzAxis3D::Z);
 
 	/**
 	 * Farthest the arm moves the camera from where it hangs (the spline, with a follower), forwards or back.
@@ -384,6 +395,10 @@ public:
 
 protected:
 	virtual FKzCameraPose Evaluate_Implementation(const FKzCameraContext& Context, const FKzCameraPose& Pose) override;
+
+private:
+	/** The direction the arm moves along, zero if Axes leave nothing of it. */
+	FVector GetDirection(const FKzCameraContext& Context) const;
 };
 
 UCLASS(meta = (DisplayName = "Look At"))
@@ -397,9 +412,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Look At")
 	EKzCameraLookAt Mode = EKzCameraLookAt::Focus;
 
-	/** World direction to look along. The default suits a level that runs along X, seen from its side. */
+	/** Direction to look along, in Space. The default suits a level that runs along X, or along its spline in Spline, seen from its side. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Look At", meta = (EditCondition = "Mode == EKzCameraLookAt::Direction", EditConditionHides))
 	FVector Direction = FVector(0.0f, -1.0f, 0.0f);
+
+	/** The frame Direction is given in: World; Reference, the anchor's; Spline, the follower's spline where the camera hangs, so the camera turns with it. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Look At", meta = (EditCondition = "Mode == EKzCameraLookAt::Direction", EditConditionHides, InvalidEnumValues = "Camera"))
+	EKzCameraSpace Space = EKzCameraSpace::World;
 
 	/** Added to the target's or the focus's location, e.g. to aim at the chest instead of the feet. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Look At", meta = (EditCondition = "Mode == EKzCameraLookAt::Target || Mode == EKzCameraLookAt::Focus", EditConditionHides))

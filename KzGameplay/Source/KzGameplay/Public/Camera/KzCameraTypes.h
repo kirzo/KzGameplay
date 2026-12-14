@@ -57,7 +57,7 @@ enum class EKzCameraSpace : uint8
 	/** The frame of the point the camera hangs from. */
 	Reference,
 
-	/** The view, as last aimed: X where it looks, Y its right. */
+	/** The view: X where it looks, Y its right. Once the camera hangs, as aimed from there this frame; before, as last seen. */
 	Camera,
 
 	World,
@@ -145,6 +145,10 @@ struct KZGAMEPLAY_API FKzCameraContext
 	/** Where the camera points hanging from its anchor, before any Aim module. During the focus stages, last frame's. */
 	UPROPERTY(BlueprintReadOnly, Category = "Camera")
 	FRotator Rest = FRotator::ZeroRotator;
+
+	/** Where the camera points once aimed from where it hangs, before anything moves it. Unset during the focus stages. */
+	UPROPERTY(BlueprintReadOnly, Category = "Camera")
+	FRotator View = FRotator::ZeroRotator;
 
 	/** Last frame's view, for modules that work in screen terms. */
 	UPROPERTY(BlueprintReadOnly, Category = "Camera")

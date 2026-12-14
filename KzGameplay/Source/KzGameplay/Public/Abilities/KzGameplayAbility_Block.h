@@ -8,6 +8,7 @@
 #include "KzGameplayAbility_Block.generated.h"
 
 class FKzAnimationPlay;
+class UGameplayEffect;
 class UKzAbilitySystemComponent;
 class UKzAnimationSource;
 class UKzInputHandlerComponent;
@@ -37,7 +38,7 @@ enum class EKzParryOn : uint8
 
 /**
  * Raises a guard while its input is held: State.Blocking, and State.Parrying for the Defense item's Parry Window, from when Parry On says. Both are its
- * own, since they come and go while it runs, so neither belongs in Activation Owned Tags. A parried hit plays Parry Animation facing the attacker, which
+ * own, since they come and go while it runs, so neither belongs in Activation Owned Tags. A parried hit applies Parry Effect and plays Parry Animation facing the attacker, which
  * cuts the guard coming down, and its Cancel Windows open the guard: what State.Blocking holds back, such as an attack, may start then, and ends the
  * block. If the parry plays out with the input held, the guard is up. Let go, the guard comes down through Lower Animation and Lower Time, as Lower
  * Time Mode says, and can't be raised again meanwhile, so pressing over and over doesn't parry every time. It also keeps how worn the guard is, against the Guard of the Defense item,
@@ -98,6 +99,10 @@ protected:
 	 */
 	UPROPERTY(EditDefaultsOnly, Instanced, Category = "Parry")
 	TObjectPtr<UKzAnimationSource> ParryAnimation;
+
+	/** Applied to the avatar on a parry, with or without Parry Animation, such as State.Invulnerable for a while. */
+	UPROPERTY(EditDefaultsOnly, Category = "Parry")
+	TSubclassOf<UGameplayEffect> ParryEffect;
 
 	virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData) override;
 	virtual void EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled) override;

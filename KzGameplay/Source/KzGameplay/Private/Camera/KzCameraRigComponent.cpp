@@ -384,6 +384,11 @@ void UKzCameraRigComponent::UpdateRig(float DeltaTime)
 	Context.Reference = Context.CameraRelative.Inverse() * FTransform(Pose.Rotation, Pose.Location);
 	Context.Rest = Pose.Rotation;
 
+	// Aimed once from where the camera hangs, so the modules that move it have this frame's view; the aim runs again from where they leave it.
+	FKzCameraPose Aimed = Pose;
+	EvaluateStages(EKzCameraStage::Aim, EKzCameraStage::Rotation, Context, Aimed, OrderedLayers, nullptr);
+	Context.View = Aimed.Rotation;
+
 	EvaluateStages(EKzCameraStage::Position, EKzCameraStage::Lens, Context, Pose, OrderedLayers, Debug);
 	ApplyPose(Pose, CameraComponent);
 	UpdateStandInPreview(Cast<AKzStandIn>(Context.Target), CameraComponent);

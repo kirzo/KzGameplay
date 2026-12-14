@@ -154,7 +154,7 @@ Inside the core plugin:
 
 - **Outcomes** (`EKzHitResult`): `Ignored`, `Parried`, `Blocked`, `GuardBroken` and `Hit`, with attack tags `Attack.GuardBreak`, `Attack.Unblockable` and `Attack.Undodgeable`, and `State.SuperArmor` for those who hold steady.
 - **`UKzItemFragment_Defense`**: an item its holder defends with, such as a shield: block angle, a guard that wears down, recovers and breaks for a while, a parry window and angle, and cues and hit stops for blocks and parries.
-- **`UKzGameplayAbility_Block`**: raises the guard while its input is held (`State.Blocking`), parries right after it goes up (`State.Parrying`), and lowers slowly so pressing over and over doesn't parry every time.
+- **`UKzGameplayAbility_Block`**: raises the guard while its input is held (`State.Blocking`), parries as it is let go or as it goes up (`State.Parrying`), with an animation and an effect on a parry, such as a while of `State.Invulnerable`, and lowers slowly so pressing over and over doesn't parry every time.
 - **`UKzGameplayAbility_HitReaction`**: triggered by the reaction events hits send; picks its animation by reaction, attack tags and the side the blow comes from, turns to it, and is pushed by a *Knockback Window*.
 - **`UKzCombatSettings`** (**Project Settings → Plugins → Kz Combat**): friendly fire, the hit directions attacks pick by `HitDirection.*` tag, how hits shake meshes, and the default combat config.
 - **`UKzGameplayCueNotify_Burst`** (*Kz Burst*): a GCN Burst that can also shake the mesh of the actor it plays on, such as a body taking a hit (`UKzMeshShakeSubsystem`), and turn its decal to where the instigator faces.
