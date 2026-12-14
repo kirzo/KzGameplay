@@ -5,11 +5,10 @@
 #include "CoreMinimal.h"
 #include "Animation/KzAnimationNotifyState.h"
 #include "Combat/KzCombatTypes.h"
+#include "Combat/KzTimeStop.h"
 #include "GameplayTagContainer.h"
 #include "Items/KzItemFragment.h"
 #include "KzItemFragment_Defense.generated.h"
-
-class UKzHitStop;
 
 /** How a worn guard comes back. */
 UENUM(BlueprintType)
@@ -96,16 +95,16 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Parry", meta = (Categories = "GameplayCue"))
 	FGameplayTag ParryCue;
 
-	/** How holder and attacker freeze when it parries; none, they don't. */
+	/** The instant it parries: a Hit Stop holds only those its Scope says, a Slow Motion the whole game. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Parry")
-	TObjectPtr<const UKzHitStop> ParryHitStop;
+	FKzTimeStops OnParry;
 
 	/**
 	 * How the parried attacker moves afterwards, leaving the holder a moment to strike back, such as a Hit Stop on the Instigator that holds it at 0.7
-	 * for 0.6 s. Alongside Parry Hit Stop, the slower of the two holds it.
+	 * for 0.6 s. Alongside On Parry's Hit Stop, the slower of the two holds it.
 	 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Parry")
-	TObjectPtr<const UKzHitStop> ParrySlow;
+	TObjectPtr<const UKzHitStop> AfterParry;
 
 	virtual void GetRequiredFragments(TArray<TSubclassOf<UKzItemFragment>>& OutRequired) const override;
 	virtual void GetEquippedTags(FGameplayTagContainer& OutTags) const override;
