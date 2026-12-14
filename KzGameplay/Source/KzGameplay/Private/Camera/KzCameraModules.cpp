@@ -744,10 +744,40 @@ UKzCameraModule_Arm::UKzCameraModule_Arm()
 	Stage = EKzCameraStage::Distance;
 }
 
+FVector UKzCameraModule_Arm::GetDirection(const FKzCameraContext& Context) const
+{
+	FVector Direction = Context.Rest.Vector();
+	switch (Space)
+	{
+	case EKzCameraSpace::Reference:
+		break;
+	case EKzCameraSpace::Camera:
+		// The view as last seen, once aimed: the camera isn't aimed yet this frame. On a cut there is none, so the resting view.
+		Direction = (Context.bTeleport ? Context.Rest : Context.LastView.Rotation).Vector();
+		break;
+	case EKzCameraSpace::World:
+		Direction = Context.CameraRelative.GetRotation().GetForwardVector();
+		break;
+	case EKzCameraSpace::Spline:
+		Direction = (GetSplineRotation(Context) * Context.CameraRelative.GetRotation()).GetForwardVector();
+		break;
+	}
+
+	for (int32 Axis = 0; Axis < 3; ++Axis)
+	{
+		if (!(Axes & (1 << Axis)))
+		{
+			Direction[Axis] = 0.0;
+		}
+	}
+	return Direction.GetSafeNormal();
+}
+
 FKzCameraPose UKzCameraModule_Arm::Evaluate_Implementation(const FKzCameraContext& Context, const FKzCameraPose& Pose)
 {
-	// Forwards or back along the resting view until the focus is Length deep, but no farther than MaxDistance from where the camera hangs.
-	const FVector Forward = Context.Rest.Vector();
+	// Forwards or back along its direction until the focus is Length deep, but no farther than MaxDistance from where the camera hangs.
+	const FVector Forward = GetDirection(Context);
+	if (Forward.IsZero()) return Pose;
 
 	double Travel = FVector::DotProduct(Pose.Focus - Pose.Location, Forward) - Length;
 	if (MaxDistance > 0.0f)
@@ -762,9 +792,10 @@ FKzCameraPose UKzCameraModule_Arm::Evaluate_Implementation(const FKzCameraContex
 
 void UKzCameraModule_Arm::DrawDebug(const FKzCameraContext& Context, const FKzCameraPose& In, const FKzCameraPose& Out) const
 {
-	const UWorld* World = GetWorld();
-	const FVector Forward = Context.Rest.Vector();
+	const FVector Forward = GetDirection(Context);
+	if (Forward.IsZero()) return;
 
+	const UWorld* World = GetWorld();
 	DrawDebugLine(World, Out.Location, Out.Location + Forward * Length, FColor(0, 128, 255), false, -1.0f, SDPG_Foreground, DebugThickness);
 
 	// How far the arm may move the camera, around where it hangs.
