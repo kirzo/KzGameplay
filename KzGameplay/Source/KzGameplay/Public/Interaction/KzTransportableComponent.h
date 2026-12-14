@@ -4,6 +4,7 @@
 
 #include "KzLibMinimal.h"
 #include "Components/ActorComponent.h"
+#include "GameplayTagContainer.h"
 #include "Interaction/KzInteractableInterface.h"
 #include "ScriptableTasks/ScriptableAction.h"
 #include "KzTransportableComponent.generated.h"
@@ -38,6 +39,17 @@ struct FKzTransportHolder
 
 	/** How far above the holder the object was when they grabbed it, or when it was last lifted or set down. */
 	double HeightOffset = 0.0;
+
+	/** Whether they grabbed it at an interaction spot. Without one, a lone holder who lifts it has it come to their hands. */
+	bool bHasSpot = false;
+
+	/** From their hold pose: how far in front of them it comes to rest, how high their hands carry it and the bone those ride on when alone. */
+	double Reach = 0.0;
+	double HandHeight = 0.0;
+	FName HandSocket;
+
+	/** How high what they hold it by is above the object's origin, once it is upright. */
+	double GripHeight = 0.0;
 };
 
 /**
@@ -50,6 +62,10 @@ struct FKzTransportHolder
  * simulating, each bears a share of its mass through SetHolderLoad and they go slower the closer it is to all they can lift. Otherwise they drag
  * it: it goes on simulating, pushed as hard as they are strong, slower the more friction holds it back, so the floor bears it and one too heavy
  * does not move. It switches between the two as holders join and leave. A lone holder of a lifted object carries it in front of them.
+ *
+ * How each holder carries it comes from their hold profile (UKzInteractorComponent::HoldProfile), by HoldStyle: lifted, it rides at the height of
+ * their hands, and their Pose runs while they hold it. A lone holder who grabbed it with no interaction spot has it come to their hands when they lift
+ * it: it moves and turns until its side nearest to them faces them at their reach, and they stay where they are.
  *
  * Expects the owner's root to be the moved primitive, with Query and Physics collision. It simulates physics whenever nobody lifts it, with its
  * centre of mass lowered so that it rights itself instead of staying on its side. GetHolderStrength and SetHolderLoad are virtual, for a game to
@@ -66,6 +82,10 @@ public:
 	/** Whether holders strong enough lift it. Off, it is only ever dragged, as a table. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Transportable")
 	bool bCanLift = true;
+
+	/** How it is held, for each holder's hold profile to answer with their pose. None: the profile's default pose. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Transportable")
+	FGameplayTag HoldStyle;
 
 	/** Height of the centre of mass above the bottom of the object, as a fraction of its height. The lower, the harder it is to tip over. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Transportable", meta = (ClampMin = 0.0, ClampMax = 1.0))
@@ -91,11 +111,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Transportable|Lift", meta = (ClampMin = 0.0, ClampMax = 1.0, EditCondition = "bCanLift"))
 	float CarrySlowdown = 0.5f;
 
-	/** How far a lifted object leaves the floor. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Transportable|Lift", meta = (ClampMin = 0.0, EditCondition = "bCanLift"))
-	float LiftHeight = 0.0f;
-
-	/** How fast a lifted object eases level and up, and follows its holders up and down. */
+	/** How fast a lifted object eases level, up to its holders' hands and, for a lone one, round and over to them, and follows them up and down. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Transportable|Lift", meta = (ClampMin = 0.0, EditCondition = "bCanLift"))
 	float PoseInterpSpeed = 10.0f;
 
@@ -179,11 +195,14 @@ private:
 	/** Heading of the object, kept apart from the tilt so turning never mixes the two. */
 	double Yaw = 0.0;
 
-	/** Tilt of a lifted object on top of its heading, easing level. */
+	/** What a lifted object has left to turn on top of its heading, easing away: its tilt, and its turn to face a lone holder it comes to. */
 	FQuat Tilt = FQuat::Identity;
 
-	/** Height a lifted object rests at with no lift. */
+	/** Height a lifted object would rest at on the floor. */
 	double BaseZ = 0.0;
+
+	/** Where a lone holder's LocalSpot ends up as the object comes to their hands, while it still does. */
+	TOptional<FVector> HandsSpot;
 
 	/** Mass of the bodies a lifted object pushed last frame, which slows the next. */
 	float PushedMass = 0.0f;
@@ -206,6 +225,12 @@ private:
 
 	/** Measures each holder's height against the object, after it was lifted or set down. */
 	void ResetHeightOffsets();
+
+	/** Turns the object to face a lone holder with its nearest side and sets the spot it moves to, at their reach. */
+	void ComeToHands(FKzTransportHolder& Holder);
+
+	/** World height of a holder's hands while the object is lifted. */
+	double GetHandsZ(const FKzTransportHolder& Holder) const;
 
 	FHolderFit FitHolders() const;
 

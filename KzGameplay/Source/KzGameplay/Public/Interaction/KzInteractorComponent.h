@@ -10,6 +10,8 @@
 #include "ScriptableConditions/ScriptableRequirement.h"
 #include "KzInteractorComponent.generated.h"
 
+class UKzHoldProfile;
+
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnCurrentInteractableChangedDelegate, UKzInteractableComponent*, NewInteractable, UKzInteractableComponent*, OldInteractable);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnInteractorInteractionEndedDelegate, UKzInteractableComponent*, Interactable, EKzInteractionEndReason, Reason, FGameplayTag, Detail);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnFocusAvailabilityChangedDelegate, UKzInteractableComponent*, Interactable, bool, bAvailable, FGameplayTag, Reason);
@@ -113,6 +115,10 @@ public:
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Interaction|Settings", meta = (Categories = "Interaction"))
 	FGameplayTag InteractionEndedEventTag;
+
+	/** How the owner holds what it carries (UKzTransportableComponent): its reach, hand height and pose for each hold style. None: the defaults of a pose. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Interaction|Settings")
+	TObjectPtr<UKzHoldProfile> HoldProfile;
 
 	// ==========================================
 	// DELEGATES

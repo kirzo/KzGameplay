@@ -33,6 +33,7 @@
 #include "Combat/KzTimeStop.h"
 #include "Factions/KzFactionSettings.h"
 #include "Camera/KzCameraProfile.h"
+#include "Interaction/KzHoldProfile.h"
 #include "KzLightingProfile.h"
 #include "KzLightingRig.h"
 #include "Engagement/KzEngagementComponent.h"
@@ -198,6 +199,7 @@ void FKzGameplayEditorModule::OnStartupModule()
 	RegisterAssetTypeAction<UKzSlowMotion>(KzAssetCategoryBit, INVTEXT("Slow Motion"), FColor::FromHex("#D98B4E"), { INVTEXT("Combat") });
 	RegisterAssetTypeAction<UKzLightingProfile>(KzAssetCategoryBit, INVTEXT("Lighting Profile"), FColor::FromHex("#F5C542"), { INVTEXT("Lighting") });
 	RegisterAssetTypeAction<UKzCameraProfile>(KzAssetCategoryBit, INVTEXT("Camera Profile"), FColor::FromHex("#F5A524"), { INVTEXT("Camera") });
+	RegisterAssetTypeAction<UKzHoldProfile>(KzAssetCategoryBit, INVTEXT("Hold Profile"), FColor::FromHex("#3D5A80"), { INVTEXT("Interaction") });
 	KzAnimationPreview::RegisterMontagePreview();
 	KzComboNodeBodies::Register();
 

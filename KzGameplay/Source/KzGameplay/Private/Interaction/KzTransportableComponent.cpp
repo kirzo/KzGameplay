@@ -3,16 +3,21 @@
 #include "Interaction/KzTransportableComponent.h"
 #include "Collision/KzGroupSweep.h"
 #include "Components/PrimitiveComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
+#include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PawnMovementComponent.h"
 #include "Input/KzInputTags.h"
 #include "Input/Modifiers/KzInputModifier_Capture.h"
+#include "Interaction/KzHoldProfile.h"
 #include "Interaction/KzInteractableComponent.h"
 #include "Interaction/KzInteractionTags.h"
 #include "Interaction/KzInteractorComponent.h"
 #include "Math/KzMath.h"
+#include "ScriptableContext.h"
+#include "ScriptableTasks/ScriptableActionRunner.h"
 
 namespace
 {
@@ -102,12 +107,28 @@ void UKzTransportableComponent::OnInteractionBegun_Implementation(UKzInteractorC
 	const double Facing = bHasSpot ? FKzMath::GetUprightYaw(Spot.GetTransform().GetRotation())
 		: ToGrip.SizeSquared2D() > FMath::Square(MinFacingDistance) ? ToGrip.Rotation().Yaw : Avatar->GetActorRotation().Yaw;
 
+	// How they carry it, from their hold profile for its style; without a profile, as one does by default
+	const UKzHoldProfile* Profile = Interactor->HoldProfile ? Interactor->HoldProfile.Get() : GetDefault<UKzHoldProfile>();
+	const FKzHoldPose& Pose = Profile->GetPose(HoldStyle);
+
+	// What they hold it by: what they walked up to, or with no spot its middle, as they hold it by the middle of its nearest side
+	const double GripHeight = bHasSpot && Interactable ? Owner->GetActorQuat().UnrotateVector(Interactable->GetComponentLocation() - OwnerLocation).Z
+		: (MovedPrimitive->CalcLocalBounds().Origin * MovedPrimitive->GetComponentScale()).Z;
+
+	// A second pair of hands stops it coming to the first one's: it stays where it got to
+	HandsSpot.Reset();
+
 	FKzTransportHolder& Holder = Holders.AddDefaulted_GetRef();
 	Holder.Avatar = Avatar;
 	Holder.Capture = NewObject<UKzInputModifier_Capture>(this);
 	Holder.LocalSpot = LocalSpot;
 	Holder.LocalFacing = FMath::FindDeltaAngleDegrees(Yaw, Facing);
 	Holder.HeightOffset = (bLifted ? BaseZ : OwnerLocation.Z) - Avatar->GetActorLocation().Z;
+	Holder.bHasSpot = bHasSpot;
+	Holder.Reach = Pose.Reach;
+	Holder.HandHeight = Pose.Height;
+	Holder.HandSocket = Pose.Socket;
+	Holder.GripHeight = GripHeight;
 
 	// The holder's input stops moving them and becomes the object's intent instead, their hands are busy, and Input.Cancel lets go
 	Interaction.PushInputModifier(Avatar, KzTags::Input::Move, Holder.Capture);
@@ -158,6 +179,25 @@ void UKzTransportableComponent::OnInteractionBegun_Implementation(UKzInteractorC
 	HoldAction.SetContextProperty(TEXT("Interactable"), Interactable);
 	HoldAction.Run(this);
 
+	// Their own pose for it, a copy each, stopped when they let go
+	if (!Pose.Pose.Tasks.IsEmpty())
+	{
+		FScriptableContext Context;
+		Context.SetProperty(TEXT("Owner"), Owner);
+		Context.SetProperty(TEXT("Self"), this);
+		Context.SetProperty(TEXT("Holder"), Avatar);
+		Context.SetProperty(TEXT("Interactable"), Interactable);
+
+		TWeakObjectPtr<UScriptableActionRunner> WeakRunner(FScriptableAction::RunCopy(this, Pose.Pose, Context));
+		Interaction.AddCleanup([WeakRunner]
+		{
+			if (WeakRunner.IsValid())
+			{
+				WeakRunner->Cancel();
+			}
+		});
+	}
+
 	SetComponentTickEnabled(true);
 	OnHoldersChanged.Broadcast(Holders.Num(), bLifted);
 
@@ -181,6 +221,7 @@ void UKzTransportableComponent::RemoveHolder(AActor* Avatar)
 	{
 		return;
 	}
+	HandsSpot.Reset();
 
 	if (Holders.IsEmpty())
 	{
@@ -224,7 +265,6 @@ void UKzTransportableComponent::Lift()
 	// Picked up in the pose it rests in, it eases level from there, and its weight goes to its holders
 	const FQuat Rotation = GetOwner()->GetActorQuat();
 	Yaw = FKzMath::GetUprightYaw(Rotation);
-	Tilt = Rotation * GetYawQuat().Inverse();
 	PushedMass = 0.0f;
 
 	MovedPrimitive->ComponentVelocity = FVector::ZeroVector;
@@ -235,6 +275,58 @@ void UKzTransportableComponent::Lift()
 	const FBoxSphereBounds Local = MovedPrimitive->CalcLocalBounds();
 	BaseZ = MovedPrimitive->Bounds.GetBox().Min.Z - (Local.Origin.Z - Local.BoxExtent.Z) * MovedPrimitive->GetComponentScale().Z;
 	ResetHeightOffsets();
+
+	// A lone holder who grabbed it where they stood has it come to their hands, turning to face them as it rights itself
+	if (Holders.Num() == 1 && !Holders[0].bHasSpot)
+	{
+		ComeToHands(Holders[0]);
+	}
+	Tilt = Rotation * GetYawQuat().Inverse();
+}
+
+void UKzTransportableComponent::ComeToHands(FKzTransportHolder& Holder)
+{
+	// Its box as it will stand once upright, in its heading's frame and in world units, so it compares with distances in the world
+	const FBoxSphereBounds Local = MovedPrimitive->CalcLocalBounds();
+	const FVector Scale = MovedPrimitive->GetComponentScale();
+	const FVector Half = (Local.BoxExtent * Scale).GetAbs();
+	const FVector Center = Local.Origin * Scale;
+	const FVector OwnerLocation = GetOwner()->GetActorLocation();
+	const FVector HolderLocation = Holder.Avatar->GetActorLocation();
+	const FVector Offset = GetYawQuat().UnrotateVector(HolderLocation - OwnerLocation) - Center;
+
+	// The side they are furthest out from turns to face them
+	FVector Normal = FVector::ZeroVector;
+	if (FMath::Abs(Offset.X) - Half.X > FMath::Abs(Offset.Y) - Half.Y)
+	{
+		Normal.X = Offset.X >= 0.0 ? 1.0 : -1.0;
+	}
+	else
+	{
+		Normal.Y = Offset.Y >= 0.0 ? 1.0 : -1.0;
+	}
+	const double SideYaw = Normal.Rotation().Yaw;
+	const FVector ToHolder = HolderLocation - OwnerLocation - GetYawQuat().RotateVector(Center);
+	Yaw = FRotator::NormalizeAxis(ToHolder.Rotation().Yaw - SideYaw);
+
+	// They stay where they are, facing it, and it moves until that side is at their reach
+	FVector Spot = GetYawQuat().UnrotateVector(HolderLocation - OwnerLocation);
+	Spot.Z = 0.0;
+	Holder.LocalSpot = Spot;
+	Holder.LocalFacing = FRotator::NormalizeAxis(SideYaw + 180.0);
+	HandsSpot = FVector(Center.X, Center.Y, 0.0) + Normal * ((Normal.X != 0.0 ? Half.X : Half.Y) + Holder.Reach);
+}
+
+double UKzTransportableComponent::GetHandsZ(const FKzTransportHolder& Holder) const
+{
+	// Carried alone, their hands may ride on a bone, so the object moves with their body
+	const ACharacter* Character = Holders.Num() == 1 && !Holder.HandSocket.IsNone() ? Cast<ACharacter>(Holder.Avatar) : nullptr;
+	const USkeletalMeshComponent* Mesh = Character ? Character->GetMesh() : nullptr;
+	if (Mesh && Mesh->DoesSocketExist(Holder.HandSocket))
+	{
+		return Mesh->GetSocketLocation(Holder.HandSocket).Z + Holder.HandHeight;
+	}
+	return Holder.Avatar->GetActorLocation().Z - Holder.Avatar->GetSimpleCollisionHalfHeight() + Holder.HandHeight;
 }
 
 void UKzTransportableComponent::SetDown()
@@ -244,6 +336,7 @@ void UKzTransportableComponent::SetDown()
 
 	// A body again: it keeps the speed it was carried at and falls, its low centre of mass setting it upright, and the floor bears it
 	bLifted = false;
+	HandsSpot.Reset();
 	MovedPrimitive->SetSimulatePhysics(true);
 	MovedPrimitive->SetPhysicsLinearVelocity(MovedPrimitive->ComponentVelocity);
 
@@ -530,11 +623,36 @@ void UKzTransportableComponent::TickLifted(float DeltaTime)
 	Tilt = FMath::QInterpTo(Tilt, FQuat::Identity, DeltaTime, PoseInterpSpeed);
 	Owner->SetActorLocationAndRotation(FVector(NewLocation.X, NewLocation.Y, Location.Z), Tilt * GetYawQuat());
 
-	// Swept, so it stops under a low ceiling or on a step instead of sinking into it
-	const double Rise = FMath::FInterpTo(Location.Z, BaseZ + LiftHeight, DeltaTime, PoseInterpSpeed) - Location.Z;
+	// Up to their hands, at the height each holds it by. Swept, so it stops under a low ceiling or on a step instead of sinking into it
+	double HandsZ = 0.0;
+	for (const FKzTransportHolder& Holder : Holders)
+	{
+		HandsZ += GetHandsZ(Holder) - Holder.GripHeight;
+	}
+	HandsZ /= NumHolders;
+
+	const double Rise = FMath::FInterpTo(Location.Z, HandsZ, DeltaTime, PoseInterpSpeed) - Location.Z;
 	if (!FMath::IsNearlyZero(Rise, 0.01))
 	{
 		Owner->SetActorLocation(Owner->GetActorLocation() + FVector(0.0, 0.0, Rise), true);
+	}
+
+	// Coming to a lone holder's hands, it moves over on its own, swept, and their spot on it moves back by as much, so they stay put
+	if (HandsSpot && NumHolders == 1)
+	{
+		FKzTransportHolder& Holder = Holders[0];
+		const FVector Start = Owner->GetActorLocation();
+		const FVector Left = GetYawQuat().RotateVector(Holder.LocalSpot - *HandsSpot);
+		Owner->SetActorLocation(Start + Left * (PoseInterpSpeed > 0.0f ? FMath::Clamp(DeltaTime * PoseInterpSpeed, 0.0f, 1.0f) : 1.0f), true);
+
+		FVector Moved = GetYawQuat().UnrotateVector(Owner->GetActorLocation() - Start);
+		Moved.Z = 0.0;
+		Holder.LocalSpot -= Moved;
+		if (Holder.LocalSpot.Equals(*HandsSpot, 1.0))
+		{
+			Holder.LocalSpot = *HandsSpot;
+			HandsSpot.Reset();
+		}
 	}
 
 	// Its velocity, which it keeps when let go
