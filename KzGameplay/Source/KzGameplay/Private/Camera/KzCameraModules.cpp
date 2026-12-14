@@ -691,8 +691,7 @@ FKzCameraPose UKzCameraModule_PositionOffset::Evaluate_Implementation(const FKzC
 		Result.Location += Context.Reference.TransformVectorNoScale(Offset);
 		break;
 	case EKzCameraSpace::Camera:
-		// The view as last seen, once aimed: the camera isn't aimed yet this frame. On a cut there is none, so the resting view.
-		Result.Location += (Context.bTeleport ? Context.Rest : Context.LastView.Rotation).RotateVector(Offset);
+		Result.Location += Context.View.RotateVector(Offset);
 		break;
 	case EKzCameraSpace::World:
 		Result.Location += Offset;
@@ -752,8 +751,7 @@ FVector UKzCameraModule_Arm::GetDirection(const FKzCameraContext& Context) const
 	case EKzCameraSpace::Reference:
 		break;
 	case EKzCameraSpace::Camera:
-		// The view as last seen, once aimed: the camera isn't aimed yet this frame. On a cut there is none, so the resting view.
-		Direction = (Context.bTeleport ? Context.Rest : Context.LastView.Rotation).Vector();
+		Direction = Context.View.Vector();
 		break;
 	case EKzCameraSpace::World:
 		Direction = Context.CameraRelative.GetRotation().GetForwardVector();

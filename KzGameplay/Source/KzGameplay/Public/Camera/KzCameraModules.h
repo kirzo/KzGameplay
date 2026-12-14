@@ -374,7 +374,7 @@ public:
 	float Length = 800.0f;
 
 	/**
-	 * The arm moves along the camera's view: Reference, the resting view hanging from its anchor; Camera, where it looked last frame, once aimed;
+	 * The arm moves along the camera's view: Reference, the resting view hanging from its anchor; Camera, where the aim points it from where it hangs;
 	 * World, the camera's own rotation taken in world axes; Spline, the resting view as if it hung turned with the spline.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Arm")
