@@ -25,12 +25,22 @@ enum class EKzLowerTimeMode : uint8
 	Additive
 };
 
+/** When the Block ability opens the Defense item's Parry Window. */
+UENUM()
+enum class EKzParryOn : uint8
+{
+	/** As the guard is let go. It is already down, so a hit outside Parry Angle gets in. */
+	Release,
+	/** As the guard goes up, which blocks meanwhile. */
+	Raise
+};
+
 /**
- * Raises a guard while its input is held: State.Blocking, and State.Parrying for the Defense item's Parry Window right after it goes up. Both are its
- * own, since they come and go while it runs, so neither belongs in Activation Owned Tags. A parried hit plays Parry Animation facing the attacker, and
- * its Cancel Windows open the guard: what State.Blocking holds back, such as an attack, may start then, and ends the block. If the parry plays out with
- * the input still held, the guard is back up. Let go, the guard comes down through Lower Animation and Lower Time, as Lower Time Mode says, and can't
- * be raised again meanwhile, so pressing over and over doesn't parry every time. It also keeps how worn the guard is, against the Guard of the Defense item,
+ * Raises a guard while its input is held: State.Blocking, and State.Parrying for the Defense item's Parry Window, from when Parry On says. Both are its
+ * own, since they come and go while it runs, so neither belongs in Activation Owned Tags. A parried hit plays Parry Animation facing the attacker, which
+ * cuts the guard coming down, and its Cancel Windows open the guard: what State.Blocking holds back, such as an attack, may start then, and ends the
+ * block. If the parry plays out with the input held, the guard is up. Let go, the guard comes down through Lower Animation and Lower Time, as Lower
+ * Time Mode says, and can't be raised again meanwhile, so pressing over and over doesn't parry every time. It also keeps how worn the guard is, against the Guard of the Defense item,
  * which comes back as that item's Guard Recovery says, on the Kz Ability System Component, which replicates it; the item's Wear Parameter shows it.
  * Once broken, it can't be raised again for the item's Broken Time.
  */
@@ -78,6 +88,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Block", meta = (EditCondition = "LowerAnimation != nullptr", EditConditionHides))
 	EKzLowerTimeMode LowerTimeMode = EKzLowerTimeMode::Override;
 
+	/** When the Defense item's Parry Window opens: as the guard is let go, or as it goes up. */
+	UPROPERTY(EditDefaultsOnly, Category = "Parry")
+	EKzParryOn ParryOn = EKzParryOn::Release;
+
 	/**
 	 * Played on a parry, facing the attacker and ignoring movement, normally Montage (By Query) with Reaction.Parry and the parried attack's tags in its
 	 * context. Its Cancel Windows open the guard.
@@ -97,6 +111,11 @@ private:
 
 	void OnParryNotify(const UKzAnimationNotifyState* Notify, bool bBegin, float Duration);
 	void OnAbilityActivated(UGameplayAbility* Ability);
+	/** Puts the guard up: State.Blocking, and the parry if it opens on raising. */
+	void Raise();
+	/** State.Parrying for the held Defense item's Parry Window. */
+	void OpenParry();
+	void CloseParry();
 
 	/** The parry is over: the guard back up if still held, else coming down. */
 	void FinishParry();
@@ -108,6 +127,10 @@ private:
 
 	/** Ends once Lower Time is over, from now unless it already counts. */
 	void StartLowerTime();
+	/** Lower Time is over: ends, once the parry window is closed. */
+	void FinishLower();
+	/** Stops the guard coming down, raised again or parrying. */
+	void CutLower();
 
 	/** Broken Time is over. */
 	void EndBroken();
@@ -134,8 +157,10 @@ private:
 	/** Whose movement input the parry ignores, to give it back. */
 	TWeakObjectPtr<UKzInputHandlerComponent> IgnoredInput;
 
-	/** From activating until let go. */
+	/** From raising the guard until let go. */
 	bool bRaised = false;
+	/** Lower Time is over, while a parry window keeps it running. */
+	bool bLowered = false;
 
 	bool bBlocking = false;
 	bool bParrying = false;

@@ -315,29 +315,7 @@ void UKzGameplayAbility_Block::ActivateAbility(const FGameplayAbilitySpecHandle 
 		return;
 	}
 
-	// What came back of the guard while it was down
-	const UKzItemFragment_Defense* Defense = UKzCombatLibrary::FindHeldDefense(*Avatar);
-	const double Now = GetGuardTime(*World);
-	EditGuard([Defense, Now](FKzGuardState& Guard)
-	{
-		Guard.Wear = Defense && Defense->GuardRecovery == EKzGuardRecovery::OverTime ? GetCurrentWear(Guard, *Defense, Now) : 0.0f;
-		Guard.bRaised = true;
-	});
-
-	if (LowerPlay)
-	{
-		LowerPlay->Stop(0.1f);
-		LowerPlay.Reset();
-	}
-
-	bRaised = true;
-	SetBlocking(true);
-	const float ParrySeconds = Defense && Defense->ParryAngle > 0.0f ? Defense->ParryWindow.ToSeconds(nullptr) : 0.0f;
-	if (ParrySeconds > 0.0f)
-	{
-		SetParrying(true);
-		World->GetTimerManager().SetTimer(ParryTimer, FTimerDelegate::CreateWeakLambda(this, [this]() { SetParrying(false); }), ParrySeconds, false);
-	}
+	Raise();
 
 	UAbilityTask_WaitInputTag* Release = UAbilityTask_WaitInputTag::WaitInputTag(this, FGameplayTagContainer());
 	Release->OnReleased.AddDynamic(this, &UKzGameplayAbility_Block::OnInputReleased);
@@ -383,24 +361,34 @@ void UKzGameplayAbility_Block::EndAbility(const FGameplayAbilitySpecHandle Handl
 void UKzGameplayAbility_Block::OnInputReleased(FGameplayTag ReleasedTag)
 {
 	// A parry plays out first
-	if (bRaised && !ParryPlay)
+	if (!bRaised || ParryPlay)
 	{
-		Lower();
+		return;
 	}
+
+	// Before lowering, which ends at once without Lower Time unless a parry window is open
+	if (ParryOn == EKzParryOn::Release)
+	{
+		OpenParry();
+	}
+	else
+	{
+		CloseParry();
+	}
+	Lower();
 }
 
 void UKzGameplayAbility_Block::OnParry(FGameplayEventData Payload)
 {
 	AActor* Avatar = GetAvatarActorFromActorInfo();
 	const FGameplayAbilityActorInfo* ActorInfo = GetCurrentActorInfo();
-	if (!Avatar || !ActorInfo || !bRaised || ParryPlay)
+	if (!Avatar || !ActorInfo || !bParrying || ParryPlay)
 	{
 		return;
 	}
 
-	// One parry for each raise
-	SetParrying(false);
-	Avatar->GetWorldTimerManager().ClearTimer(ParryTimer);
+	// One parry for each window
+	CloseParry();
 
 	const AActor* Instigator = Payload.Instigator.Get();
 	const FVector ToInstigator = Instigator ? (Instigator->GetActorLocation() - Avatar->GetActorLocation()).GetSafeNormal2D() : FVector::ZeroVector;
@@ -418,8 +406,14 @@ void UKzGameplayAbility_Block::OnParry(FGameplayEventData Payload)
 	ParryPlay = ParryAnimation ? ParryAnimation->Play(Context) : nullptr;
 	if (!ParryPlay)
 	{
+		// The guard comes down as it was, and may have been waiting for the window
+		if (bLowered)
+		{
+			K2_EndAbility();
+		}
 		return;
 	}
+	CutLower();
 	CancelWindows = 0;
 	ParryPlay->OnNotify.AddUObject(this, &UKzGameplayAbility_Block::OnParryNotify);
 	ParryPlay->OnBlendOut.AddUObject(this, &UKzGameplayAbility_Block::FinishParry);
@@ -446,7 +440,7 @@ void UKzGameplayAbility_Block::OnParryNotify(const UKzAnimationNotifyState* Noti
 	}
 
 	CancelWindows = FMath::Max(CancelWindows + (bBegin ? 1 : -1), 0);
-	SetBlocking(CancelWindows == 0 && IsHeld());
+	SetBlocking(CancelWindows == 0 && bRaised && IsHeld());
 
 	// Last, since what it lets in may end this ability right here
 	if (bBegin)
@@ -472,13 +466,18 @@ void UKzGameplayAbility_Block::FinishParry()
 	}
 
 	StopParry(false);
-	if (IsHeld())
+	if (!IsHeld())
+	{
+		Lower();
+	}
+	else if (bRaised)
 	{
 		SetBlocking(true);
 	}
 	else
 	{
-		Lower();
+		// Parried as it came down, and held again
+		Raise();
 	}
 }
 
@@ -531,8 +530,6 @@ void UKzGameplayAbility_Block::Lower()
 
 	MarkLowered();
 	SetBlocking(false);
-	SetParrying(false);
-	World->GetTimerManager().ClearTimer(ParryTimer);
 
 	FKzAnimationContext Context;
 	Context.Mesh = GetCurrentActorInfo() ? GetCurrentActorInfo()->SkeletalMeshComponent.Get() : nullptr;
@@ -552,7 +549,7 @@ void UKzGameplayAbility_Block::StartLowerTime()
 {
 	const AActor* Avatar = GetAvatarActorFromActorInfo();
 	UWorld* World = Avatar ? Avatar->GetWorld() : nullptr;
-	if (World && World->GetTimerManager().IsTimerActive(LowerTimer))
+	if (bLowered || (World && World->GetTimerManager().IsTimerActive(LowerTimer)))
 	{
 		return;
 	}
@@ -560,11 +557,94 @@ void UKzGameplayAbility_Block::StartLowerTime()
 	const float Seconds = LowerTime.ToSeconds(nullptr);
 	if (World && Seconds > 0.0f)
 	{
-		World->GetTimerManager().SetTimer(LowerTimer, FTimerDelegate::CreateWeakLambda(this, [this]() { K2_EndAbility(); }), Seconds, false);
+		World->GetTimerManager().SetTimer(LowerTimer, FTimerDelegate::CreateUObject(this, &UKzGameplayAbility_Block::FinishLower), Seconds, false);
 	}
 	else
 	{
+		FinishLower();
+	}
+}
+
+void UKzGameplayAbility_Block::FinishLower()
+{
+	bLowered = true;
+	if (!bParrying)
+	{
 		K2_EndAbility();
+	}
+}
+
+void UKzGameplayAbility_Block::CutLower()
+{
+	if (LowerPlay)
+	{
+		LowerPlay->OnNotify.RemoveAll(this);
+		LowerPlay->OnBlendOut.RemoveAll(this);
+		LowerPlay->OnEnded.RemoveAll(this);
+		LowerPlay->Stop(0.1f);
+		LowerPlay.Reset();
+	}
+	if (const AActor* Avatar = GetAvatarActorFromActorInfo())
+	{
+		Avatar->GetWorldTimerManager().ClearTimer(LowerTimer);
+	}
+	bLowered = false;
+}
+
+void UKzGameplayAbility_Block::Raise()
+{
+	const AActor* Avatar = GetAvatarActorFromActorInfo();
+	const UWorld* World = Avatar ? Avatar->GetWorld() : nullptr;
+	if (!World)
+	{
+		return;
+	}
+
+	// What came back of the guard while it was down
+	const UKzItemFragment_Defense* Defense = UKzCombatLibrary::FindHeldDefense(*Avatar);
+	const double Now = GetGuardTime(*World);
+	EditGuard([Defense, Now](FKzGuardState& Guard)
+	{
+		Guard.Wear = Defense && Defense->GuardRecovery == EKzGuardRecovery::OverTime ? GetCurrentWear(Guard, *Defense, Now) : 0.0f;
+		Guard.bRaised = true;
+	});
+
+	CutLower();
+	bRaised = true;
+	SetBlocking(true);
+	if (ParryOn == EKzParryOn::Raise)
+	{
+		OpenParry();
+	}
+}
+
+void UKzGameplayAbility_Block::OpenParry()
+{
+	const AActor* Avatar = GetAvatarActorFromActorInfo();
+	const UKzItemFragment_Defense* Defense = Avatar ? UKzCombatLibrary::FindHeldDefense(*Avatar) : nullptr;
+	const float Seconds = Defense && Defense->ParryAngle > 0.0f ? Defense->ParryWindow.ToSeconds(nullptr) : 0.0f;
+	if (Seconds <= 0.0f)
+	{
+		return;
+	}
+
+	SetParrying(true);
+	Avatar->GetWorldTimerManager().SetTimer(ParryTimer, FTimerDelegate::CreateWeakLambda(this, [this]()
+	{
+		SetParrying(false);
+		if (bLowered)
+		{
+			K2_EndAbility();
+		}
+	}), Seconds, false);
+}
+
+void UKzGameplayAbility_Block::CloseParry()
+{
+	SetParrying(false);
+	if (const AActor* Avatar = GetAvatarActorFromActorInfo())
+	{
+		Avatar->GetWorldTimerManager().ClearTimer(ParryTimer);
 	}
 }
 

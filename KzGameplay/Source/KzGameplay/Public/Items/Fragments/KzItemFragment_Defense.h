@@ -89,7 +89,7 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Parry", meta = (ClampMin = "0", ClampMax = "360", Units = "Degrees"))
 	float ParryAngle = 0.0f;
 
-	/** How long after the Block ability raises the guard a hit within Parry Angle is parried rather than blocked. Zero never parries. */
+	/** How long a hit within Parry Angle is parried, from when the Block ability's Parry On says: letting the guard go, or raising it. Zero never parries. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Parry", meta = (EditCondition = "ParryAngle > 0", EditConditionHides))
 	FKzAnimTime ParryWindow = FKzAnimTime(6.0f, EKzAnimTimeUnit::Frames);
 
