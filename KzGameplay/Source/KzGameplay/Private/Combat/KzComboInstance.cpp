@@ -536,9 +536,15 @@ const FKzTargetingRecord* UKzComboInstance::FindTargetingRecord(const AActor* Us
 
 FString UKzComboInstance::GetAttackDebugName() const
 {
+#if WITH_EDITOR
 	const FKzComboNode_Attack* Attack = GetAttack();
 	const FString Description = Attack && Attack->Animation ? Attack->Animation->GetDescription().ToString() : FString();
-	return Description.IsEmpty() ? FString::Printf(TEXT("node %d"), Node) : Description;
+	if (!Description.IsEmpty())
+	{
+		return Description;
+	}
+#endif
+	return FString::Printf(TEXT("node %d"), Node);
 }
 
 EKzAttackDebugPhase UKzComboInstance::GetAttackDebugPhase() const
