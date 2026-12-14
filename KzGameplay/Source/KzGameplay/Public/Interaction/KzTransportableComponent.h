@@ -15,18 +15,7 @@ struct FKzGroupSweepShape;
 class UKzInteractableComponent;
 class UKzInteractorComponent;
 
-DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FKzOnHoldersChangedSignature, int32, Holders, int32, Required);
-
-/** How the holders of a transportable move it. */
-UENUM(BlueprintType)
-enum class EKzTransportMode : uint8
-{
-	/** Lifted: it stops simulating while held, and its holders carry its weight. */
-	Carry,
-
-	/** Dragged along the floor: it goes on simulating, pushed and pulled as hard as its holders are strong, and the floor bears its weight. */
-	Drag
-};
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FKzOnHoldersChangedSignature, int32, Holders, bool, bLifted);
 
 /** Somebody holding a transportable, and where. */
 USTRUCT()
@@ -48,19 +37,24 @@ struct FKzTransportHolder
 	/** Where the holder stands, relative to the object and turned with its heading. */
 	FVector LocalSpot = FVector::ZeroVector;
 
-	/** How far above the holder the object was when they grabbed it. */
+	/** How far above the holder the object was when they grabbed it, or when it was last lifted or set down. */
 	double HeightOffset = 0.0;
 };
 
 /**
- * Lets one or more characters move the owner together, lifting it (Carry) or dragging it along the floor (Drag). Their input is captured as
- * intent: the object moves as one body with its holders, optionally turning to fit everyone's push, and leads each holder back to the spot
- * they grabbed it from, turned to face what they grabbed. Holders have State.Transporting while they hold it, which keeps them from jumping
- * and, on an AKzCharacter, from turning to where they are steered; another character needs its own movement to stop turning it.
+ * Lets one or more characters move the owner together. Their input is captured as intent: the object moves as one body with its holders,
+ * optionally turning to fit everyone's push, and leads each holder back to the spot they grabbed it from, turned to face what they grabbed.
+ * Holders have State.Transporting while they hold it, which keeps them from jumping and, on an AKzCharacter, from turning to where they are
+ * steered; another character needs its own movement to stop turning it. Input.Cancel lets go.
  *
- * Expects the owner's root to be the moved primitive, with Query and Physics collision. It simulates physics whenever nobody carries it, with
- * its centre of mass lowered so that it rights itself instead of staying on its side. Carried, its holders bear its weight through
- * SetHolderLoad; dragged, they pull with GetHolderStrength. Both are virtual, for a game to plug in its own weight and strength.
+ * Its mass against the holders' strength decides everything. If bCanLift and their strength together reaches its mass, they lift it: it stops
+ * simulating, each bears a share of its mass through SetHolderLoad and they go slower the closer it is to all they can lift. Otherwise they drag
+ * it: it goes on simulating, pushed as hard as they are strong, slower the more friction holds it back, so the floor bears it and one too heavy
+ * does not move. It switches between the two as holders join and leave. A lone holder of a lifted object carries it in front of them.
+ *
+ * Expects the owner's root to be the moved primitive, with Query and Physics collision. It simulates physics whenever nobody lifts it, with its
+ * centre of mass lowered so that it rights itself instead of staying on its side. GetHolderStrength and SetHolderLoad are virtual, for a game to
+ * plug in its own strength and weight.
  */
 UCLASS(ClassGroup = (KzGameplay), meta = (BlueprintSpawnableComponent))
 class KZGAMEPLAY_API UKzTransportableComponent : public UActorComponent, public IKzInteractableInterface
@@ -70,9 +64,9 @@ class KZGAMEPLAY_API UKzTransportableComponent : public UActorComponent, public 
 public:
 	UKzTransportableComponent();
 
-	/** Whether the holders lift the object or drag it along the floor. */
+	/** Whether holders strong enough lift it. Off, it is only ever dragged, as a table. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Transportable")
-	EKzTransportMode Mode = EKzTransportMode::Carry;
+	bool bCanLift = true;
 
 	/** Height of the centre of mass above the bottom of the object, as a fraction of its height. The lower, the harder it is to tip over. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Transportable", meta = (ClampMin = 0.0, ClampMax = 1.0))
@@ -82,7 +76,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Transportable|Movement", meta = (Bitmask, BitmaskEnum = "/Script/KzLib.EKzAxis2D"))
 	int32 AllowedAxes = (int32)(EKzAxis2D::X | EKzAxis2D::Y);
 
-	/** Lets the holders turn the object: opposed pushes spin it and an idle holder becomes the pivot. */
+	/** Lets the holders turn the object: opposed pushes spin it, an idle holder becomes the pivot, and a lone holder turns a lifted one to where they go. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Transportable|Movement")
 	bool bRotates = false;
 
@@ -94,33 +88,17 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Transportable|Movement", meta = (ClampMin = 0.0, ClampMax = 1.0))
 	float IdleHolderScale = 0.0f;
 
-	/** How far a carried object leaves the floor. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Transportable|Carry", meta = (ClampMin = 0.0, EditCondition = "Mode == EKzTransportMode::Carry", EditConditionHides))
+	/** Share of their speed holders lose at the heaviest they can lift: lifted, they go at 1 - CarrySlowdown * Mass / Strength of their speed. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Transportable|Lift", meta = (ClampMin = 0.0, ClampMax = 1.0, EditCondition = "bCanLift"))
+	float CarrySlowdown = 0.5f;
+
+	/** How far a lifted object leaves the floor. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Transportable|Lift", meta = (ClampMin = 0.0, EditCondition = "bCanLift"))
 	float LiftHeight = 0.0f;
 
-	/** Angle the object tilts towards its holders while they are fewer than MinHolders, lifting their end with the far one on the floor. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Transportable|Carry", meta = (ClampMin = 0.0, ClampMax = 90.0, EditCondition = "Mode == EKzTransportMode::Carry", EditConditionHides))
-	float TiltAngle = 0.0f;
-
-	/** How fast the object eases into its lifted or tilted pose and follows its holders up and down. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Transportable|Carry", meta = (ClampMin = 0.0, EditCondition = "Mode == EKzTransportMode::Carry", EditConditionHides))
+	/** How fast a lifted object eases level and up, and follows its holders up and down. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Transportable|Lift", meta = (ClampMin = 0.0, EditCondition = "bCanLift"))
 	float PoseInterpSpeed = 10.0f;
-
-	/** Holders needed before the object moves at all. Below it, it waits on the floor or tilted by TiltAngle. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Transportable|Carry", meta = (ClampMin = 1, EditCondition = "Mode == EKzTransportMode::Carry", EditConditionHides))
-	int32 MinHolders = 1;
-
-	/** Fraction of the slowest holder's max speed the object moves at with a single holder. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Transportable|Carry", meta = (ClampMin = 0.0, EditCondition = "Mode == EKzTransportMode::Carry", EditConditionHides))
-	float SpeedScale = 0.5f;
-
-	/** Fraction of the slowest holder's max speed the object moves at with FullSpeedHolders or more. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Transportable|Carry", meta = (ClampMin = 0.0, EditCondition = "Mode == EKzTransportMode::Carry", EditConditionHides))
-	float FullSpeedScale = 1.0f;
-
-	/** Holders needed to reach FullSpeedScale; the speed grows evenly with each one up to there. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Transportable|Carry", meta = (ClampMin = 1, EditCondition = "Mode == EKzTransportMode::Carry", EditConditionHides))
-	int32 FullSpeedHolders = 4;
 
 	/** How far a holder may end up from their spot before they let go: held back by geometry, or above or below a dragged object that fell. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Transportable", meta = (ClampMin = 0.0))
@@ -134,27 +112,31 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Transportable")
 	FScriptableAction HoldAction;
 
-	/** Broadcasts whenever a holder joins or leaves, with how many are needed to move, for the UI. */
+	/** Broadcasts whenever a holder joins or leaves, and whenever the object is lifted or set down, for the UI. */
 	UPROPERTY(BlueprintAssignable)
 	FKzOnHoldersChangedSignature OnHoldersChanged;
 
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
-	/** True when enough holders hold the object for it to move. */
+	/** True while its holders lift it; false while they drag it or nobody holds it. */
 	UFUNCTION(BlueprintPure, Category = "Transportable")
-	bool CanMove() const;
+	bool IsLifted() const { return bLifted; }
 
-	/** Kilograms of the object each holder bears: carried, its mass shared between them, the floor standing in for the hands it lacks below MinHolders. Zero when dragged. */
+	/** Kilograms of the object Holder bears: lifted, its share of the mass by their strength; zero when dragged or not a holder. */
 	UFUNCTION(BlueprintPure, Category = "Transportable")
-	float GetHolderLoad() const;
+	float GetHolderLoad(const AActor* Holder) const;
+
+	/** Strength of every holder together, in kilograms: what they lift, and what they drag with. */
+	UFUNCTION(BlueprintPure, Category = "Transportable")
+	float GetTotalStrength() const;
 
 protected:
 	virtual void BeginPlay() override;
 
-	/** Kilograms a holder drags with, and shoves aside what a carried object runs into. By default what its movement accelerates its own mass with. */
+	/** Kilograms a holder lifts, drags with, and shoves aside what a lifted object runs into. By default what its movement accelerates its own mass with. */
 	virtual float GetHolderStrength(const AActor& Holder) const;
 
-	/** Gives a holder the kilograms of the object it bears, every frame it carries it and zero once it lets go. Does nothing by default. */
+	/** Gives a holder the kilograms of the object it bears, every frame it lifts it and zero once it lets go or sets it down. Does nothing by default. */
 	virtual void SetHolderLoad(AActor& Holder, float Load) {}
 
 	// --- IKzInteractableInterface Implementation ---
@@ -176,6 +158,9 @@ private:
 		/** Degrees per second the object turns about Pivot at unit speed. */
 		double TurnRate = 0.0;
 
+		/** Lone holder of a lifted object: degrees it is left to turn about them to point where they go. */
+		double HeadingError = 0.0;
+
 		/** Max speed of the slowest holder, zero if none of them moves. */
 		double MaxSpeed = 0.0;
 	};
@@ -186,19 +171,22 @@ private:
 	UPROPERTY(Transient)
 	TArray<FKzTransportHolder> Holders;
 
-	/** Mass of the object as it was picked up, while it still simulated. */
+	/** Whether its holders lift it right now. */
+	bool bLifted = false;
+
+	/** Mass of the object, read while it simulates. */
 	float Mass = 0.0f;
 
-	/** Heading of a carried object, kept apart from the tilt so turning never mixes the two. */
+	/** Heading of the object, kept apart from the tilt so turning never mixes the two. */
 	double Yaw = 0.0;
 
-	/** Tilt of a carried object on top of its heading. */
+	/** Tilt of a lifted object on top of its heading, easing level. */
 	FQuat Tilt = FQuat::Identity;
 
-	/** Height a carried object rests at with no lift. */
+	/** Height a lifted object rests at with no lift. */
 	double BaseZ = 0.0;
 
-	/** Mass of the bodies a carried object pushed last frame, which slows the next. */
+	/** Mass of the bodies a lifted object pushed last frame, which slows the next. */
 	float PushedMass = 0.0f;
 
 	/** Impulse a dragged object got last frame, its velocity then and that frame's time, to measure what held it back. */
@@ -209,13 +197,18 @@ private:
 	/** Force holding a dragged object back, friction mostly, smoothed over the last frames. */
 	double Resistance = 0.0;
 
-	void TickCarried(float DeltaTime);
+	void TickLifted(float DeltaTime);
 	void TickDragged(float DeltaTime);
 
-	FHolderFit FitHolders() const;
+	/** Lifts or sets down the object as its holders' strength against its mass asks. */
+	void UpdateLift();
+	void Lift();
+	void SetDown();
 
-	/** Strength of every holder together, in kilograms. */
-	float GetTotalStrength() const;
+	/** Measures each holder's height against the object, after it was lifted or set down. */
+	void ResetHeightOffsets();
+
+	FHolderFit FitHolders() const;
 
 	/** Adds each holder's shape for a group sweep, and has Params ignore them. */
 	void GetHolderShapes(TArray<FKzGroupSweepShape, TInlineAllocator<5>>& OutShapes, FCollisionQueryParams& Params) const;
@@ -223,7 +216,7 @@ private:
 	/** Moves each holder with their spot, at SpotVelocities, and back onto it, turning them to face what they grabbed. */
 	void SteerHolders(TConstArrayView<FVector> SpotVelocities, float DeltaTime) const;
 
-	/** Drops a holder, and any destroyed one with it; the last one out lets a carried object go back to simulating. */
+	/** Drops a holder, and any destroyed one with it; the last one out lets a lifted object go back to simulating. */
 	void RemoveHolder(AActor* Avatar);
 
 	FQuat GetYawQuat() const { return FQuat(FVector::UpVector, FMath::DegreesToRadians(Yaw)); }

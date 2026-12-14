@@ -64,6 +64,7 @@ void UKzTransportableComponent::BeginPlay()
 		const double TargetZ = Local.Origin.Z - Local.BoxExtent.Z + 2.0 * Local.BoxExtent.Z * CenterOfMassHeight;
 		const FVector Center = MovedPrimitive->GetComponentTransform().InverseTransformPosition(MovedPrimitive->GetCenterOfMass());
 		MovedPrimitive->SetCenterOfMass(Body->COMNudge + FVector(0.0, 0.0, TargetZ - Center.Z));
+		Mass = MovedPrimitive->GetMass();
 	}
 }
 
@@ -77,10 +78,9 @@ void UKzTransportableComponent::OnInteractionBegun_Implementation(UKzInteractorC
 	}
 
 	const FVector OwnerLocation = Owner->GetActorLocation();
-	const FQuat Rotation = Owner->GetActorQuat();
-	if (Holders.IsEmpty() || Mode == EKzTransportMode::Drag)
+	if (!bLifted)
 	{
-		Yaw = GetHeading(Rotation);
+		Yaw = GetHeading(Owner->GetActorQuat());
 	}
 
 	if (Holders.IsEmpty())
@@ -89,17 +89,10 @@ void UKzTransportableComponent::OnInteractionBegun_Implementation(UKzInteractorC
 		Resistance = 0.0;
 		PushedMass = 0.0f;
 
-		if (Mode == EKzTransportMode::Carry)
+		// Nobody holds it, so it simulates: read now, as its mass may have changed since BeginPlay
+		if (MovedPrimitive->IsSimulatingPhysics())
 		{
-			// Read while it still simulates. Picked up in the pose it rests in, it eases level from there, and its weight goes to its holders
 			Mass = MovedPrimitive->GetMass();
-			Tilt = Rotation * GetYawQuat().Inverse();
-			MovedPrimitive->ComponentVelocity = FVector::ZeroVector;
-			MovedPrimitive->SetSimulatePhysics(false);
-
-			// Where it rests upright on whatever its lowest point touches, as it may lie tipped on its side
-			const FBoxSphereBounds Local = MovedPrimitive->CalcLocalBounds();
-			BaseZ = MovedPrimitive->Bounds.GetBox().Min.Z - (Local.Origin.Z - Local.BoxExtent.Z) * MovedPrimitive->GetComponentScale().Z;
 		}
 	}
 
@@ -116,11 +109,12 @@ void UKzTransportableComponent::OnInteractionBegun_Implementation(UKzInteractorC
 	Holder.Capture = NewObject<UKzInputModifier_Capture>(this);
 	Holder.Interactable = Interactable;
 	Holder.LocalSpot = LocalSpot;
-	Holder.HeightOffset = (Mode == EKzTransportMode::Carry ? BaseZ : OwnerLocation.Z) - Avatar->GetActorLocation().Z;
+	Holder.HeightOffset = (bLifted ? BaseZ : OwnerLocation.Z) - Avatar->GetActorLocation().Z;
 
-	// The holder's input stops moving them and becomes the object's intent instead, and their hands are busy
+	// The holder's input stops moving them and becomes the object's intent instead, their hands are busy, and Input.Cancel lets go
 	Interaction.PushInputModifier(Avatar, KzTags::Input::Move, Holder.Capture);
 	Interaction.GrantTag(Avatar, KzTags::Interaction::State_Transporting);
+	Interaction.SetCancelable();
 
 	// Holder and object walk through each other, and the holder moves after it every frame to follow where it went
 	APawn* Pawn = Cast<APawn>(Avatar);
@@ -166,8 +160,11 @@ void UKzTransportableComponent::OnInteractionBegun_Implementation(UKzInteractorC
 	HoldAction.SetContextProperty(TEXT("Interactable"), Interactable);
 	HoldAction.Run(this);
 
-	OnHoldersChanged.Broadcast(Holders.Num(), Mode == EKzTransportMode::Carry ? MinHolders : 1);
 	SetComponentTickEnabled(true);
+	OnHoldersChanged.Broadcast(Holders.Num(), bLifted);
+
+	// A new pair of hands may be what it took to lift it
+	UpdateLift();
 }
 
 void UKzTransportableComponent::RemoveHolder(AActor* Avatar)
@@ -178,11 +175,7 @@ void UKzTransportableComponent::RemoveHolder(AActor* Avatar)
 		{
 			MovedPrimitive->IgnoreActorWhenMoving(Avatar, false);
 		}
-
-		if (Mode == EKzTransportMode::Carry)
-		{
-			SetHolderLoad(*Avatar, 0.0f);
-		}
+		SetHolderLoad(*Avatar, 0.0f);
 	}
 
 	// A cleanup that comes after its holder was already dropped finds nothing, and must not let the object go a second time
@@ -194,27 +187,91 @@ void UKzTransportableComponent::RemoveHolder(AActor* Avatar)
 	if (Holders.IsEmpty())
 	{
 		SetComponentTickEnabled(false);
-
-		// Let go, it is a body again: it keeps the speed it was carried at and falls, its low centre of mass setting it upright
-		if (Mode == EKzTransportMode::Carry && IsValid(MovedPrimitive))
+		if (bLifted && IsValid(MovedPrimitive))
 		{
-			MovedPrimitive->SetSimulatePhysics(true);
-			MovedPrimitive->SetPhysicsLinearVelocity(MovedPrimitive->ComponentVelocity);
+			SetDown();
 		}
 	}
 
-	OnHoldersChanged.Broadcast(Holders.Num(), Mode == EKzTransportMode::Carry ? MinHolders : 1);
+	OnHoldersChanged.Broadcast(Holders.Num(), bLifted);
+
+	// The ones left may not be enough to keep it up
+	UpdateLift();
 }
 
-bool UKzTransportableComponent::CanMove() const
+void UKzTransportableComponent::UpdateLift()
 {
-	return Mode == EKzTransportMode::Drag ? !Holders.IsEmpty() : Holders.Num() >= MinHolders;
+	if (!IsValid(MovedPrimitive) || Holders.IsEmpty())
+	{
+		return;
+	}
+
+	const bool bCanHold = bCanLift && GetTotalStrength() >= Mass;
+	if (bCanHold != bLifted)
+	{
+		if (bCanHold)
+		{
+			Lift();
+		}
+		else
+		{
+			SetDown();
+		}
+		OnHoldersChanged.Broadcast(Holders.Num(), bLifted);
+	}
 }
 
-float UKzTransportableComponent::GetHolderLoad() const
+void UKzTransportableComponent::Lift()
 {
-	// Too few to lift it, the floor bears the share of the hands it lacks
-	return Mode == EKzTransportMode::Carry && !Holders.IsEmpty() ? Mass / FMath::Max(Holders.Num(), MinHolders) : 0.0f;
+	// Picked up in the pose it rests in, it eases level from there, and its weight goes to its holders
+	const FQuat Rotation = GetOwner()->GetActorQuat();
+	Yaw = GetHeading(Rotation);
+	Tilt = Rotation * GetYawQuat().Inverse();
+	PushedMass = 0.0f;
+
+	MovedPrimitive->ComponentVelocity = FVector::ZeroVector;
+	MovedPrimitive->SetSimulatePhysics(false);
+	bLifted = true;
+
+	// Where it rests upright on whatever its lowest point touches, as it may lie tipped on its side
+	const FBoxSphereBounds Local = MovedPrimitive->CalcLocalBounds();
+	BaseZ = MovedPrimitive->Bounds.GetBox().Min.Z - (Local.Origin.Z - Local.BoxExtent.Z) * MovedPrimitive->GetComponentScale().Z;
+	ResetHeightOffsets();
+}
+
+void UKzTransportableComponent::SetDown()
+{
+	// Measured from where it comes to rest, not from up in their hands, or the lift would count against BreakDistance while dragged
+	ResetHeightOffsets();
+
+	// A body again: it keeps the speed it was carried at and falls, its low centre of mass setting it upright, and the floor bears it
+	bLifted = false;
+	MovedPrimitive->SetSimulatePhysics(true);
+	MovedPrimitive->SetPhysicsLinearVelocity(MovedPrimitive->ComponentVelocity);
+
+	LastImpulse = FVector::ZeroVector;
+	Resistance = 0.0;
+	for (const FKzTransportHolder& Holder : Holders)
+	{
+		SetHolderLoad(*Holder.Avatar, 0.0f);
+	}
+}
+
+void UKzTransportableComponent::ResetHeightOffsets()
+{
+	const double ObjectZ = bLifted ? BaseZ : GetOwner()->GetActorLocation().Z;
+	for (FKzTransportHolder& Holder : Holders)
+	{
+		Holder.HeightOffset = ObjectZ - Holder.Avatar->GetActorLocation().Z;
+	}
+}
+
+float UKzTransportableComponent::GetHolderLoad(const AActor* Holder) const
+{
+	// Shared by strength: the stronger bears more
+	const float Strength = GetTotalStrength();
+	const bool bHolds = Holder && Holders.ContainsByPredicate([Holder](const FKzTransportHolder& Each) { return Each.Avatar == Holder; });
+	return bLifted && bHolds && Strength > 0.0f ? Mass * GetHolderStrength(*Holder) / Strength : 0.0f;
 }
 
 float UKzTransportableComponent::GetHolderStrength(const AActor& Holder) const
@@ -271,7 +328,7 @@ bool UKzTransportableComponent::ShouldKeepInteractionAlive_Implementation(const 
 
 	// A dragged object that drops away, down a hole or off a ledge, leaves its holders behind
 	const double HeightGap = GetOwner()->GetActorLocation().Z - Avatar->GetActorLocation().Z - Holder->HeightOffset;
-	if (Mode == EKzTransportMode::Drag && FMath::Abs(HeightGap) > BreakDistance)
+	if (!bLifted && FMath::Abs(HeightGap) > BreakDistance)
 	{
 		OutReason = EKzInteractionEndReason::OutOfRange;
 		return false;
@@ -300,9 +357,12 @@ void UKzTransportableComponent::TickComponent(float DeltaTime, ELevelTick TickTy
 		return;
 	}
 
-	if (Mode == EKzTransportMode::Carry)
+	// Strength can change while they hold it, as with what else they carry
+	UpdateLift();
+
+	if (bLifted)
 	{
-		TickCarried(DeltaTime);
+		TickLifted(DeltaTime);
 	}
 	else
 	{
@@ -355,6 +415,20 @@ UKzTransportableComponent::FHolderFit UKzTransportableComponent::FitHolders() co
 	LocalIntent.Z = 0.0;
 	Fit.Direction = GetYawQuat().RotateVector(LocalIntent) * IdleScale;
 
+	// A lone holder carries a lifted object in front of them: it swings about them to point where they go, the way they face it.
+	// Only free to move both ways: along one axis, the direction turns with the object and it could never point there
+	const bool bFreeAxes = EnumHasAllFlags(AxesFlags, EKzAxis2D::X | EKzAxis2D::Y);
+	if (bRotates && bFreeAxes && NumHolders == 1 && bLifted && !Fit.Direction.IsNearlyZero())
+	{
+		const FKzTransportHolder& Holder = Holders[0];
+		const FVector Ahead = (Holder.Interactable ? Holder.Interactable->GetComponentLocation() : GetOwner()->GetActorLocation()) - Fit.Spots[0];
+		if (Ahead.SizeSquared2D() > FMath::Square(MinFacingDistance))
+		{
+			Fit.Pivot = Fit.Spots[0];
+			Fit.HeadingError = FMath::FindDeltaAngleDegrees(Ahead.Rotation().Yaw, Fit.Direction.Rotation().Yaw);
+		}
+	}
+
 	// The rigid move that best fits every holder's push at their spot: agreeing pushes carry it and opposed ones turn it
 	if (bRotates && NumHolders > 1)
 	{
@@ -380,29 +454,41 @@ UKzTransportableComponent::FHolderFit UKzTransportableComponent::FitHolders() co
 	return Fit;
 }
 
-void UKzTransportableComponent::TickCarried(float DeltaTime)
+void UKzTransportableComponent::TickLifted(float DeltaTime)
 {
 	AActor* Owner = GetOwner();
 	const FVector Location = Owner->GetActorLocation();
 	const int32 NumHolders = Holders.Num();
 	const FHolderFit Fit = FitHolders();
+	const double Strength = GetTotalStrength();
 
 	FVector Delta = FVector::ZeroVector;
 	double Turn = 0.0;
-	if (CanMove() && Fit.MaxSpeed > 0.0)
+	double SwingScale = 1.0;
+	if (Fit.MaxSpeed > 0.0 && Strength > 0.0)
 	{
-		const float Alpha = FullSpeedHolders > 1 ? FMath::Clamp(static_cast<float>(NumHolders - 1) / (FullSpeedHolders - 1), 0.0f, 1.0f) : 1.0f;
-		double Speed = Fit.MaxSpeed * FMath::Lerp(SpeedScale, FullSpeedScale, Alpha);
+		// The closer it is to all they can lift, the slower they go
+		double Speed = Fit.MaxSpeed * FMath::Max(0.0, 1.0 - CarrySlowdown * Mass / Strength);
 
 		// Slowed by the mass it shoved last frame, against the strength of everyone holding it
 		if (PushedMass > 0.0f)
 		{
-			const double Strength = GetTotalStrength();
 			Speed *= Strength / (Strength + PushedMass);
 		}
 
+		if (Fit.HeadingError != 0.0)
+		{
+			// A lone holder swings it round before walking off with it, so it never backs into them
+			const double MaxTurn = MaxTurnRate * DeltaTime;
+			Turn = FMath::Clamp(Fit.HeadingError, -MaxTurn, MaxTurn);
+			SwingScale = FMath::Max(0.0, FMath::Cos(FMath::DegreesToRadians(Fit.HeadingError)));
+		}
+		else
+		{
+			Turn = FMath::Clamp(Speed * Fit.TurnRate, -MaxTurnRate, MaxTurnRate) * DeltaTime;
+		}
+
 		Delta = Fit.Direction * Speed * DeltaTime;
-		Turn = FMath::Clamp(Speed * Fit.TurnRate, -MaxTurnRate, MaxTurnRate) * DeltaTime;
 	}
 
 	// The object and its holders move as one body, so a gap the object fits through but a holder does not stops it too.
@@ -420,36 +506,23 @@ void UKzTransportableComponent::TickCarried(float DeltaTime)
 
 		if (Turn != 0.0)
 		{
+			const double WantedTurn = Turn;
 			Turn = KzGroupSweep::RotateYaw(*GetWorld(), Shapes, Fit.Pivot, Turn, Params, &Pushed);
 			NewLocation = Fit.Pivot + FQuat(FVector::UpVector, FMath::DegreesToRadians(Turn)).RotateVector(Location - Fit.Pivot);
 			Yaw = FRotator::NormalizeAxis(Yaw + Turn);
+
+			// A swing a wall blocks would leave a lone holder stuck facing it: they walk off with it as it points instead
+			if (FMath::Abs(Turn) < 0.5 * FMath::Abs(WantedTurn))
+			{
+				SwingScale = 1.0;
+			}
 		}
 
-		NewLocation += KzGroupSweep::SlideHorizontal(*GetWorld(), Shapes, Delta, Params, &Pushed);
+		NewLocation += KzGroupSweep::SlideHorizontal(*GetWorld(), Shapes, Delta * SwingScale, Params, &Pushed);
 
 		for (const UPrimitiveComponent* Body : Pushed)
 		{
 			PushedMass += Body->GetMass();
-		}
-	}
-
-	// Enough hands lift it level; too few raise the end they hold, the far one still on the floor
-	FQuat TargetTilt = FQuat::Identity;
-	double TargetLift = LiftHeight;
-	if (!CanMove())
-	{
-		TargetLift = 0.0;
-
-		const FVector ToHolders = (Fit.Centroid - Location).GetSafeNormal2D();
-		if (TiltAngle > 0.0f && !ToHolders.IsZero())
-		{
-			const double Angle = FMath::DegreesToRadians(TiltAngle);
-			const FVector Extent = MovedPrimitive->CalcLocalBounds().BoxExtent * MovedPrimitive->GetComponentScale().GetAbs();
-			const FVector LocalDir = GetYawQuat().UnrotateVector(ToHolders);
-			const double HalfLength = FMath::Abs(LocalDir.X) * Extent.X + FMath::Abs(LocalDir.Y) * Extent.Y;
-
-			TargetTilt = FQuat(FVector::CrossProduct(ToHolders, FVector::UpVector), Angle);
-			TargetLift = HalfLength * FMath::Sin(Angle) + Extent.Z * (FMath::Cos(Angle) - 1.0);
 		}
 	}
 
@@ -461,11 +534,11 @@ void UKzTransportableComponent::TickCarried(float DeltaTime)
 	}
 	BaseZ = HolderZ / NumHolders;
 
-	Tilt = FMath::QInterpTo(Tilt, TargetTilt, DeltaTime, PoseInterpSpeed);
+	Tilt = FMath::QInterpTo(Tilt, FQuat::Identity, DeltaTime, PoseInterpSpeed);
 	Owner->SetActorLocationAndRotation(FVector(NewLocation.X, NewLocation.Y, Location.Z), Tilt * GetYawQuat());
 
 	// Swept, so it stops under a low ceiling or on a step instead of sinking into it
-	const double Rise = FMath::FInterpTo(Location.Z, BaseZ + TargetLift, DeltaTime, PoseInterpSpeed) - Location.Z;
+	const double Rise = FMath::FInterpTo(Location.Z, BaseZ + LiftHeight, DeltaTime, PoseInterpSpeed) - Location.Z;
 	if (!FMath::IsNearlyZero(Rise, 0.01))
 	{
 		Owner->SetActorLocation(Owner->GetActorLocation() + FVector(0.0, 0.0, Rise), true);
@@ -482,10 +555,9 @@ void UKzTransportableComponent::TickCarried(float DeltaTime)
 	}
 	SteerHolders(SpotVelocities, DeltaTime);
 
-	const float Load = GetHolderLoad();
 	for (const FKzTransportHolder& Holder : Holders)
 	{
-		SetHolderLoad(*Holder.Avatar, Load);
+		SetHolderLoad(*Holder.Avatar, Strength > 0.0 ? Mass * GetHolderStrength(*Holder.Avatar) / Strength : 0.0f);
 	}
 }
 

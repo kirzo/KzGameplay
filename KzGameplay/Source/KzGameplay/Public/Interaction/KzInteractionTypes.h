@@ -88,6 +88,9 @@ struct KZGAMEPLAY_API FKzInteractionScope
 	/** Undo callbacks, run in reverse order so effects unwind the way they were stacked. */
 	TArray<TFunction<void()>> Cleanups;
 
+	/** Whether the interactor may end it from Input.Cancel. */
+	bool bCancelable = false;
+
 	/** Runs every pending cleanup once and forgets them. */
 	void Run();
 
@@ -145,6 +148,12 @@ struct KZGAMEPLAY_API FKzInteraction
 
 	/** Grants a loose gameplay tag to the avatar and removes it when the interaction ends. */
 	void GrantTag(AActor* Avatar, FGameplayTag Tag) const;
+
+	/** Lets the interactor end it from Input.Cancel, as letting go of something held. Off by default, for a conversation that must play out. */
+	void SetCancelable() const { if (Scope) { Scope->bCancelable = true; } }
+
+	/** Whether the interactor may end it from Input.Cancel. */
+	bool IsCancelable() const { return Scope && Scope->bCancelable; }
 
 	/** Shared undo list. Copies of this struct share it, so a handler can register cleanup from its own copy. */
 	TSharedPtr<FKzInteractionScope> Scope;

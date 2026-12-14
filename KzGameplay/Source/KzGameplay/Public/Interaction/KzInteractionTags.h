@@ -22,6 +22,15 @@ namespace KzTags::Interaction
 	/** Interacts with what the interactor focuses: the input of UKzGameplayAbility_Interact. */
 	KZGAMEPLAY_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Interact);
 
+	/** Lets go of or stops what the avatar does with an interactable: the input of UKzGameplayAbility_CancelInteraction. */
+	KZGAMEPLAY_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Cancel);
+
+	/** UKzGameplayAbility_Interact, which lives on only while it walks the avatar to an interaction spot. */
+	KZGAMEPLAY_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ability_Interact);
+
+	/** Walking to an interaction spot, to interact on arrival. */
+	KZGAMEPLAY_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Approaching);
+
 	/** Holds a transportable (UKzTransportableComponent), with its hands on it. */
 	KZGAMEPLAY_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Transporting);
 }
