@@ -53,7 +53,7 @@ enum class EKzCameraLeadSource : uint8
 UENUM(BlueprintType)
 enum class EKzCameraLookAt : uint8
 {
-	/** A fixed world direction. */
+	/** A fixed direction, given in the Look At's Space. */
 	Direction,
 
 	/** The rig's target. */
@@ -412,9 +412,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Look At")
 	EKzCameraLookAt Mode = EKzCameraLookAt::Focus;
 
-	/** World direction to look along. The default suits a level that runs along X, seen from its side. */
+	/** Direction to look along, in Space. The default suits a level that runs along X, or along its spline in Spline, seen from its side. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Look At", meta = (EditCondition = "Mode == EKzCameraLookAt::Direction", EditConditionHides))
 	FVector Direction = FVector(0.0f, -1.0f, 0.0f);
+
+	/** The frame Direction is given in: World; Reference, the anchor's; Spline, the follower's spline where the camera hangs, so the camera turns with it. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Look At", meta = (EditCondition = "Mode == EKzCameraLookAt::Direction", EditConditionHides, InvalidEnumValues = "Camera"))
+	EKzCameraSpace Space = EKzCameraSpace::World;
 
 	/** Added to the target's or the focus's location, e.g. to aim at the chest instead of the feet. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Look At", meta = (EditCondition = "Mode == EKzCameraLookAt::Target || Mode == EKzCameraLookAt::Focus", EditConditionHides))

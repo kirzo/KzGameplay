@@ -89,6 +89,19 @@ namespace
 		return Spline->GetQuaternionAtDistanceAlongSpline(Distance, ESplineCoordinateSpace::World);
 	}
 
+	/** Rotation of a space's frame. Camera is the view as aimed from where the camera hangs, unset during the focus stages. */
+	FQuat GetSpaceRotation(const FKzCameraContext& Context, EKzCameraSpace Space)
+	{
+		switch (Space)
+		{
+		case EKzCameraSpace::Reference: return Context.Reference.GetRotation();
+		case EKzCameraSpace::Camera: return Context.View.Quaternion();
+		case EKzCameraSpace::Spline: return GetSplineRotation(Context);
+		case EKzCameraSpace::World: break;
+		}
+		return FQuat::Identity;
+	}
+
 	/** Moves a point towards Goal, stopping at the blocking shapes in the way and sliding along them with what is left of the move. */
 	FVector Sweep(FVector Point, FVector Goal, TConstArrayView<FLimitShape> Blockers)
 	{
@@ -684,23 +697,7 @@ UKzCameraModule_PositionOffset::UKzCameraModule_PositionOffset()
 FKzCameraPose UKzCameraModule_PositionOffset::Evaluate_Implementation(const FKzCameraContext& Context, const FKzCameraPose& Pose)
 {
 	FKzCameraPose Result = Pose;
-
-	switch (Space)
-	{
-	case EKzCameraSpace::Reference:
-		Result.Location += Context.Reference.TransformVectorNoScale(Offset);
-		break;
-	case EKzCameraSpace::Camera:
-		Result.Location += Context.View.RotateVector(Offset);
-		break;
-	case EKzCameraSpace::World:
-		Result.Location += Offset;
-		break;
-	case EKzCameraSpace::Spline:
-		Result.Location += GetSplineRotation(Context).RotateVector(Offset);
-		break;
-	}
-
+	Result.Location += GetSpaceRotation(Context, Space).RotateVector(Offset);
 	return Result;
 }
 
@@ -745,21 +742,10 @@ UKzCameraModule_Arm::UKzCameraModule_Arm()
 
 FVector UKzCameraModule_Arm::GetDirection(const FKzCameraContext& Context) const
 {
-	FVector Direction = Context.Rest.Vector();
-	switch (Space)
-	{
-	case EKzCameraSpace::Reference:
-		break;
-	case EKzCameraSpace::Camera:
-		Direction = Context.View.Vector();
-		break;
-	case EKzCameraSpace::World:
-		Direction = Context.CameraRelative.GetRotation().GetForwardVector();
-		break;
-	case EKzCameraSpace::Spline:
-		Direction = (GetSplineRotation(Context) * Context.CameraRelative.GetRotation()).GetForwardVector();
-		break;
-	}
+	// The camera's authored rotation taken in the space, so Reference is the resting view; Camera is the view itself.
+	FVector Direction = Space == EKzCameraSpace::Camera
+		? Context.View.Vector()
+		: (GetSpaceRotation(Context, Space) * Context.CameraRelative.GetRotation()).GetForwardVector();
 
 	for (int32 Axis = 0; Axis < 3; ++Axis)
 	{
@@ -820,7 +806,7 @@ FKzCameraPose UKzCameraModule_LookAt::Evaluate_Implementation(const FKzCameraCon
 	{
 		if (!Direction.IsNearlyZero())
 		{
-			Result.Rotation = Direction.Rotation();
+			Result.Rotation = GetSpaceRotation(Context, Space).RotateVector(Direction).Rotation();
 		}
 		return Result;
 	}
