@@ -14,7 +14,8 @@ FVector UKzInputModifier_Capture::GetIntent() const
 
 FVector UKzInputModifier_Capture::ModifyInput_Implementation(const AActor* Avatar, const FVector& OriginalInput, const FVector& CurrentInput)
 {
-	Intent = FVector(CurrentInput.X, CurrentInput.Y, 0.0);
+	// Clamped as movement clamps its input: two keys held at once would otherwise ask for more than full speed
+	Intent = FVector(CurrentInput.X, CurrentInput.Y, 0.0).GetClampedToMaxSize(1.0);
 	IntentFrame = GFrameCounter;
 	return FVector::ZeroVector;
 }

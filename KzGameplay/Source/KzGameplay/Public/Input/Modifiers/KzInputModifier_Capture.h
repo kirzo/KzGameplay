@@ -18,7 +18,7 @@ class KZGAMEPLAY_API UKzInputModifier_Capture : public UKzInputModifier
 public:
 	UKzInputModifier_Capture();
 
-	/** The input captured this frame or the last, flat and with its analog magnitude; zero once it stops coming, as a released stick sends nothing. */
+	/** The input captured this frame or the last, flat, with its analog magnitude up to one; zero once it stops coming, as a released stick sends nothing. */
 	UFUNCTION(BlueprintPure, Category = "Input Modifier")
 	FVector GetIntent() const;
 
