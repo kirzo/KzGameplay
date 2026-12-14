@@ -13,7 +13,8 @@
 #include "HAL/PlatformTime.h"
 #include "UObject/ObjectKey.h"
 
-namespace
+// Named, not anonymous: unity builds put it beside files with locals of the same names
+namespace KzCombatDebug
 {
 	TAutoConsoleVariable<bool> CVarDraw(TEXT("kz.Combat.Draw"), false, TEXT("Draws combat in the world: an arrow from each attacker to its target, yellow winding up, red striking, grey recovering; over the target, whether it blocks or parries; and each hit's result with its parry timing."));
 
