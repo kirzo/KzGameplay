@@ -48,8 +48,9 @@ void UKzGameplayAbility_Interact::ActivateAbility(const FGameplayAbilitySpecHand
 
 	// A focus that cannot be used is refused at once, which also tells the player why. Only a pawn can walk there
 	UKzInteractableComponent* Focus = Interactor->GetCurrentFocus();
+	APawn* Pawn = Cast<APawn>(ActorInfo->AvatarActor.Get());
 	FKzTransformSource Spot;
-	if (bApproachSpot && Focus && Interactor->IsFocusAvailable() && Cast<APawn>(ActorInfo->AvatarActor.Get()) && Focus->GetInteractionSpot(Spot))
+	if (bApproachSpot && Focus && Interactor->IsFocusAvailable() && Pawn && Focus->GetInteractionSpot(Spot, Pawn))
 	{
 		ApproachTarget = Focus;
 		SetApproaching(true);

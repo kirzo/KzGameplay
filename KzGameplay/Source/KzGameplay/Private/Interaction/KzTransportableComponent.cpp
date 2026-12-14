@@ -99,16 +99,22 @@ void UKzTransportableComponent::OnInteractionBegun_Implementation(UKzInteractorC
 	// The interaction spot rides on the object, so measured in its own frame it is where the holder stands with the object level,
 	// whatever tilt it has right now; without a spot, wherever the holder is
 	FKzTransformSource Spot;
-	FVector LocalSpot = Interactable && Interactable->GetInteractionSpot(Spot)
+	const bool bHasSpot = Interactable && Interactable->GetInteractionSpot(Spot, Avatar);
+	FVector LocalSpot = bHasSpot
 		? Owner->GetActorTransform().InverseTransformPositionNoScale(Spot.GetLocation())
 		: GetYawQuat().UnrotateVector(Avatar->GetActorLocation() - OwnerLocation);
 	LocalSpot.Z = 0.0;
 
+	// They face the way the spot does; without one, what they grabbed, which the object's centre may not line up with
+	const FVector ToGrip = (Interactable ? Interactable->GetComponentLocation() : OwnerLocation) - Avatar->GetActorLocation();
+	const double Facing = bHasSpot ? GetHeading(Spot.GetTransform().GetRotation())
+		: ToGrip.SizeSquared2D() > FMath::Square(MinFacingDistance) ? ToGrip.Rotation().Yaw : Avatar->GetActorRotation().Yaw;
+
 	FKzTransportHolder& Holder = Holders.AddDefaulted_GetRef();
 	Holder.Avatar = Avatar;
 	Holder.Capture = NewObject<UKzInputModifier_Capture>(this);
-	Holder.Interactable = Interactable;
 	Holder.LocalSpot = LocalSpot;
+	Holder.LocalFacing = FMath::FindDeltaAngleDegrees(Yaw, Facing);
 	Holder.HeightOffset = (bLifted ? BaseZ : OwnerLocation.Z) - Avatar->GetActorLocation().Z;
 
 	// The holder's input stops moving them and becomes the object's intent instead, their hands are busy, and Input.Cancel lets go
@@ -420,13 +426,8 @@ UKzTransportableComponent::FHolderFit UKzTransportableComponent::FitHolders() co
 	const bool bFreeAxes = EnumHasAllFlags(AxesFlags, EKzAxis2D::X | EKzAxis2D::Y);
 	if (bRotates && bFreeAxes && NumHolders == 1 && bLifted && !Fit.Direction.IsNearlyZero())
 	{
-		const FKzTransportHolder& Holder = Holders[0];
-		const FVector Ahead = (Holder.Interactable ? Holder.Interactable->GetComponentLocation() : GetOwner()->GetActorLocation()) - Fit.Spots[0];
-		if (Ahead.SizeSquared2D() > FMath::Square(MinFacingDistance))
-		{
-			Fit.Pivot = Fit.Spots[0];
-			Fit.HeadingError = FMath::FindDeltaAngleDegrees(Ahead.Rotation().Yaw, Fit.Direction.Rotation().Yaw);
-		}
+		Fit.Pivot = Fit.Spots[0];
+		Fit.HeadingError = FMath::FindDeltaAngleDegrees(Yaw + Holders[0].LocalFacing, Fit.Direction.Rotation().Yaw);
 	}
 
 	// The rigid move that best fits every holder's push at their spot: agreeing pushes carry it and opposed ones turn it
@@ -648,15 +649,10 @@ void UKzTransportableComponent::SteerHolders(TConstArrayView<FVector> SpotVeloci
 		const FKzTransportHolder& Holder = Holders[Index];
 		AActor* Avatar = Holder.Avatar;
 
-		// What they grabbed, not the object's centre, which may not line up with it. Standing on it, they keep their heading
-		const FVector ToInteractable = Holder.Interactable ? (Holder.Interactable->GetComponentLocation() - Avatar->GetActorLocation()) * FVector(1.0, 1.0, 0.0) : FVector::ZeroVector;
-		if (ToInteractable.SizeSquared() > FMath::Square(MinFacingDistance))
-		{
-			const FRotator Current = Avatar->GetActorRotation();
-			const float Desired = ToInteractable.Rotation().Yaw;
-			const float NewYaw = HolderTurnRate > 0.0f ? FMath::FixedTurn(Current.Yaw, Desired, HolderTurnRate * DeltaTime) : Desired;
-			Avatar->SetActorRotation(FRotator(Current.Pitch, NewYaw, Current.Roll));
-		}
+		const FRotator Current = Avatar->GetActorRotation();
+		const float DesiredYaw = Yaw + Holder.LocalFacing;
+		const float NewYaw = HolderTurnRate > 0.0f ? FMath::FixedTurn(Current.Yaw, DesiredYaw, HolderTurnRate * DeltaTime) : DesiredYaw;
+		Avatar->SetActorRotation(FRotator(Current.Pitch, NewYaw, Current.Roll));
 
 		APawn* Pawn = Cast<APawn>(Avatar);
 		const UPawnMovementComponent* Movement = Pawn ? Pawn->GetMovementComponent() : nullptr;

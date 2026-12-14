@@ -20,6 +20,20 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(FOnInteractableEndedDelegate, UKz
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnInteractableActionStartedDelegate, UKzInteractorComponent*, Interactor, FGameplayTag, InputTag);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnInteractableBlockedDelegate, UKzInteractorComponent*, Interactor, FGameplayTag, Reason);
 
+/** Where an interactable that requires an interaction spot is used from. */
+UENUM(BlueprintType)
+enum class EKzInteractionSpotMode : uint8
+{
+	/** At Interaction Spot, the same for everyone. For what has a handle, as a door or a lever. */
+	Fixed,
+
+	/**
+	 * Spot Distance out from the side of the primitive this is attached to, or the owner's root, nearest to each interactor, facing it.
+	 * For what is grabbed from wherever one comes, as a crate.
+	 */
+	NearestSide
+};
+
 /** What failing an interaction rule does before the interaction starts. */
 UENUM(BlueprintType)
 enum class EKzInteractionRuleFail : uint8
@@ -117,9 +131,17 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Interaction")
 	bool bRequiresInteractionSpot = false;
 
-	/** The specific point in space where the interaction should physically occur. */
+	/** Whether the spot is one place for everyone or the side of the object each interactor comes from. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Interaction", meta = (EditCondition = "bRequiresInteractionSpot", EditConditionHides))
+	EKzInteractionSpotMode SpotMode = EKzInteractionSpotMode::Fixed;
+
+	/** The specific point in space where the interaction should physically occur. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Interaction", meta = (EditCondition = "bRequiresInteractionSpot && SpotMode == EKzInteractionSpotMode::Fixed", EditConditionHides))
 	FKzComponentSocketReference InteractionSpot;
+
+	/** How far out from the side of the object the interactor stands. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Interaction", meta = (EditCondition = "bRequiresInteractionSpot && SpotMode == EKzInteractionSpotMode::NearestSide", EditConditionHides, ClampMin = "0", Units = "Centimeters"))
+	float SpotDistance = 45.0f;
 
 	/**
 	 * If true, this interactable can move around the world (e.g., a dropped item, a moving cart, an NPC).
@@ -243,11 +265,11 @@ public:
 
 	/**
 	 * The interaction spot as a source that follows the object, so whoever walks to it arrives where it is now rather than where it was.
-	 * Falls back to this component when the spot reference does not resolve.
+	 * Falls back to this component when the spot reference does not resolve, or when the spot is the nearest side and there is no Instigator to measure it from.
 	 * @return True if this interactable requires an interaction spot.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Interaction")
-	bool GetInteractionSpot(FKzTransformSource& OutSpot) const;
+	bool GetInteractionSpot(FKzTransformSource& OutSpot, const AActor* Instigator = nullptr) const;
 
 	/** Whether Location is within the approach angle of this component's forward, or its approach is not limited. */
 	UFUNCTION(BlueprintPure, Category = "Interaction")

@@ -219,7 +219,9 @@ void UKzInteractorComponent::KeepInRange(TArray<UKzInteractableComponent*>& Foun
 
 float UKzInteractorComponent::ScoreCandidate(UKzInteractableComponent* Candidate)
 {
-	const FKzTransformSource CandidateTransformSource = Candidate->bRequiresInteractionSpot ? Candidate->InteractionSpot.ToTransformSource(Candidate) : FKzTransformSource(Candidate);
+	// A spot on the nearest side can lie behind whoever already stands at it, so that one is scored by the interactable itself
+	const bool bFixedSpot = Candidate->bRequiresInteractionSpot && Candidate->SpotMode == EKzInteractionSpotMode::Fixed;
+	const FKzTransformSource CandidateTransformSource = bFixedSpot ? Candidate->InteractionSpot.ToTransformSource(Candidate) : FKzTransformSource(Candidate);
 	return UKzTargetScoringLibrary::EvaluateTarget(FKzTransformSource(this), CandidateTransformSource, ScoringProfile);
 }
 

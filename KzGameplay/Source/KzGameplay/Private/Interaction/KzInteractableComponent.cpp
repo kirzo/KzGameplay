@@ -15,10 +15,10 @@ namespace
 	using FActionKey = TPair<TWeakObjectPtr<UKzInteractorComponent>, FGameplayTag>;
 
 	/** Where the interaction physically happens: the interaction spot, or the interactable itself when it requires none. */
-	FKzTransformSource GetSpot(const UKzInteractableComponent* Interactable)
+	FKzTransformSource GetSpot(const UKzInteractorComponent* Interactor, const UKzInteractableComponent* Interactable)
 	{
 		FKzTransformSource Spot;
-		if (Interactable && !Interactable->GetInteractionSpot(Spot))
+		if (Interactable && !Interactable->GetInteractionSpot(Spot, Interactor ? Interactor->GetOwner() : nullptr))
 		{
 			Spot = FKzTransformSource(Interactable);
 		}
@@ -41,7 +41,7 @@ void KzInteraction::FillContext(FScriptableContainer& Container, UKzInteractorCo
 	Container.SetContextProperty(TEXT("Interactor"), Interactor);
 	Container.SetContextProperty(TEXT("Owner"), Interactable ? Interactable->GetOwner() : nullptr);
 	Container.SetContextProperty(TEXT("Interactable"), Interactable);
-	Container.SetContextProperty(TEXT("Spot"), GetSpot(Interactable));
+	Container.SetContextProperty(TEXT("Spot"), GetSpot(Interactor, Interactable));
 }
 
 FScriptableContext KzInteraction::MakeContext(UKzInteractorComponent* Interactor, UKzInteractableComponent* Interactable)
@@ -51,7 +51,7 @@ FScriptableContext KzInteraction::MakeContext(UKzInteractorComponent* Interactor
 	Context.SetProperty(TEXT("Interactor"), Interactor);
 	Context.SetProperty(TEXT("Owner"), Interactable ? Interactable->GetOwner() : nullptr);
 	Context.SetProperty(TEXT("Interactable"), Interactable);
-	Context.SetProperty(TEXT("Spot"), GetSpot(Interactable));
+	Context.SetProperty(TEXT("Spot"), GetSpot(Interactor, Interactable));
 	return Context;
 }
 
@@ -224,11 +224,56 @@ void UKzInteractableComponent::Deactivate()
 	Super::Deactivate();
 }
 
-bool UKzInteractableComponent::GetInteractionSpot(FKzTransformSource& OutSpot) const
+bool UKzInteractableComponent::GetInteractionSpot(FKzTransformSource& OutSpot, const AActor* Instigator) const
 {
 	if (!bRequiresInteractionSpot)
 	{
 		return false;
+	}
+
+	if (SpotMode == EKzInteractionSpotMode::NearestSide)
+	{
+		const AActor* Owner = GetOwner();
+		const UPrimitiveComponent* Body = Cast<UPrimitiveComponent>(GetAttachParent());
+		if (!Body && Owner)
+		{
+			Body = Cast<UPrimitiveComponent>(Owner->GetRootComponent());
+		}
+		if (!Body || !Instigator)
+		{
+			OutSpot = FKzTransformSource(this);
+			return true;
+		}
+
+		// In the body's frame scaled but not rotated, so distances compare as they do in the world
+		const FTransform Frame = Body->GetComponentTransform();
+		const FTransform Unscaled(Frame.GetRotation(), Frame.GetLocation());
+		const FVector Scale = Frame.GetScale3D();
+		const FBoxSphereBounds Local = Body->CalcLocalBounds();
+		const FVector Center = Local.Origin * Scale;
+		const FVector Extent = (Local.BoxExtent * Scale).GetAbs();
+		const FVector Offset = Unscaled.InverseTransformPosition(Instigator->GetActorLocation()) - Center;
+
+		// The side they are furthest out from, at the point of it nearest to them, on the floor
+		const bool bAlongX = FMath::Abs(Offset.X) - Extent.X > FMath::Abs(Offset.Y) - Extent.Y;
+		FVector Point(FMath::Clamp(Offset.X, -Extent.X, Extent.X), FMath::Clamp(Offset.Y, -Extent.Y, Extent.Y), -Extent.Z);
+		FVector Normal = FVector::ZeroVector;
+		if (bAlongX)
+		{
+			Normal.X = Offset.X >= 0.0 ? 1.0 : -1.0;
+			Point.X = Normal.X * (Extent.X + SpotDistance);
+		}
+		else
+		{
+			Normal.Y = Offset.Y >= 0.0 ? 1.0 : -1.0;
+			Point.Y = Normal.Y * (Extent.Y + SpotDistance);
+		}
+
+		// Facing the side, and given relative to the body so it moves and turns with it
+		const FRotator Facing(0.0, Unscaled.TransformVectorNoScale(-Normal).Rotation().Yaw, 0.0);
+		const FTransform Spot(Facing, Unscaled.TransformPosition(Center + Point));
+		OutSpot = FKzTransformSource(Body, NAME_None, Spot.GetRelativeTransform(Frame));
+		return true;
 	}
 
 	FTransform Resolved;

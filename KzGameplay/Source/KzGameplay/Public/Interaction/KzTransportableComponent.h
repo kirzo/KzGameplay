@@ -30,12 +30,11 @@ struct FKzTransportHolder
 	UPROPERTY()
 	TObjectPtr<UKzInputModifier_Capture> Capture;
 
-	/** What the holder grabbed the object by, which they face: the object's centre may not line up with it. */
-	UPROPERTY()
-	TObjectPtr<UKzInteractableComponent> Interactable;
-
 	/** Where the holder stands, relative to the object and turned with its heading. */
 	FVector LocalSpot = FVector::ZeroVector;
+
+	/** Where the holder faces, in degrees from the object's heading: the way their spot faces, or what they grabbed it by. */
+	double LocalFacing = 0.0;
 
 	/** How far above the holder the object was when they grabbed it, or when it was last lifted or set down. */
 	double HeightOffset = 0.0;
