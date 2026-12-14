@@ -21,4 +21,7 @@ namespace KzTags::Interaction
 
 	/** Interacts with what the interactor focuses: the input of UKzGameplayAbility_Interact. */
 	KZGAMEPLAY_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Input_Interact);
+
+	/** Holds a transportable (UKzTransportableComponent), with its hands on it. */
+	KZGAMEPLAY_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Transporting);
 }

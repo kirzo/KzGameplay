@@ -8,4 +8,5 @@ namespace KzTags::Interaction
 	UE_DEFINE_GAMEPLAY_TAG(Ended, "Interaction.Ended");
 	UE_DEFINE_GAMEPLAY_TAG(Capability_Interact, "Capability.Interact");
 	UE_DEFINE_GAMEPLAY_TAG(Input_Interact, "Input.Interact");
+	UE_DEFINE_GAMEPLAY_TAG(State_Transporting, "State.Transporting");
 }
