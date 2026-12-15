@@ -660,20 +660,12 @@ void UKzComboInstance::StopTime(const FKzComboNode_Attack& Attack, int32 AttackP
 
 	// Against what earlier impacts set off, so one off Repeat In Attack still reaches all this one hits
 	TArray<const UKzTimeStop*, TInlineAllocator<4>> Fired;
-	auto CanFire = [this, &Fired](const UKzTimeStop* TimeStop)
+	auto Fire = [this, &Fired](const UKzTimeStop* TimeStop, float StopDuration, TConstArrayView<AActor*> Targets)
 	{
-		if (!TimeStop || (!TimeStop->bRepeatInAttack && FiredTimeStops.Contains(TimeStop)))
+		if (TimeStop && (TimeStop->bRepeatInAttack || !FiredTimeStops.Contains(TimeStop)))
 		{
-			return false;
-		}
-		Fired.Add(TimeStop);
-		return true;
-	};
-	auto HoldHit = [this, &CanFire](const UKzHitStop* Asset, float HoldDuration, TConstArrayView<AActor*> Targets)
-	{
-		if (CanFire(Asset))
-		{
-			Asset->Apply(Context.User, Targets, HoldDuration);
+			Fired.Add(TimeStop);
+			TimeStop->Apply(Context.User, Targets, StopDuration);
 		}
 	};
 
@@ -696,17 +688,13 @@ void UKzComboInstance::StopTime(const FKzComboNode_Attack& Attack, int32 AttackP
 		case EKzHitResult::GuardBroken:
 			if (Defense && Defense->BlockHitStop)
 			{
-				HoldHit(Defense->BlockHitStop, Defense->BlockHitStop->Duration, MakeArrayView(&HitActor, 1));
+				Fire(Defense->BlockHitStop, Defense->BlockHitStop->Duration, MakeArrayView(&HitActor, 1));
 			}
 			break;
 		case EKzHitResult::Parried:
 			if (Defense)
 			{
-				HoldHit(Defense->OnParry.HitStop, Defense->OnParry.GetHitStopDuration(), MakeArrayView(&HitActor, 1));
-				if (CanFire(Defense->OnParry.SlowMotion))
-				{
-					Defense->OnParry.SlowMotion->Apply(Context.User, Defense->OnParry.GetSlowMotionDuration());
-				}
+				Fire(Defense->OnParry.TimeStop, Defense->OnParry.GetDuration(), MakeArrayView(&HitActor, 1));
 			}
 			break;
 		default:
@@ -716,15 +704,8 @@ void UKzComboInstance::StopTime(const FKzComboNode_Attack& Attack, int32 AttackP
 
 	if (!Receivers.IsEmpty())
 	{
-		// On Kill's take the place of On Hit's one by one, those it has
-		const FKzTimeStops& HitStops = bKilled && Attack.OnKill.HitStop ? Attack.OnKill : Attack.OnHit;
-		HoldHit(HitStops.HitStop, HitStops.GetHitStopDuration(), Receivers);
-
-		const FKzTimeStops& SlowMotions = bKilled && Attack.OnKill.SlowMotion ? Attack.OnKill : Attack.OnHit;
-		if (CanFire(SlowMotions.SlowMotion))
-		{
-			SlowMotions.SlowMotion->Apply(Context.User, SlowMotions.GetSlowMotionDuration());
-		}
+		const FKzTimeStops& TimeStops = bKilled && Attack.OnKill.TimeStop ? Attack.OnKill : Attack.OnHit;
+		Fire(TimeStops.TimeStop, TimeStops.GetDuration(), Receivers);
 	}
 
 	for (const UKzTimeStop* TimeStop : Fired)

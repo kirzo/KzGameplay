@@ -195,8 +195,7 @@ void FKzGameplayEditorModule::OnStartupModule()
 	RegisterAssetTypeAction<UKzCombatConfig>(KzAssetCategoryBit, INVTEXT("Combat Config"), FColor::FromHex("#E8893B"), { INVTEXT("Combat") });
 	RegisterAssetTypeAction<UKzAttackSet>(KzAssetCategoryBit, INVTEXT("Attack Set"), FColor::FromHex("#D9663F"), { INVTEXT("Combat") });
 	RegisterAssetTypeAction<UKzEngagementConfig>(KzAssetCategoryBit, INVTEXT("Engagement Config"), FColor::FromHex("#C9743A"), { INVTEXT("Combat") });
-	RegisterAssetTypeAction<UKzHitStop>(KzAssetCategoryBit, INVTEXT("Hit Stop"), FColor::FromHex("#E3A23B"), { INVTEXT("Combat") });
-	RegisterAssetTypeAction<UKzSlowMotion>(KzAssetCategoryBit, INVTEXT("Slow Motion"), FColor::FromHex("#D98B4E"), { INVTEXT("Combat") });
+	RegisterAssetTypeAction<UKzTimeStop>(KzAssetCategoryBit, INVTEXT("Time Stop"), FColor::FromHex("#E3A23B"), { INVTEXT("Combat") });
 	RegisterAssetTypeAction<UKzLightingProfile>(KzAssetCategoryBit, INVTEXT("Lighting Profile"), FColor::FromHex("#F5C542"), { INVTEXT("Lighting") });
 	RegisterAssetTypeAction<UKzCameraProfile>(KzAssetCategoryBit, INVTEXT("Camera Profile"), FColor::FromHex("#F5A524"), { INVTEXT("Camera") });
 	RegisterAssetTypeAction<UKzHoldProfile>(KzAssetCategoryBit, INVTEXT("Hold Profile"), FColor::FromHex("#3D5A80"), { INVTEXT("Interaction") });

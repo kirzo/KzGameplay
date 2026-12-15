@@ -42,26 +42,14 @@ UObject* UKzEngagementConfigFactory::FactoryCreateNew(UClass* Class, UObject* In
 	return NewObject<UKzEngagementConfig>(InParent, Class, Name, Flags | RF_Transactional);
 }
 
-UKzHitStopFactory::UKzHitStopFactory()
+UKzTimeStopFactory::UKzTimeStopFactory()
 {
 	bCreateNew = true;
 	bEditAfterNew = true;
-	SupportedClass = UKzHitStop::StaticClass();
+	SupportedClass = UKzTimeStop::StaticClass();
 }
 
-UObject* UKzHitStopFactory::FactoryCreateNew(UClass* Class, UObject* InParent, FName Name, EObjectFlags Flags, UObject* Context, FFeedbackContext* Warn)
+UObject* UKzTimeStopFactory::FactoryCreateNew(UClass* Class, UObject* InParent, FName Name, EObjectFlags Flags, UObject* Context, FFeedbackContext* Warn)
 {
-	return NewObject<UKzHitStop>(InParent, Class, Name, Flags | RF_Transactional);
-}
-
-UKzSlowMotionFactory::UKzSlowMotionFactory()
-{
-	bCreateNew = true;
-	bEditAfterNew = true;
-	SupportedClass = UKzSlowMotion::StaticClass();
-}
-
-UObject* UKzSlowMotionFactory::FactoryCreateNew(UClass* Class, UObject* InParent, FName Name, EObjectFlags Flags, UObject* Context, FFeedbackContext* Warn)
-{
-	return NewObject<UKzSlowMotion>(InParent, Class, Name, Flags | RF_Transactional);
+	return NewObject<UKzTimeStop>(InParent, Class, Name, Flags | RF_Transactional);
 }

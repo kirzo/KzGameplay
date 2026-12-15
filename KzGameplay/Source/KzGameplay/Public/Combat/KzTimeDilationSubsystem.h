@@ -10,12 +10,12 @@
 #include "UObject/ObjectKey.h"
 #include "KzTimeDilationSubsystem.generated.h"
 
-class UKzSlowMotion;
 class UKzTimeStop;
 
 /**
- * Slows or freezes single actors for a while, such as both sides of a hit, or the whole world, such as a slow motion. Overlapping requests keep the
- * slowest, and the actor or the world gets its own dilation back once they all run out, whoever started them.
+ * Slows or freezes single actors for a while, such as both sides of a hit, or the whole world, such as a slow motion, which may spare some actors.
+ * Overlapping requests keep the slowest, and the actor or the world gets its own dilation back once they all run out, whoever started them. The timed
+ * Gameplay Effects of an actor it slows or spares count their time as the actor does.
  */
 UCLASS()
 class KZGAMEPLAY_API UKzTimeDilationSubsystem : public UTickableWorldSubsystem
@@ -27,23 +27,20 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Time Dilation")
 	void Dilate(AActor* Actor, float Dilation, float Duration);
 
-	/**
-	 * Holds Actor along Stop's curve, within its Time Dilation, for Duration of the world's time, after its delay. An ability with any of
-	 * CancelableBy lets go of it.
-	 */
-	void Hold(AActor* Actor, const UKzTimeStop& Stop, float Duration, const FGameplayTagContainer& CancelableBy = FGameplayTagContainer());
+	/** Holds Actor along Stop's curve, within its Time Dilation, for Duration of the world's time, after its delay. */
+	void Hold(AActor* Actor, const UKzTimeStop& Stop, float Duration);
 
 	/**
-	 * Slows the whole world along SlowMotion's curve, from its Time Dilation's Min at 0 to its Max at 1, for Duration of real time, after its delay, so
-	 * the slowdown does not stretch itself.
+	 * Slows the whole world along Stop's curve, within its Time Dilation, for Duration of real time, after its delay, so the slowdown does not stretch
+	 * itself. Spared keep their speed.
 	 */
-	void HoldWorld(const UKzSlowMotion& SlowMotion, float Duration);
+	void HoldWorld(const UKzTimeStop& Stop, float Duration, TConstArrayView<AActor*> Spared = {});
 
 	/** Slows the whole world to Dilation for as long as Source keeps it on Owner, such as an animation window on its mesh, until cleared. */
 	void SetWorldDilation(const UObject* Source, const UObject* Owner, float Dilation);
 	void ClearWorldDilation(const UObject* Source, const UObject* Owner);
 
-	/** Lets go of Actor's holds that an ability with AbilityTags cancels, as it activates. */
+	/** As an ability with AbilityTags activates, lets go of Actor's holds it cancels and spares Actor from the world's. */
 	void Cancel(AActor* Actor, const FGameplayTagContainer& AbilityTags);
 
 	/** The speed Curve gives at Time: Range's Min at 0 and its Max at 1, kept within them. Without keys, the Min. */
@@ -64,36 +61,50 @@ private:
 		float Duration = 0.0f;
 		float TimeLeft = 0.0f;
 
-		/** Until it runs out, the request holds nothing. */
+		/** Until it runs out, the request slows nothing. */
 		float DelayLeft = 0.0f;
 
 		FGameplayTagContainer CancelableBy;
+
+		/** The world's: who it leaves at their own speed. */
+		TArray<TWeakObjectPtr<AActor>> Spared;
 
 		float GetDilation() const;
 
 		/** Counts Delta off its delay, then off its time; false once over. */
 		bool Advance(float Delta);
+
+		bool Spares(const AActor* Actor) const;
+		bool IsCanceledBy(const FGameplayTagContainer& AbilityTags) const;
 	};
 
 	struct FDilated
 	{
 		/** The actor's own dilation, given back at the end. */
 		float BaseDilation = 1.0f;
+
+		/** What its own dilation was last multiplied by: under 1 held, over 1 spared. */
+		float Factor = 1.0f;
+
 		TArray<FRequest> Requests;
 	};
 
-	static FRequest MakeRequest(const UKzTimeStop& Stop, float Duration, const FFloatInterval& Range);
+	static FRequest MakeRequest(const UKzTimeStop& Stop, float Duration);
 
 	/** Counts Delta off each request, dropping those over. */
 	static void AdvanceRequests(TArray<FRequest>& Requests, float Delta);
 
+	/** Moves the start of Actor's timed Gameplay Effects by the time it lost or gained against the world over Delta at Factor. */
+	static void ShiftEffects(AActor& Actor, float Factor, float Delta);
+
+	FDilated& Track(AActor& Actor);
 	void AddRequest(AActor* Actor, FRequest&& Request);
 
-	/** Sets the actor's dilation to the slowest of its requests. */
-	static void Apply(AActor& Actor, const FDilated& Dilated);
+	/** The slowest of the world's requests and windows; for Actor, without those that spare it. */
+	float GetWorldDilation(const AActor* Actor = nullptr) const;
 
-	/** Sets the world's dilation to the slowest of its requests and windows, or gives back its own once there are none. */
-	void ApplyWorld();
+	/** Sets the world's dilation and every actor's, from its holds and what the world spares it, letting go of those with neither. */
+	void Refresh();
 
 	TMap<TWeakObjectPtr<AActor>, FDilated> Actors;
 

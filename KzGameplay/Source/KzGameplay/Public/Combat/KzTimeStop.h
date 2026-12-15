@@ -11,8 +11,23 @@
 
 class AActor;
 
-/** Time stopped by a hit, for attacks to share: how long, how it lets go, when it starts, and whether each impact sets it off again. */
-UCLASS(Abstract, BlueprintType)
+/** Who a Hit Stop held, before Affects took its place: only to load what was saved with it. */
+UENUM()
+enum class EKzHitStopScope : uint8
+{
+	InstigatorAndReceiver,
+	Receiver,
+	Instigator,
+
+	/** Nothing saved, nothing to carry over. */
+	Unset
+};
+
+/**
+ * Time stopped or slowed by a hit, for attacks to share: who it slows, how long, how it lets go, when it starts, and whether each impact sets it off
+ * again.
+ */
+UCLASS(BlueprintType, meta = (DisplayName = "Time Stop"))
 class KZGAMEPLAY_API UKzTimeStop : public UDataAsset
 {
 	GENERATED_BODY()
@@ -37,79 +52,93 @@ public:
 	/** Every impact of an attack sets it off. Off, only the attack's first impact does, with all it hits in that instant. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Time Stop")
 	bool bRepeatInAttack = true;
-};
 
-/** Who a Hit Stop holds. */
-UENUM(BlueprintType)
-enum class EKzHitStopScope : uint8
-{
-	InstigatorAndReceiver UMETA(DisplayName = "Instigator And Receiver"),
+	/** Who dealt the hit. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Affects", meta = (DisplayName = "Instigator"))
+	bool bAffectsInstigator = true;
 
-	/** Only who takes the hit, such as from a projectile. */
-	Receiver,
-
-	/** Only who dealt it, such as a parried attacker. */
-	Instigator
-};
-
-/** Freezes or slows those on either side of a hit, while the rest of the world goes on. */
-UCLASS(BlueprintType, meta = (DisplayName = "Hit Stop"))
-class KZGAMEPLAY_API UKzHitStop : public UKzTimeStop
-{
-	GENERATED_BODY()
-
-public:
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hit Stop")
-	EKzHitStopScope Scope = EKzHitStopScope::InstigatorAndReceiver;
+	/** Who took it. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Affects", meta = (DisplayName = "Receivers"))
+	bool bAffectsReceivers = true;
 
 	/**
-	 * Abilities with any of these among their Asset Tags let go of whoever activates them, such as Ability.Kind.Defense for a dodge out of it; the other
-	 * side stays held. Empty, nothing does.
+	 * The rest of the game, the camera and the interface aside. On, the whole world slows down, counting real time so the slowdown does not stretch
+	 * itself, and an Instigator or Receivers left out keep their speed. Off, only those above are held, counting the world's time.
 	 */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Hit Stop")
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Affects", meta = (DisplayName = "Everyone Else"))
+	bool bAffectsEveryoneElse = false;
+
+	/**
+	 * Abilities with any of these among their Asset Tags let go of whoever activates them, such as Ability.Kind.Defense for a dodge out of it, while
+	 * the rest stay slowed. Empty, nothing does.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Affects")
 	FGameplayTagContainer CancelableBy;
 
-	/** Holds Instigator and Receivers, as Scope says, for InDuration. */
+	/** Slows Instigator, Receivers and the rest of the world as Affects says, for InDuration. */
 	void Apply(AActor* Instigator, TConstArrayView<AActor*> Receivers, float InDuration) const;
+
+	virtual void PostLoad() override;
+
+private:
+	UPROPERTY()
+	EKzHitStopScope Scope_DEPRECATED = EKzHitStopScope::Unset;
 };
 
-/** Slows the whole game down, the camera aside. */
-UCLASS(BlueprintType, meta = (DisplayName = "Slow Motion"))
+/** What a Slow Motion asset was: a Time Stop over everyone. Kept so they load with the defaults they were saved against; create Time Stops instead. */
+UCLASS(HideDropdown, meta = (DisplayName = "Slow Motion (Old)"))
 class KZGAMEPLAY_API UKzSlowMotion : public UKzTimeStop
 {
 	GENERATED_BODY()
 
 public:
 	UKzSlowMotion();
-
-	/** Slows WorldContext's world for InDuration of real time. */
-	void Apply(const UObject* WorldContext, float InDuration) const;
 };
 
-/** The Hit Stop and the Slow Motion a hit sets off, each with its own duration if it overrides the asset's. */
+/** The Time Stop a hit sets off, with its own duration if it overrides the asset's. */
 USTRUCT(BlueprintType)
 struct KZGAMEPLAY_API FKzTimeStops
 {
 	GENERATED_BODY()
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Time Stop", meta = (DisplayThumbnail = "false"))
-	TObjectPtr<const UKzHitStop> HitStop;
+	TObjectPtr<const UKzTimeStop> TimeStop;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Time Stop", meta = (InlineEditConditionToggle))
-	bool bOverrideHitStopDuration = false;
+	bool bOverrideDuration = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Time Stop", meta = (EditCondition = "bOverrideHitStopDuration", ClampMin = "0", Units = "Seconds"))
-	float HitStopDuration = 0.1f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Time Stop", meta = (EditCondition = "bOverrideDuration", ClampMin = "0", Units = "Seconds"))
+	float Duration = 0.1f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Time Stop", meta = (DisplayThumbnail = "false"))
-	TObjectPtr<const UKzSlowMotion> SlowMotion;
+	float GetDuration() const { return bOverrideDuration ? Duration : TimeStop ? TimeStop->Duration : 0.0f; }
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Time Stop", meta = (InlineEditConditionToggle))
-	bool bOverrideSlowMotionDuration = false;
+	void PostSerialize(const FArchive& Ar);
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Time Stop", meta = (EditCondition = "bOverrideSlowMotionDuration", ClampMin = "0", Units = "Seconds"))
-	float SlowMotionDuration = 0.5f;
+private:
+	UPROPERTY()
+	TObjectPtr<const UKzTimeStop> HitStop_DEPRECATED;
 
-	float GetHitStopDuration() const { return bOverrideHitStopDuration ? HitStopDuration : HitStop ? HitStop->Duration : 0.0f; }
-	float GetSlowMotionDuration() const { return bOverrideSlowMotionDuration ? SlowMotionDuration : SlowMotion ? SlowMotion->Duration : 0.0f; }
+	UPROPERTY()
+	bool bOverrideHitStopDuration_DEPRECATED = false;
+
+	UPROPERTY()
+	float HitStopDuration_DEPRECATED = 0.1f;
+
+	UPROPERTY()
+	TObjectPtr<const UKzTimeStop> SlowMotion_DEPRECATED;
+
+	UPROPERTY()
+	bool bOverrideSlowMotionDuration_DEPRECATED = false;
+
+	UPROPERTY()
+	float SlowMotionDuration_DEPRECATED = 0.5f;
+};
+
+template<>
+struct TStructOpsTypeTraits<FKzTimeStops> : public TStructOpsTypeTraitsBase2<FKzTimeStops>
+{
+	enum
+	{
+		WithPostSerialize = true
+	};
 };

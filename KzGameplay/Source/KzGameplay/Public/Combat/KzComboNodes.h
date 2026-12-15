@@ -235,11 +235,11 @@ struct KZGAMEPLAY_API FKzComboNode_Attack : public FKzComboNode
 	UPROPERTY(EditAnywhere, Category = "Targeting", meta = (EditCondition = "bOverrideTargetShape", EditConditionHides))
 	FKzShapeInstance TargetShape = FKzShapeInstance::Make<FKzWedge>();
 
-	/** How attacker and target freeze, and the whole game slows down, when it hits. */
+	/** How time stops when it hits, the attacker being the Instigator and those it hits the Receivers. */
 	UPROPERTY(EditAnywhere, Category = "Time Stop")
 	FKzTimeStops OnHit;
 
-	/** When it kills anyone it hits in that instant, each one set here takes the place of On Hit's; the others, On Hit's still play. */
+	/** When it kills anyone it hits in that instant, this one, if set, takes On Hit's place. */
 	UPROPERTY(EditAnywhere, Category = "Time Stop")
 	FKzTimeStops OnKill;
 

@@ -159,11 +159,11 @@ Inside the core plugin:
 - **`UKzCombatSettings`** (**Project Settings → Plugins → Kz Combat**): friendly fire, the hit directions attacks pick by `HitDirection.*` tag, how hits shake meshes, and the default combat config.
 - **`UKzGameplayCueNotify_Burst`** (*Kz Burst*): a GCN Burst that can also shake the mesh of the actor it plays on, such as a body taking a hit (`UKzMeshShakeSubsystem`), and turn its decal to where the instigator faces.
 
-### Hit Stop & Slow Motion
+### Time Stop
 
-- **`UKzHitStop`** and **`UKzSlowMotion`** (data assets, `UKzTimeStop`): how long, along which curve and between which speeds (Time Dilation, frozen to normal by default), after which delay, and whether each impact sets them off again. A hit stop freezes or slows the instigator, the receiver or both while the world goes on; a slow motion slows the whole game, the camera aside.
-- Set per attack on hit and on kill (`FKzTimeStops`, with optional duration overrides), per Defense item on block and parry, or with a *Slow Motion Window*.
-- **`UKzTimeDilationSubsystem`**: overlapping requests keep the slowest, and each actor or the world gets its own dilation back once they all run out.
+- **`UKzTimeStop`** (data asset): how long, along which curve and between which speeds (Time Dilation, frozen to normal by default), after which delay, and whether each impact sets it off again. **Affects** picks who slows down: the Instigator, the Receivers and Everyone Else, in any mix. Without Everyone Else it holds those picked while the world goes on; with it, the whole game slows down, the camera aside, and those left out keep their speed. **Cancelable By** lets go of whoever activates a matching ability.
+- Set per attack on hit and on kill (`FKzTimeStops`, with an optional duration override), per Defense item on block and parry, or with a *Slow Motion Window*.
+- **`UKzTimeDilationSubsystem`**: overlapping requests keep the slowest, and each actor or the world gets its own dilation back once they all run out. The timed Gameplay Effects of an actor it slows or spares count their time as the actor does.
 
 ### Sense & Targeting
 

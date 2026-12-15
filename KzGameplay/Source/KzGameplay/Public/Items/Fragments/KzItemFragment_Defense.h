@@ -80,9 +80,9 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Block", meta = (Categories = "GameplayCue", EditCondition = "BrokenTime > 0", EditConditionHides))
 	FGameplayTag GuardRestoredCue;
 
-	/** How holder and attacker freeze when it blocks; none, they don't. */
+	/** How time stops when it blocks, the attacker being the Instigator and the holder the Receiver; none, it doesn't. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Block")
-	TObjectPtr<const UKzHitStop> BlockHitStop;
+	TObjectPtr<const UKzTimeStop> BlockHitStop;
 
 	/** How wide in front of its holder it parries; zero does not parry. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Parry", meta = (ClampMin = "0", ClampMax = "360", Units = "Degrees"))
@@ -95,7 +95,7 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Parry", meta = (Categories = "GameplayCue"))
 	FGameplayTag ParryCue;
 
-	/** The instant it parries: a Hit Stop holds only those its Scope says, a Slow Motion the whole game. */
+	/** The instant it parries, the attacker being the Instigator and the holder the Receiver. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Parry")
 	FKzTimeStops OnParry;
 

@@ -262,17 +262,16 @@ namespace
 		{
 			AddChip(FText::FromName(Tag.GetTagLeafName()));
 		}
-		auto AddTimeStopChip = [&AddChip](const FText& Format, const UKzTimeStop* Stop, float Duration)
+		auto AddTimeStopChip = [&AddChip](const FText& Format, const FKzTimeStops& Stops)
 		{
-			if (Stop && Duration > 0.0f)
+			const float Duration = Stops.GetDuration();
+			if (Stops.TimeStop && Duration > 0.0f)
 			{
-				AddChip(FText::Format(Format, FText::AsNumber(Duration)), ChipTextColor, FText::FromString(Stop->GetName()));
+				AddChip(FText::Format(Format, FText::AsNumber(Duration)), ChipTextColor, FText::FromString(Stops.TimeStop->GetName()));
 			}
 		};
-		AddTimeStopChip(LOCTEXT("HitStop", "Hit stop {0} s"), Attack->OnHit.HitStop, Attack->OnHit.GetHitStopDuration());
-		AddTimeStopChip(LOCTEXT("SlowMotion", "Slow motion {0} s"), Attack->OnHit.SlowMotion, Attack->OnHit.GetSlowMotionDuration());
-		AddTimeStopChip(LOCTEXT("KillHitStop", "Kill: hit stop {0} s"), Attack->OnKill.HitStop, Attack->OnKill.GetHitStopDuration());
-		AddTimeStopChip(LOCTEXT("KillSlowMotion", "Kill: slow motion {0} s"), Attack->OnKill.SlowMotion, Attack->OnKill.GetSlowMotionDuration());
+		AddTimeStopChip(LOCTEXT("TimeStop", "Time stop {0} s"), Attack->OnHit);
+		AddTimeStopChip(LOCTEXT("KillTimeStop", "Kill: time stop {0} s"), Attack->OnKill);
 		if (!Attack->bFaceTarget)
 		{
 			AddChip(LOCTEXT("NoFacing", "No turning"), ChipTextColor, LOCTEXT("NoFacingTip", "It does not turn to its target."));

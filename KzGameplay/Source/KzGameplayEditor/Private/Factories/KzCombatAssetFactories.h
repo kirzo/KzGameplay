@@ -40,23 +40,12 @@ public:
 };
 
 UCLASS()
-class UKzHitStopFactory : public UFactory
+class UKzTimeStopFactory : public UFactory
 {
 	GENERATED_BODY()
 
 public:
-	UKzHitStopFactory();
-
-	virtual UObject* FactoryCreateNew(UClass* Class, UObject* InParent, FName Name, EObjectFlags Flags, UObject* Context, FFeedbackContext* Warn) override;
-};
-
-UCLASS()
-class UKzSlowMotionFactory : public UFactory
-{
-	GENERATED_BODY()
-
-public:
-	UKzSlowMotionFactory();
+	UKzTimeStopFactory();
 
 	virtual UObject* FactoryCreateNew(UClass* Class, UObject* InParent, FName Name, EObjectFlags Flags, UObject* Context, FFeedbackContext* Warn) override;
 };
