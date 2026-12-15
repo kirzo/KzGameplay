@@ -167,6 +167,10 @@ struct KZGAMEPLAY_API FKzComboHit
 	UPROPERTY(BlueprintReadOnly, Category = "Combo")
 	FGameplayTag Reaction;
 
+	/** What the attacker gets if it is blocked: its Hit Window's own Blocked Reaction, or else the project's. None, nothing. */
+	UPROPERTY(BlueprintReadOnly, Category = "Combo")
+	FGameplayTag BlockedReaction;
+
 	/** The attack's and its Hit Window's. */
 	UPROPERTY(BlueprintReadOnly, Category = "Combo")
 	FGameplayTagContainer AttackTags;

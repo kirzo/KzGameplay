@@ -44,6 +44,14 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Hit Window", meta = (ClampMin = "0", EditCondition = "bOwnGuardDamage", EditConditionHides))
 	float GuardDamage = 1.0f;
 
+	/** When this hit is blocked, the attacker gets this hit's own Blocked Reaction rather than the project's, in Kz Combat. */
+	UPROPERTY(EditAnywhere, Category = "Hit Window")
+	bool bOwnBlockedReaction = false;
+
+	/** What the attacker gets when this hit is blocked, such as Reaction.Blocked to bounce off. None: it doesn't react, and its attack plays out. */
+	UPROPERTY(EditAnywhere, Category = "Hit Window", meta = (Categories = "Reaction", EditCondition = "bOwnBlockedReaction", EditConditionHides))
+	FGameplayTag BlockedReaction;
+
 	/** Sent with this hit along with the attack's, for defenses and reactions: Attack.Unblockable, Attack.Undodgeable, Attack.GuardBreak. */
 	UPROPERTY(EditAnywhere, Category = "Hit Window", meta = (Categories = "Attack"))
 	FGameplayTagContainer AttackTags;

@@ -40,6 +40,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Hits")
 	bool bFriendlyFire = false;
 
+	/** What an attacker gets when its hit is blocked, such as Reaction.Blocked to bounce off. None: it doesn't react, and its attack plays out. A Hit Window may send its own. */
+	UPROPERTY(Config, EditAnywhere, Category = "Hits", meta = (Categories = "Reaction"))
+	FGameplayTag BlockedReaction;
+
 	/**
 	 * The ways a blow can travel that Hit Windows pick by tag, in the hit's frame: X along the ground from the attacker to the target, Y to the
 	 * attacker's right of that line, Z up. Only the direction counts, so (1, -0.2, 0) pushes mostly away and a little to the attacker's left.

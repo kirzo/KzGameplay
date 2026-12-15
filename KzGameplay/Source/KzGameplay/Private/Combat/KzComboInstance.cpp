@@ -9,6 +9,7 @@
 #include "Combat/KzCombatDebug.h"
 #include "Combat/KzCombatLibrary.h"
 #include "Combat/KzCombatNotifies.h"
+#include "Combat/KzCombatSettings.h"
 #include "Combat/KzCombatTags.h"
 #include "Combat/KzComboGraph.h"
 #include "Combat/KzComboNodes.h"
@@ -370,6 +371,7 @@ void UKzComboInstance::SweepHitboxes()
 	Template.DamageMultiplier = Attack->DamageMultiplier * (Window ? Window->DamageMultiplier : 1.0f);
 	Template.GuardDamage = Window && Window->bOwnGuardDamage ? Window->GuardDamage : Context.BaseDamage * Template.DamageMultiplier;
 	Template.Reaction = Window ? Window->Reaction : FGameplayTag();
+	Template.BlockedReaction = Window && Window->bOwnBlockedReaction ? Window->BlockedReaction : UKzCombatSettings::Get()->BlockedReaction;
 	Template.AttackTags = Attack->AttackTags;
 	if (Window)
 	{
