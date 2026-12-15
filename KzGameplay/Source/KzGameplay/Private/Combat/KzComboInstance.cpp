@@ -686,9 +686,9 @@ void UKzComboInstance::StopTime(const FKzComboNode_Attack& Attack, int32 AttackP
 		}
 		case EKzHitResult::Blocked:
 		case EKzHitResult::GuardBroken:
-			if (Defense && Defense->BlockHitStop)
+			if (Defense)
 			{
-				Fire(Defense->BlockHitStop, Defense->BlockHitStop->Duration, MakeArrayView(&HitActor, 1));
+				Fire(Defense->OnBlock.TimeStop, Defense->OnBlock.GetDuration(), MakeArrayView(&HitActor, 1));
 			}
 			break;
 		case EKzHitResult::Parried:

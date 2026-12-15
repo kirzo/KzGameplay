@@ -85,29 +85,19 @@ private:
 	EKzHitStopScope Scope_DEPRECATED = EKzHitStopScope::Unset;
 };
 
-/** What a Slow Motion asset was: a Time Stop over everyone. Kept so they load with the defaults they were saved against; create Time Stops instead. */
-UCLASS(HideDropdown, meta = (DisplayName = "Slow Motion (Old)"))
-class KZGAMEPLAY_API UKzSlowMotion : public UKzTimeStop
-{
-	GENERATED_BODY()
-
-public:
-	UKzSlowMotion();
-};
-
 /** The Time Stop a hit sets off, with its own duration if it overrides the asset's. */
 USTRUCT(BlueprintType)
 struct KZGAMEPLAY_API FKzTimeStops
 {
 	GENERATED_BODY()
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Time Stop", meta = (DisplayThumbnail = "false"))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Time Stop")
 	TObjectPtr<const UKzTimeStop> TimeStop;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Time Stop", meta = (InlineEditConditionToggle))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Time Stop")
 	bool bOverrideDuration = false;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Time Stop", meta = (EditCondition = "bOverrideDuration", ClampMin = "0", Units = "Seconds"))
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Time Stop", meta = (ClampMin = "0", Units = "Seconds"))
 	float Duration = 0.1f;
 
 	float GetDuration() const { return bOverrideDuration ? Duration : TimeStop ? TimeStop->Duration : 0.0f; }

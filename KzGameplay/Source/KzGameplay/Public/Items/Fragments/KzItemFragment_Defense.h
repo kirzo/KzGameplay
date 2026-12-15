@@ -80,9 +80,9 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Block", meta = (Categories = "GameplayCue", EditCondition = "BrokenTime > 0", EditConditionHides))
 	FGameplayTag GuardRestoredCue;
 
-	/** How time stops when it blocks, the attacker being the Instigator and the holder the Receiver; none, it doesn't. */
+	/** The instant it blocks, the attacker being the Instigator and the holder the Receiver. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Block")
-	TObjectPtr<const UKzTimeStop> BlockHitStop;
+	FKzTimeStops OnBlock;
 
 	/** How wide in front of its holder it parries; zero does not parry. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Parry", meta = (ClampMin = "0", ClampMax = "360", Units = "Degrees"))
@@ -101,4 +101,9 @@ public:
 
 	virtual void GetRequiredFragments(TArray<TSubclassOf<UKzItemFragment>>& OutRequired) const override;
 	virtual void GetEquippedTags(FGameplayTagContainer& OutTags) const override;
+	virtual void PostLoad() override;
+
+private:
+	UPROPERTY()
+	TObjectPtr<const UKzTimeStop> BlockHitStop_DEPRECATED;
 };

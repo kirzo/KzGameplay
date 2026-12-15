@@ -208,7 +208,7 @@ private:
 	void SetWarp(const UKzAnimationNotifyState* Notify, float Duration);
 
 	/**
-	 * Stops time for an impact, the hits of one sweep: the attack's Hit Stop and Slow Motion, On Kill's if any of them died, and the defending items'.
+	 * Stops time for an impact, the hits of one sweep: the attack's Time Stop, On Kill's if any of them died, and the defending items'.
 	 * Those off Repeat In Attack only on the first impact of the attack AttackPlay counts.
 	 */
 	void StopTime(const FKzComboNode_Attack& Attack, int32 AttackPlay, TConstArrayView<FKzComboHit> Impact);

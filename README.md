@@ -31,7 +31,7 @@
   - [Animation](#animation)
   - [Combos](#combos)
   - [Hits & Defense](#hits--defense)
-  - [Hit Stop & Slow Motion](#hit-stop--slow-motion)
+  - [Time Stop](#time-stop)
   - [Sense & Targeting](#sense--targeting)
   - [Factions](#factions)
   - [AI](#ai)
@@ -162,7 +162,7 @@ Inside the core plugin:
 ### Time Stop
 
 - **`UKzTimeStop`** (data asset): how long, along which curve and between which speeds (Time Dilation, frozen to normal by default), after which delay, and whether each impact sets it off again. **Affects** picks who slows down: the Instigator, the Receivers and Everyone Else, in any mix. Without Everyone Else it holds those picked while the world goes on; with it, the whole game slows down, the camera aside, and those left out keep their speed. **Cancelable By** lets go of whoever activates a matching ability.
-- Set per attack on hit and on kill (`FKzTimeStops`, with an optional duration override), per Defense item on block and parry, or with a *Slow Motion Window*.
+- Set per attack on hit and on kill, and per Defense item on block and parry (`FKzTimeStops`, with an optional duration override shown beside the asset), or with a *Slow Motion Window*.
 - **`UKzTimeDilationSubsystem`**: overlapping requests keep the slowest, and each actor or the world gets its own dilation back once they all run out. The timed Gameplay Effects of an actor it slows or spares count their time as the actor does.
 
 ### Sense & Targeting
@@ -251,7 +251,7 @@ Facts are gameplay tags with a count, kept and saved by KzLib's `UKzFactSubsyste
 
 ### Editor Tooling
 
-- **Content Browser**, under **KzLib**: *Gameplay* (Item, Equipment Layout, Capability Set), *Input* (Input Profile), *Combat* (Combo, Combat Config, Attack Set, Engagement Config, Hit Stop, Slow Motion), *Camera* (Camera Profile) and *Lighting* (Lighting Profile). Items, layouts, input profiles and capability sets open in KzLib's array asset editor, which shows layouts and capability sets with their inherited rows.
+- **Content Browser**, under **KzLib**: *Gameplay* (Item, Equipment Layout, Capability Set), *Input* (Input Profile), *Combat* (Combo, Combat Config, Attack Set, Engagement Config, Time Stop), *Camera* (Camera Profile) and *Lighting* (Lighting Profile). Items, layouts, input profiles and capability sets open in KzLib's array asset editor, which shows layouts and capability sets with their inherited rows.
 - **Combo editor**: the graph next to a viewport that plays the selected attack on a preview character holding a preview item, with its hitboxes (movable with a gizmo) and the trail they sweep, a timeline with the windows as bands, and a combo mode that chains the attacks from an Entry. Dropping an animation on the graph makes an attack that plays it.
 - **Placement**: dropping an item definition in a level places its world actor.
 - **Validators** for item definitions, input profiles and capability sets; **component visualizers** for engagement, spawn and encounter components; **details customizations** for hit directions, animation times, anim property mappings, faction settings and the lighting rig; the **Lighting track editor** for Sequencer.

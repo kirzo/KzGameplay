@@ -56,13 +56,6 @@ void UKzTimeStop::PostLoad()
 	}
 }
 
-UKzSlowMotion::UKzSlowMotion()
-{
-	Duration = 0.5f;
-	bRepeatInAttack = false;
-	bAffectsEveryoneElse = true;
-}
-
 void FKzTimeStops::PostSerialize(const FArchive& Ar)
 {
 	// Saved with a Hit Stop and a Slow Motion side by side: the one it had, the Hit Stop if both

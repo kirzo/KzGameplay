@@ -10,6 +10,7 @@
 #include "Customizations/KzFactionSettingsCustomization.h"
 #include "Customizations/KzHitDirectionCustomization.h"
 #include "Customizations/KzAnimTimeCustomization.h"
+#include "Customizations/KzTimeStopsCustomization.h"
 #include "Customizations/KzLightingRigCustomization.h"
 #include "Customizations/KzAnimPropertyMappingCustomization.h"
 #include "Customizations/KzGameplayTagPropertyMappingCustomization.h"
@@ -209,6 +210,7 @@ void FKzGameplayEditorModule::OnStartupModule()
 	LightingTrackEditorHandle = SequencerModule.RegisterTrackEditor(FOnCreateTrackEditor::CreateStatic(&FKzLightingTrackEditor::CreateTrackEditor));
 	RegisterPropertyLayout<FKzHitDirection, FKzHitDirectionCustomization>();
 	RegisterPropertyLayout<FKzAnimTime, FKzAnimTimeCustomization>();
+	RegisterPropertyLayout<FKzTimeStops, FKzTimeStopsCustomization>();
 	RegisterPropertyLayout<FKzAnimPropertyMapping, FKzAnimPropertyMappingCustomization>();
 	RegisterPropertyLayout<FKzAnimDatabaseMapping, FKzAnimDatabaseMappingCustomization>();
 

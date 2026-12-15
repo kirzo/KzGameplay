@@ -20,3 +20,18 @@ void UKzItemFragment_Defense::GetEquippedTags(FGameplayTagContainer& OutTags) co
 		OutTags.AddTag(KzTags::Combat::Equipment_Defense_Parry);
 	}
 }
+
+void UKzItemFragment_Defense::PostLoad()
+{
+	Super::PostLoad();
+
+	// Saved as a bare Block Hit Stop, with the asset's duration
+	if (BlockHitStop_DEPRECATED)
+	{
+		if (!OnBlock.TimeStop)
+		{
+			OnBlock.TimeStop = BlockHitStop_DEPRECATED;
+		}
+		BlockHitStop_DEPRECATED = nullptr;
+	}
+}
