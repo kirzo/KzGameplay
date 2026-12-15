@@ -39,9 +39,10 @@ enum class EKzParryOn : uint8
 /**
  * Raises a guard while its input is held: State.Blocking, and State.Parrying for the Defense item's Parry Window, from when Parry On says. Both are its
  * own, since they come and go while it runs, so neither belongs in Activation Owned Tags. A parried hit applies Parry Effect and plays Parry Animation facing the attacker, which
- * cuts the guard coming down, and its Cancel Windows open the guard: what State.Blocking holds back, such as an attack, may start then, and ends the
- * block. If the parry plays out with the input held, the guard is up. Let go, the guard comes down through Lower Animation and Lower Time, as Lower
- * Time Mode says, and can't be raised again meanwhile, so pressing over and over doesn't parry every time. It also keeps how worn the guard is, against the Guard of the Defense item,
+ * cuts the guard coming down; Cancelable By may cut it only inside its Cancel Windows, which also open the guard, and what starts then ends the block.
+ * If the parry plays out with the input held, the guard is up. Let go, the guard comes down through Lower Animation and Lower Time, as Lower Time Mode
+ * says, and can't be raised again meanwhile, nor for what was left of Lower Time when something cut the block, such as an attack, so neither pressing
+ * over and over nor attacking in between parries every time. It also keeps how worn the guard is, against the Guard of the Defense item,
  * which comes back as that item's Guard Recovery says, on the Kz Ability System Component, which replicates it; the item's Wear Parameter shows it.
  * Once broken, it can't be raised again for the item's Broken Time.
  */
@@ -99,6 +100,10 @@ protected:
 	 */
 	UPROPERTY(EditDefaultsOnly, Instanced, Category = "Parry")
 	TObjectPtr<UKzAnimationSource> ParryAnimation;
+
+	/** Abilities that may cut Parry Animation only inside its Cancel Windows, such as an attack. */
+	UPROPERTY(EditDefaultsOnly, Category = "Parry")
+	FGameplayTagContainer CancelableBy;
 
 	/** Applied to the avatar on a parry, with or without Parry Animation, such as State.Invulnerable for a while. */
 	UPROPERTY(EditDefaultsOnly, Category = "Parry")
@@ -166,6 +171,9 @@ private:
 	bool bRaised = false;
 	/** Lower Time is over, while a parry window keeps it running. */
 	bool bLowered = false;
+
+	/** World time until the guard may be raised again, after something cut the block before Lower Time was over. */
+	double LockedUntil = 0.0;
 
 	bool bBlocking = false;
 	bool bParrying = false;

@@ -174,6 +174,12 @@ bool UKzGameplayAbility_Block::CanActivateAbility(const FGameplayAbilitySpecHand
 	{
 		return false;
 	}
+	// GAS asks the instance, which keeps the lock
+	const UWorld* World = ActorInfo && ActorInfo->AvatarActor.IsValid() ? ActorInfo->AvatarActor->GetWorld() : nullptr;
+	if (World && World->GetTimeSeconds() < LockedUntil)
+	{
+		return false;
+	}
 	return Super::CanActivateAbility(Handle, ActorInfo, SourceTags, TargetTags, OptionalRelevantTags);
 }
 
@@ -333,8 +339,15 @@ void UKzGameplayAbility_Block::EndAbility(const FGameplayAbilitySpecHandle Handl
 	const AActor* Avatar = GetAvatarActorFromActorInfo();
 	if (UWorld* World = Avatar ? Avatar->GetWorld() : nullptr)
 	{
-		World->GetTimerManager().ClearTimer(ParryTimer);
-		World->GetTimerManager().ClearTimer(LowerTimer);
+		// Cut before Lower Time was over, such as by an attack: what is left of it still keeps the guard down
+		FTimerManager& Timers = World->GetTimerManager();
+		if (!bLowered && (bRaised || ParryPlay || LowerPlay || Timers.IsTimerActive(LowerTimer)))
+		{
+			const float Left = Timers.IsTimerActive(LowerTimer) ? Timers.GetTimerRemaining(LowerTimer) : LowerTime.ToSeconds(nullptr);
+			LockedUntil = World->GetTimeSeconds() + Left;
+		}
+		Timers.ClearTimer(ParryTimer);
+		Timers.ClearTimer(LowerTimer);
 	}
 	if (bRaised)
 	{
@@ -422,6 +435,7 @@ void UKzGameplayAbility_Block::OnParry(FGameplayEventData Payload)
 	}
 	CutLower();
 	CancelWindows = 0;
+	SetCancelBlocked(CancelableBy, true);
 	ParryPlay->OnNotify.AddUObject(this, &UKzGameplayAbility_Block::OnParryNotify);
 	ParryPlay->OnBlendOut.AddUObject(this, &UKzGameplayAbility_Block::FinishParry);
 	ParryPlay->OnEnded.AddWeakLambda(this, [this](bool) { FinishParry(); });
@@ -448,6 +462,7 @@ void UKzGameplayAbility_Block::OnParryNotify(const UKzAnimationNotifyState* Noti
 
 	CancelWindows = FMath::Max(CancelWindows + (bBegin ? 1 : -1), 0);
 	SetBlocking(CancelWindows == 0 && bRaised && IsHeld());
+	SetCancelBlocked(CancelableBy, CancelWindows == 0);
 
 	// Last, since what it lets in may end this ability right here
 	if (bBegin)
@@ -502,6 +517,7 @@ void UKzGameplayAbility_Block::StopParry(bool bStop)
 		ParryPlay.Reset();
 	}
 	CancelWindows = 0;
+	SetCancelBlocked(CancelableBy, false);
 
 	if (UKzInputHandlerComponent* InputHandler = IgnoredInput.Get())
 	{
