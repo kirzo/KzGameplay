@@ -220,11 +220,8 @@ void UKzTimeDilationSubsystem::Tick(float DeltaTime)
 
 	if (!WorldRequests.IsEmpty())
 	{
-		// DeltaTime comes slowed by the world's dilation: undone, the world's own requests last their real time
-		const AWorldSettings* WorldSettings = GetWorld() ? GetWorld()->GetWorldSettings(false, false) : nullptr;
-		const float WorldDilation = WorldSettings ? WorldSettings->GetEffectiveTimeDilation() : 1.0f;
-		const float RealDelta = WorldDilation > UE_SMALL_NUMBER ? DeltaTime / WorldDilation : DeltaTime;
-		AdvanceRequests(WorldRequests, RealDelta);
+		// Real time: dividing DeltaTime by the dilation breaks on a frame that changes it, such as the one a slow motion starts in
+		AdvanceRequests(WorldRequests, GetWorld()->GetTime().GetDeltaRealTimeSeconds());
 		ApplyWorld();
 	}
 }
