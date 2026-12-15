@@ -49,6 +49,9 @@ enum class EKzCameraStage : uint8
 	/** Turns the camera from where it is aimed. */
 	Rotation,
 
+	/** Moves and turns the camera toward a point once it is placed and aimed, so no Aim undoes it; the view the stages before see stays still. */
+	Push,
+
 	/** Shakes the camera once it is placed and aimed; the view the stages before see stays still. */
 	Shake,
 

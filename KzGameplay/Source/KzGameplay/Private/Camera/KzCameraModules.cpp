@@ -703,13 +703,23 @@ FKzCameraPose UKzCameraModule_PositionOffset::Evaluate_Implementation(const FKzC
 
 UKzCameraModule_Push::UKzCameraModule_Push()
 {
-	Stage = EKzCameraStage::Offset;
+	Stage = EKzCameraStage::Push;
 }
 
 FKzCameraPose UKzCameraModule_Push::Evaluate_Implementation(const FKzCameraContext& Context, const FKzCameraPose& Pose)
 {
+	const FVector Point = Toward == EKzCameraPushToward::Target ? Context.TargetLocation : Pose.Focus;
 	FKzCameraPose Result = Pose;
-	Result.Location += (Pose.Focus - Pose.Location) * (Amount / 100.0f);
+	Result.Location += (Point - Pose.Location) * (Amount / 100.0f);
+
+	// The shortest turn toward the point, which keeps the roll
+	const FVector ToPoint = (Point - Result.Location).GetSafeNormal();
+	if (Turn > 0.0f && !ToPoint.IsZero())
+	{
+		const FQuat Rotation = Pose.Rotation.Quaternion();
+		const FQuat FullTurn = FQuat::FindBetweenNormals(Rotation.GetForwardVector(), ToPoint);
+		Result.Rotation = (FQuat::Slerp(FQuat::Identity, FullTurn, Turn / 100.0f) * Rotation).Rotator();
+	}
 	return Result;
 }
 

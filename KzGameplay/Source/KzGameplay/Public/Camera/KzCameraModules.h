@@ -67,6 +67,16 @@ enum class EKzCameraLookAt : uint8
 };
 
 UENUM(BlueprintType)
+enum class EKzCameraPushToward : uint8
+{
+	/** The focus: the target as the focus stages leave it, smoothed and led. */
+	Focus,
+
+	/** The rig's target where it is this frame, which may be off the middle of the screen. */
+	Target
+};
+
+UENUM(BlueprintType)
 enum class EKzCameraRotationBase : uint8
 {
 	/** Where the camera points hanging from its anchor, before aiming. */
@@ -331,7 +341,8 @@ protected:
 };
 
 /**
- * Moves the camera along its line to the focus by a share of the distance, so the focus keeps its place on screen and grows.
+ * Moves the camera along its line to the focus or the target by a share of the distance, so that point keeps its place on screen and grows,
+ * and can turn it toward the point. It works on the aimed camera, so a Look At doesn't undo the turn.
  * A share suits any camera, near or far, and being its own kind it replaces none of theirs: an impulse can push in on a hit.
  */
 UCLASS(meta = (DisplayName = "Push"))
@@ -342,9 +353,17 @@ class KZGAMEPLAY_API UKzCameraModule_Push : public UKzCameraModule
 public:
 	UKzCameraModule_Push();
 
-	/** How much of the distance to the focus the camera moves in; negative pulls it back. */
+	/** The point it moves toward and turns to. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Push")
+	EKzCameraPushToward Toward = EKzCameraPushToward::Focus;
+
+	/** How much of the distance to the point the camera moves in; negative pulls it back. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Push", meta = (ClampMax = "90", UIMin = "-100", Units = "Percent"))
 	float Amount = 25.0f;
+
+	/** How much it turns to face the point: 0 doesn't turn it, 100 puts the point in the middle of the screen. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Push", meta = (ClampMin = "0", ClampMax = "100", Units = "Percent"))
+	float Turn = 0.0f;
 
 protected:
 	virtual FKzCameraPose Evaluate_Implementation(const FKzCameraContext& Context, const FKzCameraPose& Pose) override;
