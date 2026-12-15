@@ -237,6 +237,19 @@ void UKzCameraDirector::UpdateEditorRigs(const AActor* Player) const
 	}
 }
 
+void UKzCameraDirector::PlayImpulse(UObject* Source, const FKzCameraImpulse& Impulse)
+{
+	const APlayerController* PlayerController = GetPlayerController();
+	const APlayerCameraManager* CameraManager = PlayerController ? PlayerController->PlayerCameraManager.Get() : nullptr;
+	if (!CameraManager) return;
+
+	const AActor* Camera = CameraManager->PendingViewTarget.Target ? CameraManager->PendingViewTarget.Target.Get() : CameraManager->GetViewTarget();
+	if (UKzCameraRigComponent* Rig = Camera ? Camera->FindComponentByClass<UKzCameraRigComponent>() : nullptr)
+	{
+		Rig->PlayImpulse(Source, Impulse);
+	}
+}
+
 bool UKzCameraDirector::IsShowing(const AActor* Camera) const
 {
 	const APlayerController* PlayerController = GetPlayerController();

@@ -331,6 +331,26 @@ protected:
 };
 
 /**
+ * Moves the camera along its line to the focus by a share of the distance, so the focus keeps its place on screen and grows.
+ * A share suits any camera, near or far, and being its own kind it replaces none of theirs: an impulse can push in on a hit.
+ */
+UCLASS(meta = (DisplayName = "Push"))
+class KZGAMEPLAY_API UKzCameraModule_Push : public UKzCameraModule
+{
+	GENERATED_BODY()
+
+public:
+	UKzCameraModule_Push();
+
+	/** How much of the distance to the focus the camera moves in; negative pulls it back. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Push", meta = (ClampMax = "90", UIMin = "-100", Units = "Percent"))
+	float Amount = 25.0f;
+
+protected:
+	virtual FKzCameraPose Evaluate_Implementation(const FKzCameraContext& Context, const FKzCameraPose& Pose) override;
+};
+
+/**
  * Moves the camera, in a plane, towards the focus it hangs away from: off the spline with a follower, or off a fixed anchor.
  * Pointless with Follow, which already hangs the camera from the focus.
  */

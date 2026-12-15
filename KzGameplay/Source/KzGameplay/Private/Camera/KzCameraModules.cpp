@@ -701,6 +701,18 @@ FKzCameraPose UKzCameraModule_PositionOffset::Evaluate_Implementation(const FKzC
 	return Result;
 }
 
+UKzCameraModule_Push::UKzCameraModule_Push()
+{
+	Stage = EKzCameraStage::Offset;
+}
+
+FKzCameraPose UKzCameraModule_Push::Evaluate_Implementation(const FKzCameraContext& Context, const FKzCameraPose& Pose)
+{
+	FKzCameraPose Result = Pose;
+	Result.Location += (Pose.Focus - Pose.Location) * (Amount / 100.0f);
+	return Result;
+}
+
 FVector UKzCameraModule_Pan::GetPlaneNormal(const FKzCameraContext& Context, const FKzCameraPose& Pose) const
 {
 	return (PlaneNormal.IsNearlyZero() ? Pose.Rotation.Vector() : Context.Reference.TransformVectorNoScale(PlaneNormal)).GetSafeNormal();

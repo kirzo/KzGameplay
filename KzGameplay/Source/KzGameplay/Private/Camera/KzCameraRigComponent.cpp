@@ -149,6 +149,7 @@ void UKzCameraRigComponent::Wake(bool bTargetJumped)
 void UKzCameraRigComponent::Sleep()
 {
 	SetComponentTickEnabled(false);
+	StopImpulses();
 }
 
 float UKzCameraRigComponent::GetDistanceTo(const FVector& Location) const
@@ -169,12 +170,20 @@ void UKzCameraRigComponent::AddReferencedObjects(UObject* InThis, FReferenceColl
 	Super::AddReferencedObjects(InThis, Collector);
 
 	// Layer modules live outside any UPROPERTY: shared ones belong to their source, stateful copies to the rig.
-	CastChecked<UKzCameraRigComponent>(InThis)->Layers.ForEach([&Collector](FLayer& Layer)
+	UKzCameraRigComponent* Rig = CastChecked<UKzCameraRigComponent>(InThis);
+	Rig->Layers.ForEach([&Collector](FLayer& Layer)
 	{
 		Collector.AddReferencedObjects(Layer.Modules);
 		Collector.AddReferencedObject(Layer.Settings.Profile);
 		Collector.AddReferencedObjects(Layer.Settings.Modules);
 	});
+
+	for (FPlayingImpulse& Playing : Rig->Impulses)
+	{
+		Collector.AddReferencedObject(Playing.Impulse.Profile);
+		Collector.AddReferencedObjects(Playing.Impulse.Modules);
+		Collector.AddReferencedObject(Playing.Impulse.Curve.ExternalCurve);
+	}
 }
 
 void UKzCameraRigComponent::PushLayer(UObject* Source, const FKzCameraLayerSettings& Settings, bool bSnap)
@@ -210,6 +219,62 @@ void UKzCameraRigComponent::PopLayer(UObject* Source, bool bSnap)
 void UKzCameraRigComponent::SetLayerAlpha(UObject* Source, float Alpha)
 {
 	Layers.SetAlpha(Source, Alpha);
+}
+
+void UKzCameraRigComponent::PlayImpulse(UObject* Source, const FKzCameraImpulse& Impulse)
+{
+	if (!Source || !Impulse.IsSet() || !IsAwake()) return;
+
+	// On top of every layer, as it only lasts a moment; the curve does the blending.
+	FKzCameraLayerSettings Settings;
+	Settings.Profile = Impulse.Profile;
+	Settings.Modules = Impulse.Modules;
+	Settings.Priority = TNumericLimits<int32>::Max();
+	PushLayer(Source, Settings, true);
+	SetLayerAlpha(Source, Impulse.GetAlpha(0.0f));
+
+	FPlayingImpulse* Playing = Impulses.FindByPredicate([Source](const FPlayingImpulse& Other) { return Other.Source == Source; });
+	if (!Playing)
+	{
+		Playing = &Impulses.AddDefaulted_GetRef();
+		Playing->Source = Source;
+	}
+	Playing->Impulse = Impulse;
+	Playing->Elapsed = 0.0f;
+}
+
+void UKzCameraRigComponent::UpdateImpulses(float DeltaTime)
+{
+	for (int32 Index = Impulses.Num() - 1; Index >= 0; --Index)
+	{
+		FPlayingImpulse& Playing = Impulses[Index];
+		UObject* Source = Playing.Source.Get();
+		Playing.Elapsed += DeltaTime;
+
+		// Gone with its source, or popped from elsewhere.
+		if (!Source || !Layers.IsActive(Source))
+		{
+			Impulses.RemoveAtSwap(Index);
+		}
+		else if (Playing.Elapsed >= Playing.Impulse.Duration)
+		{
+			PopLayer(Source, true);
+			Impulses.RemoveAtSwap(Index);
+		}
+		else
+		{
+			SetLayerAlpha(Source, Playing.Impulse.GetAlpha(Playing.Elapsed / Playing.Impulse.Duration));
+		}
+	}
+}
+
+void UKzCameraRigComponent::StopImpulses()
+{
+	for (const FPlayingImpulse& Playing : Impulses)
+	{
+		PopLayer(Playing.Source.Get(), true);
+	}
+	Impulses.Reset();
 }
 
 AActor* UKzCameraRigComponent::GetTarget() const
@@ -353,6 +418,7 @@ void UKzCameraRigComponent::UpdateRig(float DeltaTime)
 	{
 		UpdateVolumes(Context.TargetLocation, bSnap, bTargetJumped);
 	}
+	UpdateImpulses(DeltaTime);
 	Layers.Update(DeltaTime, bSnap);
 
 	TArray<FDebugSlot> DebugSlots;

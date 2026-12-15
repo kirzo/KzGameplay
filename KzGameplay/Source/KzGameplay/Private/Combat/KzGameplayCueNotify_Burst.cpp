@@ -3,6 +3,7 @@
 #include "Combat/KzGameplayCueNotify_Burst.h"
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemGlobals.h"
+#include "Camera/KzCameraDirector.h"
 #include "Combat/KzCombatTags.h"
 #include "Combat/KzMeshShakeSubsystem.h"
 #include "Components/DecalComponent.h"
@@ -38,6 +39,13 @@ bool UKzGameplayCueNotify_Burst::OnExecute_Implementation(AActor* Target, const 
 			FaceInstigator(SpawnResult.DecalComponent, Parameters);
 		}
 		OnBurst(Target, Parameters, SpawnResult);
+
+		// Like the burst's camera shake, only for a target the local player controls
+		const bool bLocalTarget = CameraImpulse.IsSet() && SpawnContext.FindLocalPlayerController(EGameplayCueNotify_LocallyControlledSource::TargetActor);
+		if (UKzCameraDirector* Director = bLocalTarget ? UKzCameraDirector::Get(SpawnContext.World) : nullptr)
+		{
+			Director->PlayImpulse(GetClass(), CameraImpulse);
+		}
 	}
 
 	if (MeshShakeAmplitude <= 0.0f || !Target || Target == Parameters.Instigator.Get())

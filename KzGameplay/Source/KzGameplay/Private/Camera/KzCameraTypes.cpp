@@ -29,3 +29,9 @@ FKzCameraPose FKzCameraPose::Blend(const FKzCameraPose& A, const FKzCameraPose& 
 
 	return Result;
 }
+
+float FKzCameraImpulse::GetAlpha(float Time) const
+{
+	const FRichCurve* Rich = Curve.GetRichCurveConst();
+	return Rich && !Rich->IsEmpty() ? Rich->Eval(Time) : 4.0f * Time * (1.0f - Time);
+}

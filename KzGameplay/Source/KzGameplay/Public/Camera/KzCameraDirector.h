@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Camera/KzCameraTypes.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "KzCameraDirector.generated.h"
@@ -53,6 +54,10 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Camera Director")
 	AActor* GetGameplayCamera() const { return GameplayCamera.Get(); }
+
+	/** Plays Impulse on the camera in view, or on the one a blend goes to, if it has a camera rig. Again from the same Source starts it over. */
+	UFUNCTION(BlueprintCallable, Category = "Camera Director", meta = (DefaultToSelf = "Source"))
+	void PlayImpulse(UObject* Source, const FKzCameraImpulse& Impulse);
 
 	/** Whether the player sees Camera, or is blending to it. */
 	UFUNCTION(BlueprintPure, Category = "Camera Director")

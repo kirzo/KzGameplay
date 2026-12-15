@@ -75,6 +75,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Camera Rig")
 	void SetLayerAlpha(UObject* Source, float Alpha);
 
+	/** Plays Impulse as the layer of Source, in real time, and removes it at the end. Again from the same Source starts it over. A sleeping camera plays nothing. */
+	UFUNCTION(BlueprintCallable, Category = "Camera Rig")
+	void PlayImpulse(UObject* Source, const FKzCameraImpulse& Impulse);
+
 	/** What the camera follows: the player pawn in game when bTargetPlayerPawn, Target otherwise. */
 	UFUNCTION(BlueprintPure, Category = "Camera Rig")
 	AActor* GetTarget() const;
@@ -157,6 +161,21 @@ private:
 
 	/** Woke without the target jumping: the next volume update ignores the volumes the target is in. */
 	bool bWokeClean = false;
+
+	struct FPlayingImpulse
+	{
+		TWeakObjectPtr<UObject> Source;
+		FKzCameraImpulse Impulse;
+		float Elapsed = 0.0f;
+	};
+
+	TArray<FPlayingImpulse> Impulses;
+
+	/** Moves the impulses' layers along their curves, and removes the ones that ended. */
+	void UpdateImpulses(float DeltaTime);
+
+	/** Removes every impulse at once, such as when the camera goes out of view. */
+	void StopImpulses();
 
 	UCameraComponent* FindCamera();
 
