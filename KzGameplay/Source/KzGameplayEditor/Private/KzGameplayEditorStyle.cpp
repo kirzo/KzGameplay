@@ -53,6 +53,7 @@ FKzGameplayEditorStyle::FKzGameplayEditorStyle()
 		{ TEXT("ScriptableTask_CinematicMode"), TEXT("ScriptableTask_CinematicMode") },
 		{ TEXT("ScriptableTask_SetLightingProfile"), TEXT("LightingProfile") },
 		{ TEXT("ScriptableTask_SwitchToCamera"), TEXT("CameraRig") },
+		{ TEXT("ScriptableTask_PlayCameraImpulse"), TEXT("ScriptableTask_PlayCameraImpulse") },
 		{ TEXT("KzEncounterCondition_Defeated"), TEXT("KzEncounterCondition_Defeated") },
 		{ TEXT("KzEncounterCondition_Time"), TEXT("KzEncounterCondition_Time") },
 		{ TEXT("KzEncounterCondition_Waves"), TEXT("KzEncounterCondition_Waves") },

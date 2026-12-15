@@ -38,6 +38,12 @@ public:
 
 	UClass* GetSlotClass() const;
 
+#if WITH_EDITOR
+	/** The kinds a camera impulse can play: those that adjust a camera already placed, from the Offset stage on. */
+	UFUNCTION()
+	static TArray<UClass*> GetImpulseClasses();
+#endif
+
 	/**
 	 * Draws what its kind of module did this frame. The rig calls it on the top module of each kind that weighs, with the pose before
 	 * and after the kind, blended over every layer: draw from them, not from the module's own state, which may not be the one in effect.

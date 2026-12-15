@@ -205,8 +205,8 @@ struct KZGAMEPLAY_API FKzCameraImpulse
 {
 	GENERATED_BODY()
 
-	/** Replaces the module of its kind from the layers below while the impulse lasts. */
-	UPROPERTY(EditAnywhere, Instanced, BlueprintReadWrite, Category = "Camera")
+	/** Replaces the module of its kind from the layers below while the impulse lasts. Only kinds that adjust a camera already placed, from the Offset stage on. */
+	UPROPERTY(EditAnywhere, Instanced, BlueprintReadWrite, Category = "Camera", meta = (GetAllowedClasses = "/Script/KzGameplay.KzCameraModule:GetImpulseClasses"))
 	TObjectPtr<UKzCameraModule> Module;
 
 	/** In real seconds: a slowed or frozen world doesn't hold it. Zero plays nothing. */
