@@ -16,21 +16,21 @@ namespace
 
 void UKzHitStop::Apply(AActor* Instigator, TConstArrayView<AActor*> Receivers, float InDuration) const
 {
-	UKzTimeDilationSubsystem* TimeDilation = FindTimeDilation(Instigator ? Instigator : Receivers.IsEmpty() ? nullptr : Receivers[0]);
-	if (!TimeDilation || InDuration <= 0.0f)
+	UKzTimeDilationSubsystem* Subsystem = FindTimeDilation(Instigator ? Instigator : Receivers.IsEmpty() ? nullptr : Receivers[0]);
+	if (!Subsystem || InDuration <= 0.0f)
 	{
 		return;
 	}
 
 	if (Scope != EKzHitStopScope::Receiver)
 	{
-		TimeDilation->Hold(Instigator, *this, InDuration, CancelableBy);
+		Subsystem->Hold(Instigator, *this, InDuration, CancelableBy);
 	}
 	if (Scope != EKzHitStopScope::Instigator)
 	{
 		for (AActor* Receiver : Receivers)
 		{
-			TimeDilation->Hold(Receiver, *this, InDuration, CancelableBy);
+			Subsystem->Hold(Receiver, *this, InDuration, CancelableBy);
 		}
 	}
 }

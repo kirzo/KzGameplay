@@ -161,7 +161,7 @@ Inside the core plugin:
 
 ### Hit Stop & Slow Motion
 
-- **`UKzHitStop`** and **`UKzSlowMotion`** (data assets, `UKzTimeStop`): how long, along which curve, after which delay, and whether each impact sets them off again. A hit stop freezes or slows the instigator, the receiver or both while the world goes on; a slow motion slows the whole game, the camera aside.
+- **`UKzHitStop`** and **`UKzSlowMotion`** (data assets, `UKzTimeStop`): how long, along which curve and between which speeds (Time Dilation, frozen to normal by default), after which delay, and whether each impact sets them off again. A hit stop freezes or slows the instigator, the receiver or both while the world goes on; a slow motion slows the whole game, the camera aside.
 - Set per attack on hit and on kill (`FKzTimeStops`, with optional duration overrides), per Defense item on block and parry, or with a *Slow Motion Window*.
 - **`UKzTimeDilationSubsystem`**: overlapping requests keep the slowest, and each actor or the world gets its own dilation back once they all run out.
 

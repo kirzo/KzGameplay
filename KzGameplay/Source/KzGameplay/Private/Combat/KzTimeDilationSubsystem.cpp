@@ -82,7 +82,7 @@ void UKzTimeDilationSubsystem::Dilate(AActor* Actor, float Dilation, float Durat
 
 void UKzTimeDilationSubsystem::Hold(AActor* Actor, const UKzTimeStop& Stop, float Duration, const FGameplayTagContainer& CancelableBy)
 {
-	FRequest Request = MakeRequest(Stop, Duration, FFloatInterval(0.0f, 1.0f));
+	FRequest Request = MakeRequest(Stop, Duration, Stop.TimeDilation);
 	Request.CancelableBy = CancelableBy;
 	AddRequest(Actor, MoveTemp(Request));
 }

@@ -22,12 +22,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Time Stop", meta = (ClampMin = "0", Units = "Seconds"))
 	float Duration = 0.1f;
 
-	/**
-	 * The speed along the way: X from 0 to 1 through Duration, Y from 0, the slowest, to 1, normal speed. A Hit Stop's slowest is frozen; a Slow
-	 * Motion's, its Time Dilation's Min. Without keys, the slowest to the end.
-	 */
+	/** The speed along the way: X from 0 to 1 through Duration, Y from 0, Time Dilation's Min, to 1, its Max. Without keys, the Min to the end. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Time Stop")
 	FRuntimeFloatCurve Curve;
+
+	/** The speed at the curve's 0, Min, and at its 1, Max: 0 is frozen, 1 normal speed. The curve stays within them even past 0 or 1. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Time Stop")
+	FFloatInterval TimeDilation = FFloatInterval(0.0f, 1.0f);
 
 	/** How long after the hit it starts. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Time Stop", meta = (ClampMin = "0", Units = "Seconds"))
@@ -80,10 +81,6 @@ class KZGAMEPLAY_API UKzSlowMotion : public UKzTimeStop
 
 public:
 	UKzSlowMotion();
-
-	/** The game's speed where the curve is 0, Min, and where it is 1, Max. The curve stays within them even where it goes past 0 or 1. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Slow Motion")
-	FFloatInterval TimeDilation = FFloatInterval(0.2f, 1.0f);
 
 	/** Slows WorldContext's world for InDuration of real time. */
 	void Apply(const UObject* WorldContext, float InDuration) const;

@@ -28,7 +28,7 @@ public:
 	void Dilate(AActor* Actor, float Dilation, float Duration);
 
 	/**
-	 * Holds Actor along Stop's curve, from frozen at 0 to its own speed at 1, for Duration of the world's time, after its delay. An ability with any of
+	 * Holds Actor along Stop's curve, within its Time Dilation, for Duration of the world's time, after its delay. An ability with any of
 	 * CancelableBy lets go of it.
 	 */
 	void Hold(AActor* Actor, const UKzTimeStop& Stop, float Duration, const FGameplayTagContainer& CancelableBy = FGameplayTagContainer());
