@@ -704,10 +704,6 @@ void UKzComboInstance::StopTime(const FKzComboNode_Attack& Attack, int32 AttackP
 				{
 					Defense->OnParry.SlowMotion->Apply(Context.User, Defense->OnParry.GetSlowMotionDuration());
 				}
-				if (Defense->AfterParry)
-				{
-					HoldHit(Defense->AfterParry, Defense->AfterParry->Duration, MakeArrayView(&HitActor, 1));
-				}
 			}
 			break;
 		default:

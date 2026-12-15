@@ -147,7 +147,7 @@ Inside the core plugin:
 - **Targeting**: attacks pick among the targets of the user's `Sensor.Targeting` sensor, inside a shape (the sensor's or the attack's own) turned to the direction pressed, ranked by the combo's `TargetScoring` or else the closest, and turn to them at `TurnRate`.
 - **`UKzComboInstance`**: one play of a combo. It plays each attack, sweeps its hitboxes, and chains the next one on a press inside a *Combo Window* or a moment before it opens. The combo ability, an AI or a Blueprint drives it.
 - **`UKzGameplayAbility_Combo`**: plays the combo of the *Melee Weapon* in a slot or, without one, the combo it was granted with, so one ability serves every character.
-- **Animation windows**: *Hit Window*, *Combo Window*, *Cancel Window*, *Warp Window*, *Move Window*, *Knockback Window*, *Rotation Window*, *Tag Window* (such as `State.Invulnerable` on a dodge), *Collision Window*, *Input Block Window* and *Slow Motion Window*.
+- **Animation windows**: *Hit Window*, *Combo Window*, *Cancel Window*, *Warp Window*, *Move Window*, *Knockback Window*, *Rotation Window*, *Tag Window* (such as `State.Invulnerable` on a dodge), *Loop Window* (repeats while the character has its tags, such as a stun), *Collision Window*, *Input Block Window* and *Slow Motion Window*.
 - **Damage**: the *Melee Weapon* fragment holds the combo, base damage and damage effect; `UKzComboDamageCalculation` (*Combo Damage*) reads the hit's damage so a modifier's coefficient can scale it.
 
 ### Hits & Defense

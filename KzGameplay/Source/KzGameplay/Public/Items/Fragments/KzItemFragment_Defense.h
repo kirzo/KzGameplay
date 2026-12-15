@@ -99,13 +99,6 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Parry")
 	FKzTimeStops OnParry;
 
-	/**
-	 * How the parried attacker moves afterwards, leaving the holder a moment to strike back, such as a Hit Stop on the Instigator that holds it at 0.7
-	 * for 0.6 s. Alongside On Parry's Hit Stop, the slower of the two holds it.
-	 */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Parry")
-	TObjectPtr<const UKzHitStop> AfterParry;
-
 	virtual void GetRequiredFragments(TArray<TSubclassOf<UKzItemFragment>>& OutRequired) const override;
 	virtual void GetEquippedTags(FGameplayTagContainer& OutTags) const override;
 };

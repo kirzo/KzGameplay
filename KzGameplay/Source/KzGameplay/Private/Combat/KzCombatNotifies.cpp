@@ -461,6 +461,34 @@ FString UKzAnimNotifyState_TagWindow::GetNotifyName_Implementation() const
 	return bRemove ? TEXT("Remove ") + Tags.ToStringSimple() : Tags.ToStringSimple();
 }
 
+void UKzAnimNotifyState_LoopWindow::NotifyTick(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, float FrameDeltaTime, const FAnimNotifyEventReference& EventReference)
+{
+	Super::NotifyTick(MeshComp, Animation, FrameDeltaTime, EventReference);
+
+	// Its times are the montage's only on the montage's own tracks, not in a sequence it plays
+	const UAnimMontage* Montage = Cast<UAnimMontage>(Animation);
+	const FAnimNotifyEvent* Event = EventReference.GetNotify();
+	UAnimInstance* AnimInstance = MeshComp ? MeshComp->GetAnimInstance() : nullptr;
+	const UAbilitySystemComponent* ASC = MeshComp ? UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(MeshComp->GetOwner()) : nullptr;
+	if (!Montage || !Event || !AnimInstance || !ASC || AnimInstance->Montage_GetIsStopped(Montage) || !ASC->HasAnyMatchingGameplayTags(Tags))
+	{
+		return;
+	}
+
+	// Back to the start before the next tick carries it past the end, which would show a frame of what follows
+	const float Start = Event->GetTriggerTime();
+	const float Next = AnimInstance->Montage_GetPosition(Montage) + FrameDeltaTime * AnimInstance->Montage_GetPlayRate(Montage) * Montage->RateScale;
+	if (Next >= Event->GetEndTriggerTime())
+	{
+		AnimInstance->Montage_SetPosition(Montage, Start);
+	}
+}
+
+FString UKzAnimNotifyState_LoopWindow::GetNotifyName_Implementation() const
+{
+	return Tags.IsEmpty() ? Super::GetNotifyName_Implementation() : TEXT("Loop while ") + Tags.ToStringSimple();
+}
+
 UKzAnimNotifyState_KnockbackWindow::UKzAnimNotifyState_KnockbackWindow()
 {
 #if WITH_EDITORONLY_DATA

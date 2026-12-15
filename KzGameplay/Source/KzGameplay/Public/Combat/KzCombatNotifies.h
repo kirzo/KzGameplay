@@ -226,6 +226,23 @@ public:
 };
 
 /**
+ * While the mesh's owner has any of these tags, the montage goes back to the window's start each time it reaches its end, such as a stun held for as
+ * long as State.Stunned lasts; once they are gone, it plays on. Only in game, and only on the montage's own notify tracks.
+ */
+UCLASS(meta = (DisplayName = "Loop Window"))
+class KZGAMEPLAY_API UKzAnimNotifyState_LoopWindow : public UKzAnimationNotifyState
+{
+	GENERATED_BODY()
+
+public:
+	UPROPERTY(EditAnywhere, Category = "Loop Window")
+	FGameplayTagContainer Tags;
+
+	virtual void NotifyTick(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, float FrameDeltaTime, const FAnimNotifyEventReference& EventReference) override;
+	virtual FString GetNotifyName_Implementation() const override;
+};
+
+/**
  * While it lasts, the mesh's owner is pushed along the ground the way the blow it reacts to travels, a Distance picked when it opens times that hit's
  * Knockback, spread over the window. Outside a reaction it is pushed straight back. Walls stop it.
  */
