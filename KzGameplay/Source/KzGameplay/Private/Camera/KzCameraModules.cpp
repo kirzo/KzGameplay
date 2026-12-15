@@ -942,6 +942,33 @@ FKzCameraPose UKzCameraModule_RotationOffset::Evaluate_Implementation(const FKzC
 	return Result;
 }
 
+UKzCameraModule_Shake::UKzCameraModule_Shake()
+{
+	Stage = EKzCameraStage::Shake;
+	bHasState = true;
+}
+
+FKzCameraPose UKzCameraModule_Shake::Evaluate_Implementation(const FKzCameraContext& Context, const FKzCameraPose& Pose)
+{
+	Time += Context.DeltaTime;
+	const float Scale = Duration > 0.0f ? FMath::Square(FMath::Max(1.0f - Time / Duration, 0.0f)) : 1.0f;
+	if (Scale <= 0.0f)
+	{
+		return Pose;
+	}
+
+	// One stretch of noise per channel, far apart so they don't move together
+	const float Phase = Time * Frequency;
+	auto Noise = [Phase, Scale](int32 Channel) { return FMath::PerlinNoise1D(Phase + Channel * 37.17f) * Scale; };
+
+	FKzCameraPose Result = Pose;
+	const FVector Move(Noise(0) * LocationAmplitude.X, Noise(1) * LocationAmplitude.Y, Noise(2) * LocationAmplitude.Z);
+	const FRotator Turn(Noise(3) * RotationAmplitude.Pitch, Noise(4) * RotationAmplitude.Yaw, Noise(5) * RotationAmplitude.Roll);
+	Result.Location += Pose.Rotation.RotateVector(Move);
+	Result.Rotation = (Pose.Rotation.Quaternion() * Turn.Quaternion()).Rotator();
+	return Result;
+}
+
 UKzCameraModule_FieldOfView::UKzCameraModule_FieldOfView()
 {
 	Stage = EKzCameraStage::Lens;

@@ -508,6 +508,41 @@ protected:
 	virtual FKzCameraPose Evaluate_Implementation(const FKzCameraContext& Context, const FKzCameraPose& Pose) override;
 };
 
+/**
+ * Shakes the camera with noise, in real time: in an impulse it shakes through a freeze or a slow motion, which hold the engine's camera shakes.
+ * Its clock starts with its layer, so each impulse shakes from the start; with no Duration it keeps shaking, like a handheld camera.
+ */
+UCLASS(meta = (DisplayName = "Shake"))
+class KZGAMEPLAY_API UKzCameraModule_Shake : public UKzCameraModule
+{
+	GENERATED_BODY()
+
+public:
+	UKzCameraModule_Shake();
+
+	/** How far it moves at most, in the view's axes: X where it looks, Y to its right, Z up. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shake", meta = (Units = "Centimeters"))
+	FVector LocationAmplitude = FVector(0.0f, 5.0f, 5.0f);
+
+	/** How far it turns at most. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shake")
+	FRotator RotationAmplitude = FRotator(0.5f, 0.5f, 1.0f);
+
+	/** Low sways, high trembles. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shake", meta = (ClampMin = "0", Units = "Hertz"))
+	float Frequency = 20.0f;
+
+	/** It fades out over this time, fast at first. Zero keeps it shaking. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shake", meta = (ClampMin = "0", Units = "Seconds"))
+	float Duration = 0.0f;
+
+protected:
+	virtual FKzCameraPose Evaluate_Implementation(const FKzCameraContext& Context, const FKzCameraPose& Pose) override;
+
+private:
+	float Time = 0.0f;
+};
+
 UCLASS(meta = (DisplayName = "Field Of View"))
 class KZGAMEPLAY_API UKzCameraModule_FieldOfView : public UKzCameraModule
 {
