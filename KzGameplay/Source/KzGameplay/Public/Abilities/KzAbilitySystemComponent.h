@@ -78,6 +78,12 @@ public:
 	 */
 	void ReplayKeptInput(float Buffer);
 
+	/**
+	 * The dynamic asset tags of the effect being applied to it right now, such as a combo hit's Attack Tags and Reaction on its damage, so whatever its
+	 * attributes set off meanwhile, such as a death, knows what caused it. Empty outside an application.
+	 */
+	FGameplayTagContainer GetApplyingEffectTags() const;
+
 	/** The Block ability's guard: here so it outlives the ability, and replicated so every machine shows it. */
 	UPROPERTY(ReplicatedUsing = OnRep_GuardState)
 	FKzGuardState GuardState;
@@ -89,6 +95,7 @@ public:
 	virtual bool GetShouldTick() const override;
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 	virtual void NotifyAbilityActivated(const FGameplayAbilitySpecHandle Handle, UGameplayAbility* Ability) override;
+	virtual FActiveGameplayEffectHandle ApplyGameplayEffectSpecToSelf(const FGameplayEffectSpec& GameplayEffect, FPredictionKey PredictionKey = FPredictionKey()) override;
 
 protected:
 	virtual void OnGiveAbility(FGameplayAbilitySpec& AbilitySpec) override;
@@ -126,4 +133,6 @@ private:
 
 	/** How long ago it was pressed, in the avatar's own time. */
 	float KeptAge = 0.0f;
+
+	const FGameplayEffectSpec* ApplyingSpec = nullptr;
 };

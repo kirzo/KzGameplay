@@ -212,6 +212,17 @@ void UKzAbilitySystemComponent::NotifyAbilityActivated(const FGameplayAbilitySpe
 	}
 }
 
+FActiveGameplayEffectHandle UKzAbilitySystemComponent::ApplyGameplayEffectSpecToSelf(const FGameplayEffectSpec& GameplayEffect, FPredictionKey PredictionKey)
+{
+	TGuardValue<const FGameplayEffectSpec*> Applying(ApplyingSpec, &GameplayEffect);
+	return Super::ApplyGameplayEffectSpecToSelf(GameplayEffect, PredictionKey);
+}
+
+FGameplayTagContainer UKzAbilitySystemComponent::GetApplyingEffectTags() const
+{
+	return ApplyingSpec ? ApplyingSpec->GetDynamicAssetTags() : FGameplayTagContainer();
+}
+
 void UKzAbilitySystemComponent::AbilityInputTagReleased(const FGameplayTag& InputTag)
 {
 	if (!InputTag.IsValid() || !AbilityActorInfo.IsValid()) return;

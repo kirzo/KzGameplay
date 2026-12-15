@@ -209,6 +209,8 @@ void UKzCombatLibrary::ApplyComboHit(AActor* Attacker, const FKzComboHit& Hit, T
 	switch (Hit.Result)
 	{
 	case EKzHitResult::Hit:
+	{
+		const FGameplayTag HitReaction = Hit.Reaction.IsValid() ? Hit.Reaction : Reaction_Hit.GetTag();
 		if (AttackerASC && TargetASC)
 		{
 			FGameplayEffectContextHandle Context = AttackerASC->MakeEffectContext();
@@ -218,7 +220,9 @@ void UKzCombatLibrary::ApplyComboHit(AActor* Attacker, const FKzComboHit& Hit, T
 			if (Spec.IsValid())
 			{
 				Spec.Data->SetSetByCallerMagnitude(Data_Damage, Damage);
+				// For what the damage sets off on the target, such as its death animation
 				Spec.Data->AppendDynamicAssetTags(Hit.AttackTags);
+				Spec.Data->AddDynamicAssetTag(HitReaction);
 				AttackerASC->ApplyGameplayEffectSpecToTarget(*Spec.Data, TargetASC);
 			}
 			for (const FKzEffectApplication& Effect : Hit.Effects)
@@ -226,11 +230,12 @@ void UKzCombatLibrary::ApplyComboHit(AActor* Attacker, const FKzComboHit& Hit, T
 				Effect.Apply(*AttackerASC, *TargetASC, Context);
 			}
 		}
-		SendReaction(Target, Attacker, Hit.Reaction.IsValid() ? Hit.Reaction : Reaction_Hit.GetTag(), Hit, Hit.Direction, Damage, SourceObject, &Hit.ReactionMagnitudes);
+		SendReaction(Target, Attacker, HitReaction, Hit, Hit.Direction, Damage, SourceObject, &Hit.ReactionMagnitudes);
 		// Targets without an ability system still show the impact, through the attacker's.
 		ExecuteImpactCue(TargetASC ? TargetASC : AttackerASC, Hit.ImpactCue, Attacker, Hit, Damage, SourceObject);
 		ExecuteImpactCue(AttackerASC, Hit.AttackerCue, Attacker, Hit, Damage, SourceObject);
 		break;
+	}
 
 	case EKzHitResult::Blocked:
 		if (UKzGameplayAbility_Block* Block = UKzGameplayAbility_Block::FindActive(Target))

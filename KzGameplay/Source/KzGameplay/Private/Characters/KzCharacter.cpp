@@ -158,6 +158,11 @@ bool AKzCharacter::IsDead() const
 
 void AKzCharacter::Die()
 {
+	DieFrom(FGameplayTagContainer());
+}
+
+void AKzCharacter::DieFrom(const FGameplayTagContainer& CauseTags)
+{
 	if (IsDead())
 	{
 		return;
@@ -186,6 +191,7 @@ void AKzCharacter::Die()
 		Context.Mesh = GetMesh();
 		Context.User = this;
 		Context.Tags.AddTag(KzTags::Combat::State_Dead);
+		Context.Tags.AppendTags(CauseTags);
 		DeathPlay = DeathAnimation->Play(Context);
 	}
 
@@ -204,7 +210,8 @@ void AKzCharacter::HandleDeathAttributeChanged(const FOnAttributeChangeData& Dat
 {
 	if (Data.NewValue <= 0.0f && Data.OldValue > 0.0f)
 	{
-		Die();
+		// Not from the change data: with a Damage meta attribute, Health drops after the effect's own change, which is the only one that has it
+		DieFrom(AbilitySystemComponent->GetApplyingEffectTags());
 	}
 }
 

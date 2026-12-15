@@ -160,7 +160,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Death")
 	FGameplayAttribute DeathAttribute;
 
-	/** Plays on dying, with State.Dead in its context. A montage left lying needs Enable Auto Blend Out off, or it stands back up. */
+	/**
+	 * Plays on dying, with State.Dead in its context, and when the Death Attribute's drop came from an effect, that effect's dynamic tags, such as the
+	 * killing combo hit's Attack Tags and Reaction. A montage left lying needs Enable Auto Blend Out off, or it stands back up.
+	 */
 	UPROPERTY(EditDefaultsOnly, Instanced, Category = "Death")
 	TObjectPtr<UKzAnimationSource> DeathAnimation;
 
@@ -216,6 +219,9 @@ private:
 	TSharedPtr<FKzAnimationPlay> DeathPlay;
 
 	void HandleDeathAttributeChanged(const FOnAttributeChangeData& Data);
+
+	/** Die, with what caused it in the death animation's context. */
+	void DieFrom(const FGameplayTagContainer& CauseTags);
 
 	/** Leaves the body where it lies: no more movement and nothing collides with it. */
 	void SettleBody();
