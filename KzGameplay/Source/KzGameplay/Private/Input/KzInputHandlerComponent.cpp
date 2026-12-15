@@ -2,6 +2,7 @@
 
 #include "Input/KzInputHandlerComponent.h"
 #include "Input/KzInputProfile.h"
+#include "Input/KzInputDebug.h"
 #include "EnhancedInputComponent.h"
 #include "Abilities/KzGameplayAbility.h"
 #include "AbilitySystemGlobals.h"
@@ -98,6 +99,9 @@ void UKzInputHandlerComponent::TryBindInput(APawn* Pawn, UKzInputProfile* Profil
 		Base.Profile = BaseProfile;
 		Base.bIsBase = true;
 		ActiveProfiles.Insert(MoveTemp(Base), 0);
+#if WITH_GAMEPLAY_DEBUGGER
+		KzInputDebug::RecordProfile(Pawn, BaseProfile, EKzInputDebugKind::ProfileBase);
+#endif
 	}
 
 	for (FActiveProfile& Layer : ActiveProfiles)
@@ -122,6 +126,9 @@ void UKzInputHandlerComponent::PushInputProfile(UKzInputProfile* Profile)
 		BindProfileLayer(Pawn, *Layer);
 	}
 	++Layer->PushCount;
+#if WITH_GAMEPLAY_DEBUGGER
+	KzInputDebug::RecordProfile(Pawn, Profile, EKzInputDebugKind::ProfilePushed);
+#endif
 }
 
 void UKzInputHandlerComponent::RemoveInputProfile(UKzInputProfile* Profile)
@@ -137,6 +144,9 @@ void UKzInputHandlerComponent::RemoveInputProfile(UKzInputProfile* Profile)
 
 	UnbindProfileLayer(Pawn, Pawn ? Pawn->GetController() : nullptr, ActiveProfiles[Index]);
 	ActiveProfiles.RemoveAt(Index);
+#if WITH_GAMEPLAY_DEBUGGER
+	KzInputDebug::RecordProfile(Pawn, Profile, EKzInputDebugKind::ProfileRemoved);
+#endif
 }
 
 const FKzInputAction* UKzInputHandlerComponent::FindActionConfig(const FGameplayTag& InputTag) const
@@ -242,7 +252,11 @@ UEnhancedInputLocalPlayerSubsystem* UKzInputHandlerComponent::GetLocalPlayerInpu
 
 void UKzInputHandlerComponent::Input_ActionPressed(FGameplayTag InputTag, FGameplayTag EventTag)
 {
-	if (IsInputIgnored(InputTag)) return;
+	const bool bIgnored = IsInputIgnored(InputTag);
+#if WITH_GAMEPLAY_DEBUGGER
+	KzInputDebug::RecordPress(GetOwner(), InputTag, bIgnored, bIgnored ? IgnoreInputStacks.FindChecked(InputTag).TopKey() : NAME_None);
+#endif
+	if (bIgnored) return;
 
 	if (UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(GetOwner()))
 	{
@@ -258,13 +272,20 @@ void UKzInputHandlerComponent::Input_ActionPressed(FGameplayTag InputTag, FGamep
 			Payload.Target = GetOwner();
 			Payload.EventTag = EventTag;
 			ASC->HandleGameplayEvent(EventTag, &Payload);
+#if WITH_GAMEPLAY_DEBUGGER
+			KzInputDebug::RecordOutcome(GetOwner(), InputTag, EKzInputDebugOutcome::SentEvent, EventTag.ToString());
+#endif
 		}
 	}
 }
 
 void UKzInputHandlerComponent::Input_ActionReleased(FGameplayTag InputTag, FGameplayTag EventTag)
 {
-	if (IsInputIgnored(InputTag)) return;
+	const bool bIgnored = IsInputIgnored(InputTag);
+#if WITH_GAMEPLAY_DEBUGGER
+	KzInputDebug::RecordRelease(GetOwner(), InputTag, bIgnored, bIgnored ? IgnoreInputStacks.FindChecked(InputTag).TopKey() : NAME_None);
+#endif
+	if (bIgnored) return;
 
 	ExecuteActionReleased(InputTag, EventTag);
 }
@@ -309,6 +330,9 @@ void UKzInputHandlerComponent::Input_Axis(const FInputActionValue& Value, FGamep
 		return;
 	}
 
+#if WITH_GAMEPLAY_DEBUGGER
+	TGuardValue<bool> AnalogGuard(KzInputDebug::bAnalog, true);
+#endif
 	if (TriggerEvent == ETriggerEvent::Started)
 	{
 		Input_ActionPressed(InputTag, ActionConfig->OnStartedEvent);
@@ -321,18 +345,27 @@ void UKzInputHandlerComponent::Input_Axis(const FInputActionValue& Value, FGamep
 
 void UKzInputHandlerComponent::PressInput(FGameplayTag InputTag)
 {
+#if WITH_GAMEPLAY_DEBUGGER
+	TGuardValue<bool> InjectedGuard(KzInputDebug::bInjected, true);
+#endif
 	const FKzInputAction* ActionConfig = FindActionConfig(InputTag);
 	Input_ActionPressed(InputTag, ActionConfig ? ActionConfig->OnStartedEvent : FGameplayTag());
 }
 
 void UKzInputHandlerComponent::ReleaseInput(FGameplayTag InputTag)
 {
+#if WITH_GAMEPLAY_DEBUGGER
+	TGuardValue<bool> InjectedGuard(KzInputDebug::bInjected, true);
+#endif
 	const FKzInputAction* ActionConfig = FindActionConfig(InputTag);
 	Input_ActionReleased(InputTag, ActionConfig ? ActionConfig->OnCompletedEvent : FGameplayTag());
 }
 
 void UKzInputHandlerComponent::SetInputAxis(FGameplayTag InputTag, FVector Value)
 {
+#if WITH_GAMEPLAY_DEBUGGER
+	TGuardValue<bool> InjectedGuard(KzInputDebug::bInjected, true);
+#endif
 	if (!Value.IsNearlyZero())
 	{
 		bool bAlreadyHeld = false;
@@ -355,6 +388,9 @@ void UKzInputHandlerComponent::PushInputIgnore(FGameplayTag InputTag, FName Sour
 
 	bool bWasIgnored = IsInputIgnored(InputTag);
 	IgnoreInputStacks.FindOrAdd(InputTag).Push(bIgnoreInput, SourceID, Priority);
+#if WITH_GAMEPLAY_DEBUGGER
+	KzInputDebug::RecordIgnore(GetOwner(), InputTag, SourceID, bIgnoreInput, Priority);
+#endif
 	bool bIsNowIgnored = IsInputIgnored(InputTag);
 
 	if (!bWasIgnored && bIsNowIgnored)
@@ -378,6 +414,12 @@ void UKzInputHandlerComponent::RemoveInputIgnore(FGameplayTag InputTag, FName So
 {
 	if (auto Stack = IgnoreInputStacks.Find(InputTag))
 	{
+#if WITH_GAMEPLAY_DEBUGGER
+		if (Stack->Contains(SourceID))
+		{
+			KzInputDebug::RecordUnignore(GetOwner(), InputTag, SourceID);
+		}
+#endif
 		Stack->Remove(SourceID);
 		if (Stack->IsEmpty())
 		{

@@ -43,6 +43,8 @@ public:
 	FKzInputAxisDelegate OnInputAxis;
 
 private:
+	friend class FKzInputDebuggerCategory;
+
 	/**
 	 * One layer of input: a profile, whatever it bound, and whether its context went on.
 	 * Kept so removing a layer takes away exactly what it brought and nothing else.

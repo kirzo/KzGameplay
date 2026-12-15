@@ -87,6 +87,12 @@ public:
 		return CurrentInput;
 	}
 
+	/** The modifiers, in the order they act. */
+	TConstArrayView<TObjectPtr<UKzInputModifier>> GetModifiers() const
+	{
+		return Modifiers;
+	}
+
 	/** Returns true if the stack is empty. */
 	bool IsEmpty() const
 	{

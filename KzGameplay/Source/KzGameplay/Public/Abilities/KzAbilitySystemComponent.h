@@ -111,6 +111,8 @@ protected:
 	virtual void CancelTagChanged(const FGameplayTag Tag, int32 NewCount);
 
 private:
+	friend class FKzInputDebuggerCategory;
+
 	UFUNCTION()
 	void OnRep_GuardState();
 

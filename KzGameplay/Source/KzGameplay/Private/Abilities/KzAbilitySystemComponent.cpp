@@ -4,6 +4,7 @@
 #include "Abilities/KzGameplayAbility.h"
 #include "Abilities/KzGameplayAbility_Block.h"
 #include "Combat/KzTimeDilationSubsystem.h"
+#include "Input/KzInputDebug.h"
 #include "Engine/World.h"
 #include "Net/UnrealNetwork.h"
 
@@ -65,6 +66,9 @@ void UKzAbilitySystemComponent::AbilityInputTagPressed(const FGameplayTag& Input
 			if (Spec.IsActive())
 			{
 				bHeard = true;
+#if WITH_GAMEPLAY_DEBUGGER
+				KzInputDebug::RecordOutcome(GetAvatarActor_Direct(), InputTag, EKzInputDebugOutcome::Heard, KzInputDebug::GetDebugName(Spec.Ability));
+#endif
 				if (Spec.Ability->bReplicateInputDirectly && !IsOwnerActorAuthoritative())
 				{
 					ServerSetInputPressed(Spec.Handle);
@@ -87,6 +91,9 @@ void UKzAbilitySystemComponent::AbilityInputTagPressed(const FGameplayTag& Input
 	if (!ActivateFromInput(InputTag, bTried) && bTried && !bHeard)
 	{
 		KeepInput(InputTag);
+#if WITH_GAMEPLAY_DEBUGGER
+		KzInputDebug::RecordOutcome(GetAvatarActor_Direct(), InputTag, EKzInputDebugOutcome::Kept);
+#endif
 	}
 }
 
@@ -108,7 +115,14 @@ bool UKzAbilitySystemComponent::ActivateFromInput(const FGameplayTag& InputTag, 
 			else if (Policy == EKzAbilityInputPolicy::ActivateAndListen && !Spec.IsActive())
 			{
 				bOutTried |= KzAbility->CanKeepInput(AbilityActorInfo.Get());
-				bActivated |= TryActivateAbility(Spec.Handle);
+				const bool bSpecActivated = TryActivateAbility(Spec.Handle);
+#if WITH_GAMEPLAY_DEBUGGER
+				if (bSpecActivated)
+				{
+					KzInputDebug::RecordOutcome(GetAvatarActor_Direct(), InputTag, EKzInputDebugOutcome::Activated, KzInputDebug::GetDebugName(KzAbility));
+				}
+#endif
+				bActivated |= bSpecActivated;
 			}
 		}
 	}
@@ -123,7 +137,14 @@ bool UKzAbilitySystemComponent::ActivateFromInput(const FGameplayTag& InputTag, 
 		Payload.EventTag = InputTag;
 
 		bOutTried = true;
-		bActivated |= HandleGameplayEvent(InputTag, &Payload) > 0;
+		const bool bEventActivated = HandleGameplayEvent(InputTag, &Payload) > 0;
+#if WITH_GAMEPLAY_DEBUGGER
+		if (bEventActivated)
+		{
+			KzInputDebug::RecordOutcome(GetAvatarActor_Direct(), InputTag, EKzInputDebugOutcome::Activated, TEXT("by event"));
+		}
+#endif
+		bActivated |= bEventActivated;
 	}
 	return bActivated;
 }
@@ -135,10 +156,13 @@ void UKzAbilitySystemComponent::ReplayKeptInput(float Buffer)
 	KeepInput(FGameplayTag());
 
 	bool bTried = false;
-	if (InputTag.IsValid() && bInTime)
+	[[maybe_unused]] const bool bReplayed = InputTag.IsValid() && bInTime && ActivateFromInput(InputTag, bTried);
+#if WITH_GAMEPLAY_DEBUGGER
+	if (InputTag.IsValid())
 	{
-		ActivateFromInput(InputTag, bTried);
+		KzInputDebug::RecordReplay(GetAvatarActor_Direct(), bReplayed);
 	}
+#endif
 }
 
 void UKzAbilitySystemComponent::KeepInput(const FGameplayTag& InputTag)

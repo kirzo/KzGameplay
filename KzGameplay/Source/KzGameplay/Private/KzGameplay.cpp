@@ -8,6 +8,7 @@
 #include "Combat/KzCombatDebuggerCategory.h"
 #include "Combat/KzTargetingDebuggerCategory.h"
 #include "Facts/KzFactsDebuggerCategory.h"
+#include "Input/KzInputDebuggerCategory.h"
 #include "Interaction/Debugger/KzGameplayDebuggerCategory.h"
 #include "Save/KzSaveDebuggerCategory.h"
 #endif
@@ -25,6 +26,7 @@ void FKzGameplayModule::StartupModule()
 	GameplayDebuggerModule.RegisterCategory("KzCamera", IGameplayDebugger::FOnGetCategory::CreateStatic(&FKzCameraDebuggerCategory::MakeInstance), EGameplayDebuggerCategoryState::Disabled);
 	GameplayDebuggerModule.RegisterCategory("KzSave", IGameplayDebugger::FOnGetCategory::CreateStatic(&FKzSaveDebuggerCategory::MakeInstance), EGameplayDebuggerCategoryState::Disabled);
 	GameplayDebuggerModule.RegisterCategory("KzFacts", IGameplayDebugger::FOnGetCategory::CreateStatic(&FKzFactsDebuggerCategory::MakeInstance), EGameplayDebuggerCategoryState::Disabled);
+	GameplayDebuggerModule.RegisterCategory("KzInput", IGameplayDebugger::FOnGetCategory::CreateStatic(&FKzInputDebuggerCategory::MakeInstance), EGameplayDebuggerCategoryState::Disabled);
 	GameplayDebuggerModule.NotifyCategoriesChanged();
 #endif
 }
@@ -40,6 +42,7 @@ void FKzGameplayModule::ShutdownModule()
 		IGameplayDebugger::Get().UnregisterCategory("KzCamera");
 		IGameplayDebugger::Get().UnregisterCategory("KzSave");
 		IGameplayDebugger::Get().UnregisterCategory("KzFacts");
+		IGameplayDebugger::Get().UnregisterCategory("KzInput");
 		IGameplayDebugger::Get().NotifyCategoriesChanged();
 	}
 #endif
