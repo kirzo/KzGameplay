@@ -209,6 +209,10 @@ struct KZGAMEPLAY_API FKzComboNode_Attack : public FKzComboNode
 	UPROPERTY(EditAnywhere, Category = "Attack", meta = (Categories = "Attack"))
 	FGameplayTagContainer AttackTags;
 
+	/** Applied to the target of each of its hits that lands, before its Hit Window's, such as a poison. */
+	UPROPERTY(EditAnywhere, Category = "Attack")
+	TArray<FKzEffectApplication> Effects;
+
 	UPROPERTY(EditAnywhere, Category = "Attack")
 	TArray<FKzComboHitbox> Hitboxes;
 

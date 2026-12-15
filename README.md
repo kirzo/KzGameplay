@@ -114,7 +114,7 @@ Inside the core plugin:
 - **`UKzAbilitySystemComponent`**: routes tagged input into abilities, supports cancel triggers, and keeps the guard state of the Block ability.
 - **`UKzGameplayAbility`**: binds input tags with a policy per tag (`None`, `ListenOnly`, `ActivateAndListen`, `TriggerEvent`). Ready-made subclasses, `UKzGameplayAbility_*`: `Jump`, `Strafe` (twin-stick facing with an analog input), `Interact` (walks to the interaction spot first), `CancelInteraction` (`Input.Cancel`: stops that walk or lets go of a cancelable interaction), `Interaction` (lasts exactly as long as its interaction), `InteractionAction`, `Animation` (taunts, dodges), `Combo`, `Block` and `HitReaction`.
 - **Ability tasks**: `AbilityTask_WaitInputTag` (which of the ability's inputs arrived), `AbilityTask_WaitInteractionEnded`, `AbilityTask_MoveToLocationUsingInput`, `AbilityTask_MoveToLocationAndRotation` and `AbilityTask_MatchRotation`.
-- **Gameplay event notifies**: *Send Gameplay Event* and *Gameplay Event State* send events to the owner's ability system from animations.
+- **Gameplay event and effect notifies**: *Send Gameplay Event* and *Gameplay Event State* send events to the owner's ability system from animations; *Apply Gameplay Effect* and *Gameplay Effect Window* apply an effect to it with its Set By Caller values, the window removing it as it closes.
 
 ### Interaction
 
@@ -143,7 +143,7 @@ Inside the core plugin:
 
 ### Combos
 
-- **`UKzComboGraph`** (*Combo* asset, on KzLib's graph framework): which attack follows which, by the input pressed and whether the attack hit. One Entry per input; nodes *Attack*, *Switch on Window*, *Branch on Hit* and *Switch on Tags* (such as attacking from a block). An attack (`FKzComboNode_Attack`) has its animation source, damage multiplier, attack tags, hitboxes, facing, hit stop and slow motion on hit and on kill, and its cues.
+- **`UKzComboGraph`** (*Combo* asset, on KzLib's graph framework): which attack follows which, by the input pressed and whether the attack hit. One Entry per input; nodes *Attack*, *Switch on Window*, *Branch on Hit* and *Switch on Tags* (such as attacking from a block). An attack (`FKzComboNode_Attack`) has its animation source, damage multiplier, attack tags, effects on whoever it hits (as its Hit Windows do), hitboxes, facing, hit stop and slow motion on hit and on kill, and its cues.
 - **Targeting**: attacks pick among the targets of the user's `Sensor.Targeting` sensor, inside a shape (the sensor's or the attack's own) turned to the direction pressed, ranked by the combo's `TargetScoring` or else the closest, and turn to them at `TurnRate`.
 - **`UKzComboInstance`**: one play of a combo. It plays each attack, sweeps its hitboxes, and chains the next one on a press inside a *Combo Window* or a moment before it opens. The combo ability, an AI or a Blueprint drives it.
 - **`UKzGameplayAbility_Combo`**: plays the combo of the *Melee Weapon* in a slot or, without one, the combo it was granted with, so one ability serves every character.
@@ -155,7 +155,7 @@ Inside the core plugin:
 - **Outcomes** (`EKzHitResult`): `Ignored`, `Parried`, `Blocked`, `GuardBroken` and `Hit`, with attack tags `Attack.GuardBreak`, `Attack.Unblockable` and `Attack.Undodgeable`, and `State.SuperArmor` for those who hold steady.
 - **`UKzItemFragment_Defense`**: an item its holder defends with, such as a shield: block angle, a guard that wears down, recovers and breaks for a while, a parry window and angle, and cues and hit stops for blocks and parries.
 - **`UKzGameplayAbility_Block`**: raises the guard while its input is held (`State.Blocking`), parries as it is let go or as it goes up (`State.Parrying`), with an animation and an effect on a parry, such as a while of `State.Invulnerable`, and lowers slowly so pressing over and over doesn't parry every time.
-- **`UKzGameplayAbility_HitReaction`**: triggered by the reaction events hits send; picks its animation by reaction, attack tags and the side the blow comes from, turns to it, and is pushed by a *Knockback Window*.
+- **`UKzGameplayAbility_HitReaction`**: triggered by the reaction events hits send; picks its animation by reaction, attack tags and the side the blow comes from, turns to it, and is pushed by a *Knockback Window*. An effect per reaction gets the Set By Caller values the Hit Window sends, such as how long a *Loop Window* holds a knockdown.
 - **`UKzCombatSettings`** (**Project Settings → Plugins → Kz Combat**): friendly fire, the hit directions attacks pick by `HitDirection.*` tag, how hits shake meshes, and the default combat config.
 - **`UKzGameplayCueNotify_Burst`** (*Kz Burst*): a GCN Burst that can also shake the mesh of the actor it plays on, such as a body taking a hit (`UKzMeshShakeSubsystem`), and turn its decal to where the instigator faces.
 
@@ -316,7 +316,7 @@ KzGameplay/                              # Repo root
 │   └── Source/
 │       ├── KzGameplay/                  # Runtime module
 │       │   ├── Public/
-│       │   │   ├── Abilities/           # ASC, base ability, abilities, ability tasks, event notifies
+│       │   │   ├── Abilities/           # ASC, base ability, abilities, ability tasks, event and effect notifies
 │       │   │   ├── Animation/           # Anim instance, anim layers, animation sources, notifies
 │       │   │   ├── Camera/              # Rig, modules, profiles, director, zones, volumes, markers, limits
 │       │   │   ├── Capabilities/        # Capability component and sets

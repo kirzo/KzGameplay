@@ -1,0 +1,32 @@
+// Copyright 2026 kirzo
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "ActiveGameplayEffectHandle.h"
+#include "GameplayEffectTypes.h"
+#include "GameplayTagContainer.h"
+#include "Templates/SubclassOf.h"
+#include "KzEffectApplication.generated.h"
+
+class UAbilitySystemComponent;
+class UGameplayEffect;
+
+/** A gameplay effect to apply and the Set By Caller values it reads, such as Data.Duration for how long it lasts. */
+USTRUCT(BlueprintType)
+struct KZGAMEPLAY_API FKzEffectApplication
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effect")
+	TSubclassOf<UGameplayEffect> Effect;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effect", meta = (Categories = "Data", ForceInlineRow))
+	TMap<FGameplayTag, float> Magnitudes;
+
+	/** Applies it from Source to Target. */
+	FActiveGameplayEffectHandle Apply(UAbilitySystemComponent& Source, UAbilitySystemComponent& Target, const FGameplayEffectContextHandle& Context) const;
+
+	/** The effect's name without the Blueprint suffix, for notify names. Empty without one. */
+	FString GetEffectName() const;
+};

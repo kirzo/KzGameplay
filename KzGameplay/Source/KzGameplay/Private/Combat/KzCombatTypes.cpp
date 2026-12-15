@@ -62,5 +62,28 @@ bool FKzHitReactionTargetData::NetSerialize(FArchive& Ar, UPackageMap* Map, bool
 	FGameplayAbilityTargetData_SingleTargetHit::NetSerialize(Ar, Map, bOutSuccess);
 	Ar << Direction;
 	Ar << Knockback;
+
+	uint8 Num = static_cast<uint8>(Magnitudes.Num());
+	Ar << Num;
+	if (Ar.IsLoading())
+	{
+		Magnitudes.Reset();
+		for (uint8 Index = 0; Index < Num; ++Index)
+		{
+			FGameplayTag Tag;
+			float Value = 0.0f;
+			Tag.NetSerialize(Ar, Map, bOutSuccess);
+			Ar << Value;
+			Magnitudes.Add(Tag, Value);
+		}
+	}
+	else
+	{
+		for (TPair<FGameplayTag, float>& Magnitude : Magnitudes)
+		{
+			Magnitude.Key.NetSerialize(Ar, Map, bOutSuccess);
+			Ar << Magnitude.Value;
+		}
+	}
 	return true;
 }

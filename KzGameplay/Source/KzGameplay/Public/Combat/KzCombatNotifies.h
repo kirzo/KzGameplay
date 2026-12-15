@@ -24,6 +24,10 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Hit Window", meta = (Categories = "Reaction"))
 	FGameplayTag Reaction;
 
+	/** Set By Caller values for the effect the target's reaction applies, by its Hit Reaction's Effects, such as Data.Duration for how long it stays down. */
+	UPROPERTY(EditAnywhere, Category = "Hit Window", meta = (Categories = "Data", ForceInlineRow))
+	TMap<FGameplayTag, float> ReactionMagnitudes;
+
 	/** Which way the blow travels, which the target's reaction follows: the side it staggers from, how it turns, and where it is pushed. */
 	UPROPERTY(EditAnywhere, Category = "Hit Window")
 	FKzHitDirection Direction;
@@ -55,6 +59,10 @@ public:
 	/** Sent with this hit along with the attack's, for defenses and reactions: Attack.Unblockable, Attack.Undodgeable, Attack.GuardBreak. */
 	UPROPERTY(EditAnywhere, Category = "Hit Window", meta = (Categories = "Attack"))
 	FGameplayTagContainer AttackTags;
+
+	/** Applied to the target when this hit lands, after the attack's, such as a poison. */
+	UPROPERTY(EditAnywhere, Category = "Hit Window")
+	TArray<FKzEffectApplication> Effects;
 
 	virtual FString GetNotifyName_Implementation() const override;
 };

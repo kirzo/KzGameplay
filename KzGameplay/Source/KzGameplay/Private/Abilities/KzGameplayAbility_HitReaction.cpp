@@ -75,19 +75,27 @@ void UKzGameplayAbility_HitReaction::ActivateAbility(const FGameplayAbilitySpecH
 	}
 
 	const FGameplayTag Reaction = TriggerEventData ? TriggerEventData->EventTag : FGameplayTag();
-	for (FGameplayTag Tag = Reaction; Tag.IsValid(); Tag = Tag.RequestDirectParent())
-	{
-		if (const TSubclassOf<UGameplayEffect>* Effect = Effects.Find(Tag))
-		{
-			BP_ApplyGameplayEffectToOwner(*Effect);
-			break;
-		}
-	}
-
 	AActor* Avatar = GetAvatarActorFromActorInfo();
 	const AActor* Instigator = TriggerEventData ? TriggerEventData->Instigator.Get() : nullptr;
 	const FGameplayAbilityTargetData* Data = TriggerEventData ? TriggerEventData->TargetData.Get(0) : nullptr;
 	const FKzHitReactionTargetData* Hit = Data && Data->GetScriptStruct()->IsChildOf(FKzHitReactionTargetData::StaticStruct()) ? static_cast<const FKzHitReactionTargetData*>(Data) : nullptr;
+
+	for (FGameplayTag Tag = Reaction; Tag.IsValid(); Tag = Tag.RequestDirectParent())
+	{
+		if (const TSubclassOf<UGameplayEffect>* Effect = Effects.Find(Tag))
+		{
+			const FGameplayEffectSpecHandle Spec = MakeOutgoingGameplayEffectSpec(*Effect);
+			if (Spec.IsValid() && Hit)
+			{
+				for (const TPair<FGameplayTag, float>& Magnitude : Hit->Magnitudes)
+				{
+					Spec.Data->SetSetByCallerMagnitude(Magnitude.Key, Magnitude.Value);
+				}
+			}
+			ApplyGameplayEffectSpecToOwner(Handle, ActorInfo, ActivationInfo, Spec);
+			break;
+		}
+	}
 
 	// Without a direction of its own, the blow comes straight from the instigator.
 	const FVector FromInstigator = Avatar && Instigator ? (Avatar->GetActorLocation() - Instigator->GetActorLocation()).GetSafeNormal2D() : FVector::ZeroVector;

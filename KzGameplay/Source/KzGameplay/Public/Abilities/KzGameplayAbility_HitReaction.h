@@ -31,7 +31,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Instanced, Category = "Reaction")
 	TObjectPtr<UKzAnimationSource> Animation;
 
-	/** Applied by reaction, such as a stun for Reaction.Parried; a reaction without an entry takes its closest parent's. */
+	/**
+	 * Applied by reaction, such as a stun for Reaction.Parried; a reaction without an entry takes its closest parent's. It gets the hit's Set By Caller
+	 * values, its Hit Window's Reaction Magnitudes, such as Data.Duration for how long it lasts.
+	 */
 	UPROPERTY(EditDefaultsOnly, Category = "Reaction", meta = (Categories = "Reaction", ForceInlineRow))
 	TMap<FGameplayTag, TSubclassOf<UGameplayEffect>> Effects;
 

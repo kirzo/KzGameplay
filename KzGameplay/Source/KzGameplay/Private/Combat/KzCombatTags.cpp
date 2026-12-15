@@ -49,6 +49,7 @@ namespace KzTags::Combat
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(HitDirection_Uppercut, "HitDirection.Uppercut", "A Hit Direction preset: upward.");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Damage, "Data.Damage", "Set By Caller magnitude of a combo hit's damage effect.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Duration, "Data.Duration", "Set By Caller magnitude of how long an effect lasts, such as one that holds a reaction's Loop Window.");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Hit, "GameplayCue.Hit", "A hit landing, as an attack's Impact Cue on the target: particles and sound by surface, and the camera shake and rumble of taking it.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Strike, "GameplayCue.Strike", "A hit landing, as an attack's Attacker Cue on the attacker: the camera shake and rumble of striking.");

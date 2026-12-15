@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Abilities/GameplayAbilityTargetTypes.h"
+#include "Abilities/KzEffectApplication.h"
 #include "Combat/KzCombatTags.h"
 #include "Engine/HitResult.h"
 #include "GameplayTagContainer.h"
@@ -167,6 +168,10 @@ struct KZGAMEPLAY_API FKzComboHit
 	UPROPERTY(BlueprintReadOnly, Category = "Combo")
 	FGameplayTag Reaction;
 
+	/** Set By Caller values for the effect the target's reaction applies: its Hit Window's Reaction Magnitudes. */
+	UPROPERTY(BlueprintReadOnly, Category = "Combo")
+	TMap<FGameplayTag, float> ReactionMagnitudes;
+
 	/** What the attacker gets if it is blocked: its Hit Window's own Blocked Reaction, or else the project's. None, nothing. */
 	UPROPERTY(BlueprintReadOnly, Category = "Combo")
 	FGameplayTag BlockedReaction;
@@ -174,6 +179,10 @@ struct KZGAMEPLAY_API FKzComboHit
 	/** The attack's and its Hit Window's. */
 	UPROPERTY(BlueprintReadOnly, Category = "Combo")
 	FGameplayTagContainer AttackTags;
+
+	/** Applied to the target if it lands: the attack's, then its Hit Window's. */
+	UPROPERTY(BlueprintReadOnly, Category = "Combo")
+	TArray<FKzEffectApplication> Effects;
 
 	UPROPERTY(BlueprintReadOnly, Category = "Combo")
 	FGameplayTag ImpactCue;
@@ -197,7 +206,7 @@ struct KZGAMEPLAY_API FKzComboHit
 	bool Counts() const { return Result != EKzHitResult::Ignored; }
 };
 
-/** A combo hit as the target data of a reaction event: the hit, which way the blow travels, and how hard it pushes. */
+/** A combo hit as the target data of a reaction event: the hit, which way the blow travels, how hard it pushes, and its reaction's values. */
 USTRUCT(BlueprintType)
 struct KZGAMEPLAY_API FKzHitReactionTargetData : public FGameplayAbilityTargetData_SingleTargetHit
 {
@@ -209,6 +218,10 @@ struct KZGAMEPLAY_API FKzHitReactionTargetData : public FGameplayAbilityTargetDa
 
 	UPROPERTY()
 	float Knockback = 1.0f;
+
+	/** Set By Caller values for the effect the reaction applies. */
+	UPROPERTY()
+	TMap<FGameplayTag, float> Magnitudes;
 
 	virtual UScriptStruct* GetScriptStruct() const override { return StaticStruct(); }
 	bool NetSerialize(FArchive& Ar, UPackageMap* Map, bool& bOutSuccess);

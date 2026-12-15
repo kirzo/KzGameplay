@@ -373,9 +373,12 @@ void UKzComboInstance::SweepHitboxes()
 	Template.Reaction = Window ? Window->Reaction : FGameplayTag();
 	Template.BlockedReaction = Window && Window->bOwnBlockedReaction ? Window->BlockedReaction : UKzCombatSettings::Get()->BlockedReaction;
 	Template.AttackTags = Attack->AttackTags;
+	Template.Effects = Attack->Effects;
 	if (Window)
 	{
+		Template.ReactionMagnitudes = Window->ReactionMagnitudes;
 		Template.AttackTags.AppendTags(Window->AttackTags);
+		Template.Effects.Append(Window->Effects);
 	}
 	Template.ImpactCue = Attack->ImpactCue;
 	Template.AttackerCue = Attack->AttackerCue;

@@ -58,8 +58,11 @@ namespace
 		return true;
 	}
 
-	/** Direction is the blow's for its target; zero for the attacker's own reactions, which come from the defender. */
-	void SendReaction(AActor* Reactor, AActor* Instigator, FGameplayTag Reaction, const FKzComboHit& Hit, const FVector& Direction, float Damage, const UObject* SourceObject)
+	/**
+	 * Direction is the blow's for its target; zero for the attacker's own reactions, which come from the defender. Magnitudes go only with the hit's
+	 * own reaction.
+	 */
+	void SendReaction(AActor* Reactor, AActor* Instigator, FGameplayTag Reaction, const FKzComboHit& Hit, const FVector& Direction, float Damage, const UObject* SourceObject, const TMap<FGameplayTag, float>* Magnitudes = nullptr)
 	{
 		UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Reactor);
 		if (!ASC)
@@ -71,6 +74,10 @@ namespace
 		Data->HitResult = Hit.Hit;
 		Data->Direction = Direction;
 		Data->Knockback = Hit.Knockback;
+		if (Magnitudes)
+		{
+			Data->Magnitudes = *Magnitudes;
+		}
 
 		FGameplayEventData Payload;
 		Payload.EventTag = Reaction;
@@ -202,20 +209,24 @@ void UKzCombatLibrary::ApplyComboHit(AActor* Attacker, const FKzComboHit& Hit, T
 	switch (Hit.Result)
 	{
 	case EKzHitResult::Hit:
-		if (AttackerASC && TargetASC && DamageEffect)
+		if (AttackerASC && TargetASC)
 		{
 			FGameplayEffectContextHandle Context = AttackerASC->MakeEffectContext();
 			Context.AddHitResult(Hit.Hit);
 			Context.AddSourceObject(SourceObject);
-			const FGameplayEffectSpecHandle Spec = AttackerASC->MakeOutgoingSpec(DamageEffect, 1.0f, Context);
+			const FGameplayEffectSpecHandle Spec = DamageEffect ? AttackerASC->MakeOutgoingSpec(DamageEffect, 1.0f, Context) : FGameplayEffectSpecHandle();
 			if (Spec.IsValid())
 			{
 				Spec.Data->SetSetByCallerMagnitude(Data_Damage, Damage);
 				Spec.Data->AppendDynamicAssetTags(Hit.AttackTags);
 				AttackerASC->ApplyGameplayEffectSpecToTarget(*Spec.Data, TargetASC);
 			}
+			for (const FKzEffectApplication& Effect : Hit.Effects)
+			{
+				Effect.Apply(*AttackerASC, *TargetASC, Context);
+			}
 		}
-		SendReaction(Target, Attacker, Hit.Reaction.IsValid() ? Hit.Reaction : Reaction_Hit.GetTag(), Hit, Hit.Direction, Damage, SourceObject);
+		SendReaction(Target, Attacker, Hit.Reaction.IsValid() ? Hit.Reaction : Reaction_Hit.GetTag(), Hit, Hit.Direction, Damage, SourceObject, &Hit.ReactionMagnitudes);
 		// Targets without an ability system still show the impact, through the attacker's.
 		ExecuteImpactCue(TargetASC ? TargetASC : AttackerASC, Hit.ImpactCue, Attacker, Hit, Damage, SourceObject);
 		ExecuteImpactCue(AttackerASC, Hit.AttackerCue, Attacker, Hit, Damage, SourceObject);
