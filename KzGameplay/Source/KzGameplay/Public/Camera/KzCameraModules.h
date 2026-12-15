@@ -510,7 +510,7 @@ protected:
 
 /**
  * Shakes the camera with noise, in real time: in an impulse it shakes through a freeze or a slow motion, which hold the engine's camera shakes.
- * Its clock starts with its layer, so each impulse shakes from the start; with no Duration it keeps shaking, like a handheld camera.
+ * It never fades by itself: the impulse's curve or its layer's weight does, and on its own it keeps shaking, like a handheld camera.
  */
 UCLASS(meta = (DisplayName = "Shake"))
 class KZGAMEPLAY_API UKzCameraModule_Shake : public UKzCameraModule
@@ -531,10 +531,6 @@ public:
 	/** Low sways, high trembles. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shake", meta = (ClampMin = "0", Units = "Hertz"))
 	float Frequency = 20.0f;
-
-	/** It fades out over this time, fast at first. Zero keeps it shaking. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shake", meta = (ClampMin = "0", Units = "Seconds"))
-	float Duration = 0.0f;
 
 protected:
 	virtual FKzCameraPose Evaluate_Implementation(const FKzCameraContext& Context, const FKzCameraPose& Pose) override;

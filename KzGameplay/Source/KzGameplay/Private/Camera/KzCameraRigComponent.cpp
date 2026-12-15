@@ -180,8 +180,7 @@ void UKzCameraRigComponent::AddReferencedObjects(UObject* InThis, FReferenceColl
 
 	for (FPlayingImpulse& Playing : Rig->Impulses)
 	{
-		Collector.AddReferencedObject(Playing.Impulse.Profile);
-		Collector.AddReferencedObjects(Playing.Impulse.Modules);
+		Collector.AddReferencedObject(Playing.Impulse.Module);
 		Collector.AddReferencedObject(Playing.Impulse.Curve.ExternalCurve);
 	}
 }
@@ -226,19 +225,20 @@ void UKzCameraRigComponent::PlayImpulse(UObject* Source, const FKzCameraImpulse&
 	if (!Source || !Impulse.IsSet() || !IsAwake()) return;
 
 	// On top of every layer, as it only lasts a moment; the curve does the blending.
+	// The module is the layer's key, so the impulses of one source play side by side.
+	UKzCameraModule* Module = Impulse.Module;
 	FKzCameraLayerSettings Settings;
-	Settings.Profile = Impulse.Profile;
-	Settings.Modules = Impulse.Modules;
+	Settings.Modules.Add(Module);
 	Settings.Priority = TNumericLimits<int32>::Max();
-	PushLayer(Source, Settings, true);
-	SetLayerAlpha(Source, Impulse.GetAlpha(0.0f));
+	PushLayer(Module, Settings, true);
+	SetLayerAlpha(Module, Impulse.GetAlpha(0.0f));
 
-	FPlayingImpulse* Playing = Impulses.FindByPredicate([Source](const FPlayingImpulse& Other) { return Other.Source == Source; });
+	FPlayingImpulse* Playing = Impulses.FindByPredicate([Module](const FPlayingImpulse& Other) { return Other.Impulse.Module == Module; });
 	if (!Playing)
 	{
 		Playing = &Impulses.AddDefaulted_GetRef();
-		Playing->Source = Source;
 	}
+	Playing->Source = Source;
 	Playing->Impulse = Impulse;
 	Playing->Elapsed = 0.0f;
 }
@@ -248,22 +248,21 @@ void UKzCameraRigComponent::UpdateImpulses(float DeltaTime)
 	for (int32 Index = Impulses.Num() - 1; Index >= 0; --Index)
 	{
 		FPlayingImpulse& Playing = Impulses[Index];
-		UObject* Source = Playing.Source.Get();
+		UKzCameraModule* Module = Playing.Impulse.Module;
 		Playing.Elapsed += DeltaTime;
 
-		// Gone with its source, or popped from elsewhere.
-		if (!Source || !Layers.IsActive(Source))
+		if (!Layers.IsActive(Module))
 		{
 			Impulses.RemoveAtSwap(Index);
 		}
-		else if (Playing.Elapsed >= Playing.Impulse.Duration)
+		else if (!Playing.Source.IsValid() || Playing.Elapsed >= Playing.Impulse.Duration)
 		{
-			PopLayer(Source, true);
+			PopLayer(Module, true);
 			Impulses.RemoveAtSwap(Index);
 		}
 		else
 		{
-			SetLayerAlpha(Source, Playing.Impulse.GetAlpha(Playing.Elapsed / Playing.Impulse.Duration));
+			SetLayerAlpha(Module, Playing.Impulse.GetAlpha(Playing.Elapsed / Playing.Impulse.Duration));
 		}
 	}
 }
@@ -272,7 +271,7 @@ void UKzCameraRigComponent::StopImpulses()
 {
 	for (const FPlayingImpulse& Playing : Impulses)
 	{
-		PopLayer(Playing.Source.Get(), true);
+		PopLayer(Playing.Impulse.Module, true);
 	}
 	Impulses.Reset();
 }

@@ -75,7 +75,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Camera Rig")
 	void SetLayerAlpha(UObject* Source, float Alpha);
 
-	/** Plays Impulse as the layer of Source, in real time, and removes it at the end. Again from the same Source starts it over. A sleeping camera plays nothing. */
+	/**
+	 * Plays Impulse as a layer of its own, in real time, and removes it at the end, or sooner if Source goes away.
+	 * The same impulse again starts it over. A sleeping camera plays nothing.
+	 */
 	UFUNCTION(BlueprintCallable, Category = "Camera Rig")
 	void PlayImpulse(UObject* Source, const FKzCameraImpulse& Impulse);
 

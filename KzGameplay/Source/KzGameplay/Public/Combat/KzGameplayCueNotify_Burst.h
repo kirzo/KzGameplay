@@ -33,9 +33,9 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Decal", meta = (DisplayName = "Face Instigator"))
 	bool bDecalFacesInstigator = false;
 
-	/** Played on the camera in view when the burst effects play on what the local player controls, such as a Push in on a parry. The same cue again starts it over. */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Camera Impulse", meta = (DisplayName = "Impulse"))
-	FKzCameraImpulse CameraImpulse;
+	/** Played on the camera in view when the burst effects play on what the local player controls, such as a Push and a Shake on a parry. The same cue again starts them over. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Camera Impulse", meta = (DisplayName = "Impulses"))
+	TArray<FKzCameraImpulse> CameraImpulses;
 
 	virtual bool OnExecute_Implementation(AActor* Target, const FGameplayCueParameters& Parameters) const override;
 };

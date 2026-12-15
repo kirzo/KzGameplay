@@ -2,6 +2,7 @@
 
 #include "Camera/KzCameraDirector.h"
 #include "Actors/KzStandIn.h"
+#include "Camera/KzCameraModule.h"
 #include "Camera/KzCameraRigComponent.h"
 #include "Camera/KzCameraZone.h"
 #include "Core/KzRegistrySubsystem.h"
@@ -67,6 +68,15 @@ const AActor* UKzCameraDirector::GetPlayer() const
 
 FString UKzCameraDirector::Describe(const UObject* Object)
 {
+	if (const UKzCameraModule* Module = Cast<UKzCameraModule>(Object))
+	{
+		Object = Module->GetOuter();
+		if (Object && Object->HasAnyFlags(RF_ClassDefaultObject))
+		{
+			Object = Object->GetClass();
+		}
+	}
+
 	if (const UActorComponent* Component = Cast<UActorComponent>(Object))
 	{
 		Object = Component->GetOwner();

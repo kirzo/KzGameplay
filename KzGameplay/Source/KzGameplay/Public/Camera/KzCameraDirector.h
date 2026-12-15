@@ -55,7 +55,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Camera Director")
 	AActor* GetGameplayCamera() const { return GameplayCamera.Get(); }
 
-	/** Plays Impulse on the camera in view, or on the one a blend goes to, if it has a camera rig. Again from the same Source starts it over. */
+	/** Plays Impulse on the camera in view, or on the one a blend goes to, if it has a camera rig, until it ends or Source goes away. The same impulse again starts it over. */
 	UFUNCTION(BlueprintCallable, Category = "Camera Director", meta = (DefaultToSelf = "Source"))
 	void PlayImpulse(UObject* Source, const FKzCameraImpulse& Impulse);
 
@@ -74,7 +74,7 @@ public:
 	/** Adds an event to the camera debugger's history and to the visual logger, under Subject. */
 	static void RecordEvent(const UObject* Subject, const FString& Text);
 
-	/** How the camera debugger names an object: an actor by its label, a component by its actor's. */
+	/** How the camera debugger names an object: an actor by its label, a component by its actor's, an impulse's module by what holds it, such as a cue. */
 	static FString Describe(const UObject* Object);
 
 	/** The zone Location is in: the highest priority among overlapping ones, then the smallest. */

@@ -199,30 +199,26 @@ struct KZGAMEPLAY_API FKzCameraLayerSettings
 	bool bClearPrevious = false;
 };
 
-/** A camera layer that comes and goes by itself, on top of every other, such as a push in on a hit. */
+/** A camera module that comes and goes by itself, on top of every layer, such as a push in on a hit. */
 USTRUCT(BlueprintType)
 struct KZGAMEPLAY_API FKzCameraImpulse
 {
 	GENERATED_BODY()
 
-	/** A preset under Modules: a module there replaces the profile's of its kind. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera")
-	TObjectPtr<UKzCameraProfile> Profile;
-
-	/** Each module replaces the one of its kind from the layers below while the impulse lasts. */
+	/** Replaces the module of its kind from the layers below while the impulse lasts. */
 	UPROPERTY(EditAnywhere, Instanced, BlueprintReadWrite, Category = "Camera")
-	TArray<TObjectPtr<UKzCameraModule>> Modules;
+	TObjectPtr<UKzCameraModule> Module;
 
 	/** In real seconds: a slowed or frozen world doesn't hold it. Zero plays nothing. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera", meta = (ClampMin = "0", Units = "Seconds"))
 	float Duration = 0.5f;
 
-	/** How much of the layer is in: X from 0 to 1 through Duration, Y from 0, none, to 1, all of it. Without keys, it rises and falls in an arc. */
+	/** How much of the module is in: X from 0 to 1 through Duration, Y from 0, none, to 1, all of it. Without keys, it rises and falls in an arc. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera")
 	FRuntimeFloatCurve Curve;
 
-	bool IsSet() const { return Duration > 0.0f && (Profile || !Modules.IsEmpty()); }
+	bool IsSet() const { return Module && Duration > 0.0f; }
 
-	/** The layer's alpha at Time, from 0 to 1 through Duration. */
+	/** The module's alpha at Time, from 0 to 1 through Duration. */
 	float GetAlpha(float Time) const;
 };
