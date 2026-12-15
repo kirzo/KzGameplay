@@ -5,6 +5,13 @@
 #include "AbilitySystemGlobals.h"
 #include "Components/SkeletalMeshComponent.h"
 
+UKzAnimNotify_ApplyGameplayEffect::UKzAnimNotify_ApplyGameplayEffect()
+{
+#if WITH_EDITORONLY_DATA
+	NotifyColor = FColor(100, 149, 237, 255);
+#endif
+}
+
 void UKzAnimNotify_ApplyGameplayEffect::Notify(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, const FAnimNotifyEventReference& EventReference)
 {
 	Super::Notify(MeshComp, Animation, EventReference);

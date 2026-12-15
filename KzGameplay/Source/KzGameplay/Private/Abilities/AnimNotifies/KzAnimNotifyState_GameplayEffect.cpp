@@ -18,6 +18,13 @@ namespace
 	}
 }
 
+UKzAnimNotifyState_GameplayEffect::UKzAnimNotifyState_GameplayEffect()
+{
+#if WITH_EDITORONLY_DATA
+	NotifyColor = FColor(100, 149, 237, 255);
+#endif
+}
+
 void UKzAnimNotifyState_GameplayEffect::NotifyBegin(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, float TotalDuration, const FAnimNotifyEventReference& EventReference)
 {
 	Super::NotifyBegin(MeshComp, Animation, TotalDuration, EventReference);

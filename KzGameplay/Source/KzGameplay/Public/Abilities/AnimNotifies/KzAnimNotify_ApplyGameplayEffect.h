@@ -14,6 +14,8 @@ class KZGAMEPLAY_API UKzAnimNotify_ApplyGameplayEffect : public UAnimNotify
 	GENERATED_BODY()
 
 public:
+	UKzAnimNotify_ApplyGameplayEffect();
+
 	UPROPERTY(EditAnywhere, Category = "Gameplay Effect", meta = (ShowOnlyInnerProperties))
 	FKzEffectApplication Effect;
 
