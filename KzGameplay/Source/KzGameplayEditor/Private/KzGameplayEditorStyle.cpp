@@ -108,11 +108,13 @@ FKzGameplayEditorStyle::FKzGameplayEditorStyle()
 		{ TEXT("KzCameraModule_SplineOffset"), TEXT("CameraSplineOffset") },
 		{ TEXT("KzCameraModule_Follow"), TEXT("CameraFollow") },
 		{ TEXT("KzCameraModule_PositionOffset"), TEXT("CameraPositionOffset") },
+		{ TEXT("KzCameraModule_Push"), TEXT("CameraPush") },
 		{ TEXT("KzCameraModule_Pan"), TEXT("CameraPan") },
 		{ TEXT("KzCameraModule_Arm"), TEXT("CameraArm") },
 		{ TEXT("KzCameraModule_LookAt"), TEXT("CameraLookAt") },
 		{ TEXT("KzCameraModule_RotationLimit"), TEXT("CameraRotationLimit") },
 		{ TEXT("KzCameraModule_RotationOffset"), TEXT("CameraRotationOffset") },
+		{ TEXT("KzCameraModule_Shake"), TEXT("CameraShake") },
 		{ TEXT("KzCameraModule_FieldOfView"), TEXT("CameraFieldOfView") },
 		{ TEXT("KzCameraModule_DepthOfField"), TEXT("CameraDepthOfField") },
 	};
