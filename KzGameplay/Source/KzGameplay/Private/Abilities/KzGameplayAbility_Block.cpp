@@ -345,6 +345,8 @@ void UKzGameplayAbility_Block::EndAbility(const FGameplayAbilitySpecHandle Handl
 		{
 			const float Left = Timers.IsTimerActive(LowerTimer) ? Timers.GetTimerRemaining(LowerTimer) : LowerTime.ToSeconds(nullptr);
 			LockedUntil = World->GetTimeSeconds() + Left;
+			// Held since it went up doesn't count, or the guard would come back on its own after an attack
+			StartLock(Left, !bRaised && IsHeld());
 		}
 		Timers.ClearTimer(ParryTimer);
 		Timers.ClearTimer(LowerTimer);
@@ -591,7 +593,12 @@ void UKzGameplayAbility_Block::StartLowerTime()
 void UKzGameplayAbility_Block::FinishLower()
 {
 	bLowered = true;
-	if (!bParrying)
+	if (IsHeld())
+	{
+		// Pressed again while it came down
+		Raise();
+	}
+	else if (!bParrying)
 	{
 		K2_EndAbility();
 	}
@@ -612,6 +619,57 @@ void UKzGameplayAbility_Block::CutLower()
 		Avatar->GetWorldTimerManager().ClearTimer(LowerTimer);
 	}
 	bLowered = false;
+}
+
+void UKzGameplayAbility_Block::StartLock(float Seconds, bool bPressed)
+{
+	UKzAbilitySystemComponent* ASC = Cast<UKzAbilitySystemComponent>(GetAbilitySystemComponentFromActorInfo());
+	const AActor* Avatar = GetAvatarActorFromActorInfo();
+	if (!ASC || !Avatar || Seconds <= 0.0f)
+	{
+		return;
+	}
+
+	bPressedWhileLocked = bPressed;
+	ASC->OnAbilityInputTag.AddUniqueDynamic(this, &UKzGameplayAbility_Block::OnLockedInput);
+
+	// On the ability system: ending an ability clears every timer bound to it, and the cut ends this one
+	const TWeakObjectPtr<UKzGameplayAbility_Block> WeakThis(this);
+	Avatar->GetWorldTimerManager().SetTimer(LockTimer, FTimerDelegate::CreateWeakLambda(ASC, [WeakThis]()
+	{
+		if (UKzGameplayAbility_Block* Block = WeakThis.Get())
+		{
+			Block->EndLock();
+		}
+	}), Seconds, false);
+}
+
+void UKzGameplayAbility_Block::OnLockedInput(FGameplayTag Tag, bool bPressed)
+{
+	if (GetBoundInputTags().HasTagExact(Tag))
+	{
+		bPressedWhileLocked = bPressed;
+	}
+}
+
+void UKzGameplayAbility_Block::EndLock()
+{
+	// Over now, even if the world's clock is a hair behind the timer's
+	LockedUntil = 0.0;
+
+	UKzAbilitySystemComponent* ASC = Cast<UKzAbilitySystemComponent>(GetAbilitySystemComponentFromActorInfo());
+	if (!ASC)
+	{
+		return;
+	}
+	ASC->OnAbilityInputTag.RemoveDynamic(this, &UKzGameplayAbility_Block::OnLockedInput);
+
+	// What is running still has its say, as with a press now: an attack outside its Cancel Windows keeps the guard down
+	if (bPressedWhileLocked && IsHeld() && !IsActive())
+	{
+		ASC->TryActivateAbility(GetCurrentAbilitySpecHandle());
+	}
+	bPressedWhileLocked = false;
 }
 
 void UKzGameplayAbility_Block::Raise()
