@@ -42,7 +42,7 @@ enum class EKzParryOn : uint8
  * cuts the guard coming down; Cancelable By may cut it only inside its Cancel Windows, which also open the guard, and what starts then ends the block.
  * If the parry plays out with the input held, the guard is up. Let go, the guard comes down through Lower Animation and Lower Time, as Lower Time Mode
  * says, and can't be raised again meanwhile, nor for what was left of Lower Time when something cut the block, such as an attack, so neither pressing
- * over and over nor attacking in between parries every time; pressed meanwhile and still held once that time is over, it goes up then. It also keeps
+ * over and over nor attacking in between parries every time. Held while it can't go up, whatever the reason, it goes up as soon as it can. It also keeps
  * how worn the guard is, against the Guard of the Defense item, which comes back as that item's Guard Recovery says, on the Kz Ability System Component,
  * which replicates it; the item's Wear Parameter shows it.
  * Once broken, it can't be raised again for the item's Broken Time.
@@ -112,6 +112,8 @@ protected:
 
 	virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData) override;
 	virtual void EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled) override;
+	virtual void OnAvatarSet(const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilitySpec& Spec) override;
+	virtual void OnRemoveAbility(const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilitySpec& Spec) override;
 
 private:
 	UFUNCTION()
@@ -143,12 +145,10 @@ private:
 	/** Stops the guard coming down, raised again or parrying. */
 	void CutLower();
 
-	/** Waits out what was left of Lower Time after a cut, for a press meanwhile; bPressed if one already came while the guard came down. */
-	void StartLock(float Seconds, bool bPressed);
 	UFUNCTION()
-	void OnLockedInput(FGameplayTag Tag, bool bPressed);
-	/** What was left of Lower Time is over: the guard goes up if pressed meanwhile and still held. */
-	void EndLock();
+	void OnInput(FGameplayTag Tag, bool bPressed);
+	/** Tries each frame, as a press would, until it is up or let go. */
+	void RaiseWhenAble();
 
 	/** Broken Time is over. */
 	void EndBroken();
@@ -182,8 +182,6 @@ private:
 
 	/** World time until the guard may be raised again, after something cut the block before Lower Time was over. */
 	double LockedUntil = 0.0;
-	/** Pressed while locked, and not let go since. */
-	bool bPressedWhileLocked = false;
 
 	bool bBlocking = false;
 	bool bParrying = false;
@@ -191,8 +189,8 @@ private:
 	FTimerHandle ParryTimer;
 	FTimerHandle LowerTimer;
 
-	/** Outlives the ability, which the cut ends. */
-	FTimerHandle LockTimer;
+	/** On the ability system, since it runs while the ability is not active. */
+	FTimerHandle RaiseTimer;
 
 	/** Outlives the ability, which the break itself ends. */
 	FTimerHandle BrokenTimer;
