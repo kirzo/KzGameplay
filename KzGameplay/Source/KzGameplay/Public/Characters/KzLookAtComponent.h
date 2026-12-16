@@ -5,8 +5,12 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "GameplayTagContainer.h"
+#include "Factions/KzFactionSettings.h"
 #include "Pooling/KzActorPoolSubsystem.h"
+#include "Scoring/KzTargetScoringProfile.h"
 #include "KzLookAtComponent.generated.h"
+
+class UKzSensorComponent;
 
 /**
  * Where the owner's head looks: the target of the request with the highest priority, brought within the limits and smoothed. It moves no
@@ -48,6 +52,27 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Look At", meta = (ClampMin = 0, ClampMax = 1))
 	TMap<FGameplayTag, float> WeightByTag;
 
+	/**
+	 * Looks at the best of what the owner sees with its Sensor.Perception sensor, while a controller has it on, and keeps it until another
+	 * scores clearly better. Only within Max Yaw: it doesn't look behind.
+	 */
+	UPROPERTY(EditAnywhere, Category = "Look At|Perceived")
+	bool bLookAtPerceived = false;
+
+	/** How the owner must see one to look at it. */
+	UPROPERTY(EditAnywhere, Category = "Look At|Perceived", meta = (EditCondition = "bLookAtPerceived", EditConditionHides))
+	EKzAttitude PerceivedAttitude = EKzAttitude::Hostile;
+
+	UPROPERTY(EditAnywhere, Category = "Look At|Perceived", meta = (EditCondition = "bLookAtPerceived", EditConditionHides, ClampMin = 0, Units = "Centimeters"))
+	float PerceivedMaxDistance = 1000.0f;
+
+	/** Which one is best, such as the nearest and most in front. Empty, it keeps the first it sees. */
+	UPROPERTY(EditAnywhere, Category = "Look At|Perceived", meta = (EditCondition = "bLookAtPerceived", EditConditionHides))
+	FKzTargetScoringProfile PerceivedScoring;
+
+	UPROPERTY(EditAnywhere, Category = "Look At|Perceived", meta = (EditCondition = "bLookAtPerceived", EditConditionHides))
+	int32 PerceivedPriority = 0;
+
 	/** Where the head looks, in world space. */
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Transient, Category = "Look At")
 	FVector Location = FVector::ZeroVector;
@@ -76,6 +101,8 @@ public:
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
 protected:
+	virtual void BeginPlay() override;
+	virtual void OnAcquiredFromPool_Implementation() override;
 	virtual void OnReleasedToPool_Implementation() override;
 
 private:
@@ -101,6 +128,11 @@ private:
 	float Pitch = 0.0f;
 	float Distance = 100.0f;
 
+	TWeakObjectPtr<UKzSensorComponent> PerceptionSensor;
+	TWeakObjectPtr<AActor> PerceivedTarget;
+
+	void UpdatePerceived();
+	float ScorePerceived(const AActor* Actor) const;
 	float GetWeight() const;
 	static FVector GetTargetPoint(const FRequest& Request);
 };

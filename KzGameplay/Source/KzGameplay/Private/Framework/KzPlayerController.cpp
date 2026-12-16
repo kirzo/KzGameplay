@@ -2,6 +2,9 @@
 
 #include "Framework/KzPlayerController.h"
 #include "Characters/KzCharacter.h"
+#include "Kismet/KzSystemLibrary.h"
+#include "Sensors/KzSensorComponent.h"
+#include "Sensors/KzSensorTags.h"
 
 void AKzPlayerController::OnPossess(APawn* InPawn)
 {
@@ -11,6 +14,13 @@ void AKzPlayerController::OnPossess(APawn* InPawn)
 	{
 		KzCharacter->OnDied.AddUniqueDynamic(this, &ThisClass::ReceivePawnDied);
 	}
+
+	PerceptionSensor = UKzSystemLibrary::FindComponentByGameplayTag<UKzSensorComponent>(InPawn, KzTags::Sensor::Perception);
+	if (UKzSensorComponent* Sensor = PerceptionSensor.Get())
+	{
+		bActivatedPerception = !Sensor->IsActive();
+		Sensor->Activate();
+	}
 }
 
 void AKzPlayerController::OnUnPossess()
@@ -19,6 +29,13 @@ void AKzPlayerController::OnUnPossess()
 	{
 		KzCharacter->OnDied.RemoveDynamic(this, &ThisClass::ReceivePawnDied);
 	}
+
+	if (UKzSensorComponent* Sensor = PerceptionSensor.Get(); Sensor && bActivatedPerception)
+	{
+		Sensor->Deactivate();
+	}
+	PerceptionSensor.Reset();
+	bActivatedPerception = false;
 
 	Super::OnUnPossess();
 }

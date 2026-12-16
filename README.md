@@ -97,8 +97,9 @@ Inside the core plugin:
 - **Movement by tag**: walk speeds pushed by source or by tag (`WalkSpeedByTag`), a slope speed curve, rotation rate by speed and by tag, and `FaceControlRotationTags` that make it face its control rotation instead of its movement (`State.Strafing` by default).
 - **Possession actions**: *On Possessed*, *On Possessed By AI* and *On Possessed By Player* run Scriptable Actions and are undone when the character is let go, so how an AI drives a character travels with the character.
 - **Death**: it dies when its `DeathAttribute` (Health by default) drops to 0, or on `Die`: `State.Dead`, the `DeathAnimation` and `OnDied`. It works with KzLib's actor pool: back in the pool, it stops its abilities, loses its active effects and comes back to life.
-- **`AKzPlayerController`** tells its Blueprint when the pawn it controls dies (*Pawn Died*); **`AKzGameModeBase`** spawns the player at the current checkpoint.
+- **`AKzPlayerController`** tells its Blueprint when the pawn it controls dies (*Pawn Died*) and, like the AI controller, turns on the pawn's `Sensor.Perception` sensor while it drives it; **`AKzGameModeBase`** spawns the player at the current checkpoint.
 - **`UKzBreathingComponent`** (*Breathing*): breathes on its own clock, with breath sounds at the mouth, an exhale gameplay cue, and `Phase` and `Depth` for an additive chest animation. Effort rises with the owner's tags and the *Effort* notify and recovers over time. Cosmetic, run on every machine.
+- **`UKzLookAtComponent`** (*Look At*): where the head looks, from requests by source and priority (*Add Look At*, the *Look At* Scriptable and StateTree tasks) and, with *Look At Perceived*, the best of what the owner's `Sensor.Perception` sensor sees by attitude and a scoring profile. It clamps yaw and pitch and leaves `Location` and `Alpha` for the engine's Look At nodes. Weight by tag and the *Look At Weight* notify turn it down. Cosmetic, run on every machine.
 
 ### Input
 
@@ -169,7 +170,7 @@ Inside the core plugin:
 ### Sense & Targeting
 
 - **`UKzSensableComponent`**: registers its actor with the **`UKzSpatialSenseSubsystem`** (KzLib's `Kz::TSpatialRegistry`) as a point or a shape. On a pawn, its sense tags include `Character.Player` while a player drives it.
-- **`UKzSensorComponent`** (a KzLib shape component): scans every `ScanInterval` with a tag query and a Scriptable Requirement, and fires begin and end events. Tagged by purpose: `Sensor.Perception` (AI), `Sensor.Targeting` (combos), `Sensor.Checkpoint`, `Sensor.Encounter`, `Sensor.Spawn`.
+- **`UKzSensorComponent`** (a KzLib shape component): scans every `ScanInterval` with a tag query and a Scriptable Requirement, and fires begin and end events. Tagged by purpose: `Sensor.Perception` (what a character sees), `Sensor.Targeting` (combos), `Sensor.Checkpoint`, `Sensor.Encounter`, `Sensor.Spawn`.
 - **Target scoring**: `FKzTargetScoringProfile`, weighted `UKzTargetScorer`s with optional curves: *Distance*, *Angle* and *Facing*. Used by the interactor and by combo targeting; `UKzTargetScoringLibrary` evaluates it anywhere.
 
 ### Factions

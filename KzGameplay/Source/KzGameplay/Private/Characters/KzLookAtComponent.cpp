@@ -2,6 +2,11 @@
 
 #include "Characters/KzLookAtComponent.h"
 #include "Combat/KzCombatTags.h"
+#include "Factions/KzFactionLibrary.h"
+#include "Kismet/KzSystemLibrary.h"
+#include "Scoring/KzTargetScoringLibrary.h"
+#include "Sensors/KzSensorComponent.h"
+#include "Sensors/KzSensorTags.h"
 
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/Character.h"
@@ -10,6 +15,11 @@
 namespace
 {
 	constexpr float MinDistance = 10.0f;
+
+	// Another perceived one takes over only when it scores this much more than the current one, so the head doesn't flick between two
+	constexpr float PerceivedSwitchRatio = 1.25f;
+
+	constexpr float NotPerceived = -1.0f;
 
 	const USceneComponent* GetMeshOf(const AActor* Actor)
 	{
@@ -30,6 +40,16 @@ UKzLookAtComponent::UKzLookAtComponent()
 	PrimaryComponentTick.bCanEverTick = true;
 	PrimaryComponentTick.bStartWithTickEnabled = false;
 	WeightByTag.Add(KzTags::Combat::State_Dead, 0.0f);
+}
+
+void UKzLookAtComponent::BeginPlay()
+{
+	Super::BeginPlay();
+
+	if (bLookAtPerceived && !IsNetMode(NM_DedicatedServer))
+	{
+		SetComponentTickEnabled(true);
+	}
 }
 
 void UKzLookAtComponent::AddLookAt(UObject* Source, AActor* Target, FName Socket, int32 Priority)
@@ -89,6 +109,11 @@ void UKzLookAtComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 
+	if (bLookAtPerceived)
+	{
+		UpdatePerceived();
+	}
+
 	Requests.RemoveAll([](const FRequest& Request) { return !Request.Source.IsValid() || !Request.Target.IsValid(); });
 
 	// Among equal priorities, the latest
@@ -121,10 +146,68 @@ void UKzLookAtComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 	Alpha = BlendTime > 0.0f ? FMath::FInterpConstantTo(Alpha, WantedAlpha, DeltaTime, 1.0f / BlendTime) : WantedAlpha;
 	Location = Eyes + Body.RotateVector(FRotator(Pitch, Yaw, 0.0f).Vector() * Distance);
 
-	if (!Request && Alpha <= 0.0f)
+	if (!bLookAtPerceived && !Request && Alpha <= 0.0f)
 	{
 		SetComponentTickEnabled(false);
 	}
+}
+
+void UKzLookAtComponent::UpdatePerceived()
+{
+	if (!PerceptionSensor.IsValid())
+	{
+		PerceptionSensor = UKzSystemLibrary::FindComponentByGameplayTag<UKzSensorComponent>(GetOwner(), KzTags::Sensor::Perception);
+	}
+
+	AActor* Best = nullptr;
+	float BestScore = NotPerceived;
+	float CurrentScore = NotPerceived;
+	if (const UKzSensorComponent* Sensor = PerceptionSensor.Get())
+	{
+		for (const FKzOverlapResult& Overlap : Sensor->GetOverlapInfos())
+		{
+			AActor* Actor = Overlap.Actor.Get();
+			const float Score = ScorePerceived(Actor);
+			if (Actor && Actor == PerceivedTarget.Get())
+			{
+				CurrentScore = Score;
+			}
+			if (Score > BestScore)
+			{
+				Best = Actor;
+				BestScore = Score;
+			}
+		}
+	}
+
+	if (CurrentScore <= NotPerceived || BestScore > CurrentScore * PerceivedSwitchRatio)
+	{
+		PerceivedTarget = Best;
+	}
+
+	if (AActor* Target = PerceivedTarget.Get())
+	{
+		AddLookAt(this, Target, NAME_None, PerceivedPriority);
+	}
+	else
+	{
+		RemoveLookAt(this);
+	}
+}
+
+float UKzLookAtComponent::ScorePerceived(const AActor* Actor) const
+{
+	const AActor* Owner = GetOwner();
+	if (!Actor || Actor == Owner || UKzFactionLibrary::GetAttitude(Owner, Actor) != PerceivedAttitude)
+	{
+		return NotPerceived;
+	}
+	const FVector Offset = Owner->GetActorQuat().UnrotateVector(Actor->GetActorLocation() - Owner->GetActorLocation());
+	if (Offset.SizeSquared() > FMath::Square(PerceivedMaxDistance) || FMath::Abs(Offset.Rotation().Yaw) > MaxYaw)
+	{
+		return NotPerceived;
+	}
+	return UKzTargetScoringLibrary::EvaluateTarget(FKzTransformSource(Owner), FKzTransformSource(Actor), PerceivedScoring);
 }
 
 float UKzLookAtComponent::GetWeight() const
@@ -175,10 +258,19 @@ FVector UKzLookAtComponent::GetTargetPoint(const FRequest& Request)
 	return Eyes;
 }
 
+void UKzLookAtComponent::OnAcquiredFromPool_Implementation()
+{
+	if (bLookAtPerceived && !IsNetMode(NM_DedicatedServer))
+	{
+		SetComponentTickEnabled(true);
+	}
+}
+
 void UKzLookAtComponent::OnReleasedToPool_Implementation()
 {
 	Requests.Reset();
 	WeightLimits.Reset();
+	PerceivedTarget.Reset();
 	Alpha = 0.0f;
 	SetComponentTickEnabled(false);
 }
