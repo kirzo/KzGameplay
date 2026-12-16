@@ -40,9 +40,9 @@ bool UKzGameplayCueNotify_Burst::OnExecute_Implementation(AActor* Target, const 
 		}
 		OnBurst(Target, Parameters, SpawnResult);
 
-		// Like the burst's camera shake, only for a target the local player controls
-		const bool bLocalTarget = !CameraImpulses.IsEmpty() && SpawnContext.FindLocalPlayerController(EGameplayCueNotify_LocallyControlledSource::TargetActor);
-		if (UKzCameraDirector* Director = bLocalTarget ? UKzCameraDirector::Get(SpawnContext.World) : nullptr)
+		// Like the burst's camera shake, only for the local player
+		const bool bLocal = !CameraImpulses.IsEmpty() && SpawnContext.FindLocalPlayerController(CameraImpulsesFor);
+		if (UKzCameraDirector* Director = bLocal ? UKzCameraDirector::Get(SpawnContext.World) : nullptr)
 		{
 			for (const FKzCameraImpulse& Impulse : CameraImpulses)
 			{

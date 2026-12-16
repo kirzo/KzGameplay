@@ -10,7 +10,7 @@
 /**
  * A GCN Burst that can also shake the mesh of the actor it plays on, along the blow, such as a body taking a hit. Not the attacker's: its own cues,
  * and those of hits on what has no ability system, play on it and do not shake. Nor one with State.SuperArmor, which holds steady.
- * It can also turn its decal to where the instigator faces, as a footprint, and play a camera impulse when it plays on the local player.
+ * It can also turn its decal to where the instigator faces, as a footprint, and play a camera impulse for the local player.
  */
 UCLASS(Blueprintable, meta = (DisplayName = "Kz Burst", ShortTooltip = "A GCN Burst that can also shake the target's mesh, turn its decal to the instigator's facing and play a camera impulse."))
 class KZGAMEPLAY_API UKzGameplayCueNotify_Burst : public UGameplayCueNotify_Burst
@@ -33,9 +33,13 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Decal", meta = (DisplayName = "Face Instigator"))
 	bool bDecalFacesInstigator = false;
 
-	/** Played on the camera in view when the burst effects play on what the local player controls, such as a Push and a Shake on a parry. The same cue again starts them over. */
+	/** Played on the camera in view when the local player controls the actor Played For names, such as a Push and a Shake on a parry. The same cue again starts them over. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Camera Impulse", meta = (DisplayName = "Impulses"))
 	TArray<FKzCameraImpulse> CameraImpulses;
+
+	/** Whose camera feels the impulses: the target's, such as a defender's on a parry, or the instigator's, such as an attacker's whose blow is blocked. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Camera Impulse", meta = (DisplayName = "Played For"))
+	EGameplayCueNotify_LocallyControlledSource CameraImpulsesFor = EGameplayCueNotify_LocallyControlledSource::TargetActor;
 
 	virtual bool OnExecute_Implementation(AActor* Target, const FGameplayCueParameters& Parameters) const override;
 };
