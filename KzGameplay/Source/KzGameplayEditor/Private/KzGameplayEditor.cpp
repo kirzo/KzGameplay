@@ -32,6 +32,7 @@
 #include "Combat/KzCombatConfig.h"
 #include "Combat/KzAttackSet.h"
 #include "Combat/KzTimeStop.h"
+#include "Combat/KzReactionDirections.h"
 #include "Factions/KzFactionSettings.h"
 #include "Camera/KzCameraProfile.h"
 #include "Interaction/KzHoldProfile.h"
@@ -197,6 +198,7 @@ void FKzGameplayEditorModule::OnStartupModule()
 	RegisterAssetTypeAction<UKzAttackSet>(KzAssetCategoryBit, INVTEXT("Attack Set"), FColor::FromHex("#D9663F"), { INVTEXT("Combat") });
 	RegisterAssetTypeAction<UKzEngagementConfig>(KzAssetCategoryBit, INVTEXT("Engagement Config"), FColor::FromHex("#C9743A"), { INVTEXT("Combat") });
 	RegisterAssetTypeAction<UKzTimeStop>(KzAssetCategoryBit, INVTEXT("Time Stop"), FColor::FromHex("#E3A23B"), { INVTEXT("Combat") });
+	RegisterAssetTypeAction<UKzReactionDirections>(KzAssetCategoryBit, INVTEXT("Reaction Directions"), FColor::FromHex("#F4A261"), { INVTEXT("Combat") });
 	RegisterAssetTypeAction<UKzLightingProfile>(KzAssetCategoryBit, INVTEXT("Lighting Profile"), FColor::FromHex("#F5C542"), { INVTEXT("Lighting") });
 	RegisterAssetTypeAction<UKzCameraProfile>(KzAssetCategoryBit, INVTEXT("Camera Profile"), FColor::FromHex("#F5A524"), { INVTEXT("Camera") });
 	RegisterAssetTypeAction<UKzHoldProfile>(KzAssetCategoryBit, INVTEXT("Hold Profile"), FColor::FromHex("#3D5A80"), { INVTEXT("Interaction") });

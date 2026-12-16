@@ -9,12 +9,13 @@
 class FKzAnimationPlay;
 class UGameplayEffect;
 class UKzAnimationSource;
+class UKzReactionDirections;
 
 /**
  * How the avatar takes a hit, triggered by the Reaction events combo hits send. Its animation, normally By Query, has the reaction, the hit's
  * attack tags (Attack.GuardBreak…) and the side the blow comes in from (one of Directions) in its context. As it starts, the avatar turns for the blow
  * to come in squarely from that side, and a Knockback Window in the animation pushes it the way the blow travels. A new hit restarts it;
- * State.SuperArmor and State.Dead block it.
+ * State.SuperArmor and State.Dead block it. A Reaction Directions asset as its Source Object overrides the Direction values for that character.
  */
 UCLASS()
 class KZGAMEPLAY_API UKzGameplayAbility_HitReaction : public UKzGameplayAbility
@@ -69,6 +70,10 @@ protected:
 	virtual void EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled) override;
 
 private:
+	/** Its Source Object, when that is a Reaction Directions asset. */
+	const UKzReactionDirections* GetOverrides() const;
+	float GetTurnTime() const;
+
 	/** The side the blow comes in from, and turns the avatar toward it; or with bFaceInstigator, the side ahead, turning to face whoever caused it. */
 	FGameplayTag FaceBlow(AActor& Avatar, const FVector& Blow, const FVector& FromInstigator, bool bFaceInstigator);
 

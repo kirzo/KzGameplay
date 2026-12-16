@@ -7,6 +7,7 @@
 #include "Animation/KzAnimationSource.h"
 #include "Combat/KzCombatTags.h"
 #include "Combat/KzCombatTypes.h"
+#include "Combat/KzReactionDirections.h"
 #include "Engine/World.h"
 #include "GameplayEffect.h"
 #include "TimerManager.h"
@@ -117,7 +118,9 @@ void UKzGameplayAbility_HitReaction::ActivateAbility(const FGameplayAbilitySpecH
 	}
 	if (Avatar)
 	{
-		Context.Tags.AddTag(FaceBlow(*Avatar, Blow, FromInstigator, Reaction.MatchesAny(FaceInstigator)));
+		const UKzReactionDirections* Overrides = GetOverrides();
+		const FGameplayTagContainer& FaceTags = Overrides && Overrides->bOverrideFaceInstigator ? Overrides->FaceInstigator : FaceInstigator;
+		Context.Tags.AddTag(FaceBlow(*Avatar, Blow, FromInstigator, Reaction.MatchesAny(FaceTags)));
 	}
 
 	Play = Animation && Reaction.IsValid() ? Animation->Play(Context) : nullptr;
@@ -149,10 +152,24 @@ void UKzGameplayAbility_HitReaction::EndAbility(const FGameplayAbilitySpecHandle
 	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
 }
 
+const UKzReactionDirections* UKzGameplayAbility_HitReaction::GetOverrides() const
+{
+	return Cast<UKzReactionDirections>(GetCurrentSourceObject());
+}
+
+float UKzGameplayAbility_HitReaction::GetTurnTime() const
+{
+	const UKzReactionDirections* Overrides = GetOverrides();
+	return Overrides && Overrides->bOverrideTurnTime ? Overrides->TurnTime : TurnTime;
+}
+
 FGameplayTag UKzGameplayAbility_HitReaction::FaceBlow(AActor& Avatar, const FVector& Blow, const FVector& FromInstigator, bool bFaceInstigator)
 {
+	const UKzReactionDirections* Overrides = GetOverrides();
+	const TMap<FGameplayTag, FVector>& Sides = Overrides && Overrides->bOverrideDirections ? Overrides->Directions : Directions;
+
 	// Where the blow comes from: along the ground, unless a side faces up or down; or from whoever caused it, to face them.
-	const bool bVertical = Algo::AnyOf(Directions, [](const TPair<FGameplayTag, FVector>& Side) { return !FMath::IsNearlyZero(Side.Value.GetSafeNormal().Z); });
+	const bool bVertical = Algo::AnyOf(Sides, [](const TPair<FGameplayTag, FVector>& Side) { return !FMath::IsNearlyZero(Side.Value.GetSafeNormal().Z); });
 	FVector Incoming = -Blow.GetSafeNormal();
 	if (bFaceInstigator && !FromInstigator.IsNearlyZero())
 	{
@@ -171,7 +188,7 @@ FGameplayTag UKzGameplayAbility_HitReaction::FaceBlow(AActor& Avatar, const FVec
 	const FVector Local = bFaceInstigator ? FVector::ForwardVector : Avatar.GetActorTransform().InverseTransformVectorNoScale(Incoming);
 	const TPair<FGameplayTag, FVector>* Best = nullptr;
 	float BestDot = -2.0f;
-	for (const TPair<FGameplayTag, FVector>& Side : Directions)
+	for (const TPair<FGameplayTag, FVector>& Side : Sides)
 	{
 		const float Dot = FVector::DotProduct(Local, Side.Value.GetSafeNormal());
 		if (Dot > BestDot)
@@ -188,13 +205,13 @@ FGameplayTag UKzGameplayAbility_HitReaction::FaceBlow(AActor& Avatar, const FVec
 	// The turn that has the blow come in along that side's way, at most MaxTurn unless facing whoever caused it.
 	const FVector SideGround(Best->Value.X, Best->Value.Y, 0.0);
 	const FVector IncomingGround(Incoming.X, Incoming.Y, 0.0);
-	const float Limit = bFaceInstigator ? 180.0f : MaxTurn;
+	const float Limit = bFaceInstigator ? 180.0f : (Overrides && Overrides->bOverrideMaxTurn ? Overrides->MaxTurn : MaxTurn);
 	if (Limit > 0.0f && !SideGround.IsNearlyZero() && !IncomingGround.IsNearlyZero())
 	{
 		TurnFrom = Avatar.GetActorRotation().Yaw;
 		TurnBy = FMath::Clamp(FMath::FindDeltaAngleDegrees(TurnFrom, IncomingGround.Rotation().Yaw - SideGround.Rotation().Yaw), -Limit, Limit);
 		TurnElapsed = 0.0f;
-		if (TurnTime > 0.0f && Avatar.GetWorld())
+		if (GetTurnTime() > 0.0f && Avatar.GetWorld())
 		{
 			TurnTimer = Avatar.GetWorld()->GetTimerManager().SetTimerForNextTick(this, &UKzGameplayAbility_HitReaction::TickTurn);
 		}
@@ -216,11 +233,12 @@ void UKzGameplayAbility_HitReaction::TickTurn()
 	}
 
 	// In the avatar's time, so a hit stop holds the turn.
-	if (TurnTime > 0.0f)
+	const float Time = GetTurnTime();
+	if (Time > 0.0f)
 	{
 		TurnElapsed += World->GetDeltaSeconds() * Avatar->CustomTimeDilation;
 	}
-	const float Alpha = TurnTime > 0.0f ? FMath::Min(TurnElapsed / TurnTime, 1.0f) : 1.0f;
+	const float Alpha = Time > 0.0f ? FMath::Min(TurnElapsed / Time, 1.0f) : 1.0f;
 
 	FRotator Rotation = Avatar->GetActorRotation();
 	Rotation.Yaw = TurnFrom + TurnBy * Alpha;
