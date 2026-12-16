@@ -8,7 +8,7 @@
 
 /**
  * A combo hit's damage, as the combo sends it in Data.Damage, for a damage effect's modifier. Unlike Set by Caller, the modifier's Coefficient
- * scales it, such as half damage in a modifier whose Target Tags require State.SuperArmor.
+ * scales it, such as double damage in a modifier whose Target Tags require State.GuardBroken.
  */
 UCLASS(DisplayName = "Combo Damage")
 class KZGAMEPLAY_API UKzComboDamageCalculation : public UGameplayModMagnitudeCalculation

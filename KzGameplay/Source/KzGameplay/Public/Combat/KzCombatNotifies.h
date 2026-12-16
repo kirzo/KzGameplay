@@ -234,6 +234,31 @@ public:
 };
 
 /**
+ * While it lasts, the mesh's owner has State.SuperArmor, so combo hits do not make it react and its action goes on. Hits worth its Poise in damage break
+ * it until the window closes, and the one that does gets its full reaction. Needs the Kz ability system component.
+ */
+UCLASS(meta = (DisplayName = "Super Armor Window"))
+class KZGAMEPLAY_API UKzAnimNotifyState_SuperArmorWindow : public UKzAnimationNotifyState
+{
+	GENERATED_BODY()
+
+public:
+	UKzAnimNotifyState_SuperArmorWindow();
+
+	/** The combo damage it takes before it breaks, counted before the Damage Multiplier. Zero never breaks. */
+	UPROPERTY(EditAnywhere, Category = "Super Armor Window", meta = (ClampMin = "0"))
+	float Poise = 0.0f;
+
+	/** How much of a combo hit's damage the owner takes while it holds, such as 0.5 for half. */
+	UPROPERTY(EditAnywhere, Category = "Super Armor Window", meta = (ClampMin = "0"))
+	float DamageMultiplier = 1.0f;
+
+	virtual void NotifyBegin(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, float TotalDuration, const FAnimNotifyEventReference& EventReference) override;
+	virtual void NotifyEnd(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, const FAnimNotifyEventReference& EventReference) override;
+	virtual FString GetNotifyName_Implementation() const override;
+};
+
+/**
  * While the mesh's owner has any of these tags, the montage goes back to the window's start each time it reaches its end, such as a stun held for as
  * long as State.Stunned lasts; once they are gone, it plays on. Only in game, and only on the montage's own notify tracks.
  */

@@ -461,6 +461,45 @@ FString UKzAnimNotifyState_TagWindow::GetNotifyName_Implementation() const
 	return bRemove ? TEXT("Remove ") + Tags.ToStringSimple() : Tags.ToStringSimple();
 }
 
+UKzAnimNotifyState_SuperArmorWindow::UKzAnimNotifyState_SuperArmorWindow()
+{
+#if WITH_EDITORONLY_DATA
+	NotifyColor = FColor(200, 170, 60);
+#endif
+}
+
+void UKzAnimNotifyState_SuperArmorWindow::NotifyBegin(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, float TotalDuration, const FAnimNotifyEventReference& EventReference)
+{
+	Super::NotifyBegin(MeshComp, Animation, TotalDuration, EventReference);
+	if (UKzAbilitySystemComponent* ASC = MeshComp ? Cast<UKzAbilitySystemComponent>(UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(MeshComp->GetOwner())) : nullptr)
+	{
+		ASC->OpenSuperArmor(this, Poise, DamageMultiplier);
+	}
+}
+
+void UKzAnimNotifyState_SuperArmorWindow::NotifyEnd(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, const FAnimNotifyEventReference& EventReference)
+{
+	Super::NotifyEnd(MeshComp, Animation, EventReference);
+	if (UKzAbilitySystemComponent* ASC = MeshComp ? Cast<UKzAbilitySystemComponent>(UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(MeshComp->GetOwner())) : nullptr)
+	{
+		ASC->CloseSuperArmor(this);
+	}
+}
+
+FString UKzAnimNotifyState_SuperArmorWindow::GetNotifyName_Implementation() const
+{
+	TArray<FString> Parts;
+	if (Poise > 0.0f)
+	{
+		Parts.Add(FString::Printf(TEXT("Poise %g"), Poise));
+	}
+	if (DamageMultiplier != 1.0f)
+	{
+		Parts.Add(FString::Printf(TEXT("Damage x%g"), DamageMultiplier));
+	}
+	return Parts.IsEmpty() ? FString(TEXT("Super Armor")) : TEXT("Super Armor: ") + FString::Join(Parts, TEXT(", "));
+}
+
 void UKzAnimNotifyState_LoopWindow::NotifyTick(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, float FrameDeltaTime, const FAnimNotifyEventReference& EventReference)
 {
 	Super::NotifyTick(MeshComp, Animation, FrameDeltaTime, EventReference);

@@ -1,6 +1,7 @@
 // Copyright 2026 kirzo
 
 #include "Combat/KzCombatLibrary.h"
+#include "Abilities/KzAbilitySystemComponent.h"
 #include "Abilities/KzGameplayAbility_Block.h"
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemGlobals.h"
@@ -219,7 +220,9 @@ void UKzCombatLibrary::ApplyComboHit(AActor* Attacker, const FKzComboHit& Hit, T
 			const FGameplayEffectSpecHandle Spec = DamageEffect ? AttackerASC->MakeOutgoingSpec(DamageEffect, 1.0f, Context) : FGameplayEffectSpecHandle();
 			if (Spec.IsValid())
 			{
-				Spec.Data->SetSetByCallerMagnitude(Data_Damage, Damage);
+				// Super armor takes its share, and enough of it breaks the armor before the reaction goes out
+				UKzAbilitySystemComponent* KzTargetASC = Cast<UKzAbilitySystemComponent>(TargetASC);
+				Spec.Data->SetSetByCallerMagnitude(Data_Damage, KzTargetASC ? KzTargetASC->TakeSuperArmorHit(Damage) : Damage);
 				// For what the damage sets off on the target, such as its death animation
 				Spec.Data->AppendDynamicAssetTags(Hit.AttackTags);
 				Spec.Data->AddDynamicAssetTag(HitReaction);

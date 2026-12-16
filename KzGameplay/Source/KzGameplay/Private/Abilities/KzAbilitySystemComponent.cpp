@@ -3,6 +3,7 @@
 #include "Abilities/KzAbilitySystemComponent.h"
 #include "Abilities/KzGameplayAbility.h"
 #include "Abilities/KzGameplayAbility_Block.h"
+#include "Combat/KzCombatTags.h"
 #include "Combat/KzTimeDilationSubsystem.h"
 #include "Input/KzInputDebug.h"
 #include "Engine/World.h"
@@ -221,6 +222,50 @@ FActiveGameplayEffectHandle UKzAbilitySystemComponent::ApplyGameplayEffectSpecTo
 FGameplayTagContainer UKzAbilitySystemComponent::GetApplyingEffectTags() const
 {
 	return ApplyingSpec ? ApplyingSpec->GetDynamicAssetTags() : FGameplayTagContainer();
+}
+
+void UKzAbilitySystemComponent::OpenSuperArmor(const UObject* Window, float Poise, float DamageMultiplier)
+{
+	SuperArmors.Add({ Window, Poise, DamageMultiplier });
+	AddLooseGameplayTag(KzTags::Combat::State_SuperArmor);
+}
+
+void UKzAbilitySystemComponent::CloseSuperArmor(const UObject* Window)
+{
+	const int32 Index = SuperArmors.IndexOfByPredicate([Window](const FSuperArmor& Open) { return Open.Window == Window; });
+	if (Index == INDEX_NONE)
+	{
+		return;
+	}
+	if (!SuperArmors[Index].bBroken)
+	{
+		RemoveLooseGameplayTag(KzTags::Combat::State_SuperArmor);
+	}
+	SuperArmors.RemoveAt(Index);
+}
+
+float UKzAbilitySystemComponent::TakeSuperArmorHit(float Damage)
+{
+	const int32 Index = SuperArmors.FindLastByPredicate([](const FSuperArmor& Open) { return !Open.bBroken; });
+	if (Index == INDEX_NONE)
+	{
+		return Damage;
+	}
+
+	FSuperArmor& Armor = SuperArmors[Index];
+	const float Taken = Damage * Armor.DamageMultiplier;
+	if (Armor.Poise > 0.0f && (Armor.Poise -= Damage) <= 0.0f)
+	{
+		for (FSuperArmor& Open : SuperArmors)
+		{
+			if (!Open.bBroken)
+			{
+				Open.bBroken = true;
+				RemoveLooseGameplayTag(KzTags::Combat::State_SuperArmor);
+			}
+		}
+	}
+	return Taken;
 }
 
 void UKzAbilitySystemComponent::AbilityInputTagReleased(const FGameplayTag& InputTag)
