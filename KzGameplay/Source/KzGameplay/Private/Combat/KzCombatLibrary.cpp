@@ -243,9 +243,9 @@ void UKzCombatLibrary::ApplyComboHit(AActor* Attacker, const FKzComboHit& Hit, T
 			Block->WearGuard(Hit.GuardDamage);
 		}
 		SendReaction(Target, Attacker, Reaction_Block, Hit, Hit.Direction, Damage, SourceObject);
-		if (Hit.BlockedReaction.IsValid())
+		if (const FGameplayTag BlockedReaction = !Hit.bOwnBlockedReaction && Defense && Defense->BlockedReaction.IsValid() ? Defense->BlockedReaction : Hit.BlockedReaction; BlockedReaction.IsValid())
 		{
-			SendReaction(Attacker, Target, Hit.BlockedReaction, Hit, FVector::ZeroVector, Damage, SourceObject);
+			SendReaction(Attacker, Target, BlockedReaction, Hit, FVector::ZeroVector, Damage, SourceObject);
 		}
 		ExecuteDefenseCue(TargetASC, Defense ? Defense->BlockCue : FGameplayTag(), Attacker, Hit, Damage, SourceObject);
 		break;

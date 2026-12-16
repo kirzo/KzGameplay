@@ -40,7 +40,7 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Hits")
 	bool bFriendlyFire = false;
 
-	/** What an attacker gets when its hit is blocked, such as Reaction.Blocked to bounce off. None, the default: it doesn't react, and its attack plays out. A Hit Window may send its own. */
+	/** What an attacker gets when its hit is blocked, such as Reaction.Blocked to bounce off. None, the default: it doesn't react, and its attack plays out. A Hit Window may send its own, and a Defense item its own. */
 	UPROPERTY(Config, EditAnywhere, Category = "Hits", meta = (Categories = "Reaction"))
 	FGameplayTag BlockedReaction;
 

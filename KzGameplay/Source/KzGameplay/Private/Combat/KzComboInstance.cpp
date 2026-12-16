@@ -371,7 +371,8 @@ void UKzComboInstance::SweepHitboxes()
 	Template.DamageMultiplier = Attack->DamageMultiplier * (Window ? Window->DamageMultiplier : 1.0f);
 	Template.GuardDamage = Window && Window->bOwnGuardDamage ? Window->GuardDamage : Context.BaseDamage * Template.DamageMultiplier;
 	Template.Reaction = Window ? Window->Reaction : FGameplayTag();
-	Template.BlockedReaction = Window && Window->bOwnBlockedReaction ? Window->BlockedReaction : UKzCombatSettings::Get()->BlockedReaction;
+	Template.bOwnBlockedReaction = Window && Window->bOwnBlockedReaction;
+	Template.BlockedReaction = Template.bOwnBlockedReaction ? Window->BlockedReaction : UKzCombatSettings::Get()->BlockedReaction;
 	Template.AttackTags = Attack->AttackTags;
 	Template.Effects = Attack->Effects;
 	if (Window)

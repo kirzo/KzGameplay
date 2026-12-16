@@ -48,7 +48,7 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Hit Window", meta = (ClampMin = "0", EditCondition = "bOwnGuardDamage", EditConditionHides))
 	float GuardDamage = 1.0f;
 
-	/** When this hit is blocked, the attacker gets this hit's own Blocked Reaction rather than the project's, in Kz Combat. */
+	/** When this hit is blocked, the attacker gets this hit's own Blocked Reaction rather than the blocking item's or the project's, in Kz Combat. */
 	UPROPERTY(EditAnywhere, Category = "Hit Window")
 	bool bOwnBlockedReaction = false;
 

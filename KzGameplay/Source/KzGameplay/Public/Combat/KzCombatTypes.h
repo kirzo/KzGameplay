@@ -172,9 +172,13 @@ struct KZGAMEPLAY_API FKzComboHit
 	UPROPERTY(BlueprintReadOnly, Category = "Combo")
 	TMap<FGameplayTag, float> ReactionMagnitudes;
 
-	/** What the attacker gets if it is blocked: its Hit Window's own Blocked Reaction, or else the project's. None, nothing. */
+	/** What the attacker gets if it is blocked: its Hit Window's own Blocked Reaction, or else the blocking item's, or else the project's. None, nothing. */
 	UPROPERTY(BlueprintReadOnly, Category = "Combo")
 	FGameplayTag BlockedReaction;
+
+	/** Blocked Reaction is its Hit Window's own, so the blocking item's doesn't replace it. */
+	UPROPERTY(BlueprintReadOnly, Category = "Combo")
+	bool bOwnBlockedReaction = false;
 
 	/** The attack's and its Hit Window's. */
 	UPROPERTY(BlueprintReadOnly, Category = "Combo")

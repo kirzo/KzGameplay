@@ -80,6 +80,13 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Block", meta = (Categories = "GameplayCue", EditCondition = "BrokenTime > 0", EditConditionHides))
 	FGameplayTag GuardRestoredCue;
 
+	/**
+	 * What an attacker gets when this item blocks it, such as Reaction.Blocked to bounce off a shield, in place of the project's in Kz Combat.
+	 * A Hit Window with its own Blocked Reaction keeps it. None leaves it to the project.
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Block", meta = (Categories = "Reaction"))
+	FGameplayTag BlockedReaction;
+
 	/** The instant it blocks, the attacker being the Instigator and the holder the Receiver. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Block")
 	FKzTimeStops OnBlock;
