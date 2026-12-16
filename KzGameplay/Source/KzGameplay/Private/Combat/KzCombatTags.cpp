@@ -8,7 +8,7 @@ namespace KzTags::Combat
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Parrying, "State.Parrying", "Combo hits within an equipped Defense item's parry angle are parried: the attacker reacts with Reaction.Parried.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Blocking, "State.Blocking", "Combo hits within an equipped Defense item's block angle are blocked, unless they are Attack.Unblockable.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_GuardBroken, "State.GuardBroken", "The guard broke and can't be raised again yet, for the Defense item's Broken Time.");
-	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_SuperArmor, "State.SuperArmor", "Takes combo hits without reacting, so its action goes on: the damage and the hit stop land, but the mesh does not shake.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_SuperArmor, "State.SuperArmor", "Takes combo hits without reacting, so its action goes on: the damage and the hit stop land, but the mesh does not shake. Given by an effect that also raises MaxPoise, it breaks once hits empty Poise.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Dead, "State.Dead", "Dead, until whoever handles death says otherwise.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Attacking, "State.Attacking", "Playing a combo, from its first attack until it ends.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_ComboWindow, "State.ComboWindow", "A Combo Window of the attack playing is open: a press of the combo's inputs chains now.");
@@ -48,8 +48,10 @@ namespace KzTags::Combat
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(HitDirection_Overhead, "HitDirection.Overhead", "A Hit Direction preset: downward, such as a blow from above.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(HitDirection_Uppercut, "HitDirection.Uppercut", "A Hit Direction preset: upward.");
 
-	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Damage, "Data.Damage", "Set By Caller magnitude of a combo hit's damage effect.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Damage, "Data.Damage", "Set By Caller magnitude of a combo hit's damage effect, which the Kz Damage execution reads.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Duration, "Data.Duration", "Set By Caller magnitude of how long an effect lasts, such as one that holds a reaction's Loop Window.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_Poise, "Data.Poise", "Set By Caller magnitude of how much MaxPoise an effect gives, such as a super armor's.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Data_DamageReduction, "Data.DamageReduction", "Set By Caller magnitude of how much Damage Reduction an effect gives, such as 0.5 for half the damage.");
 
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Hit, "GameplayCue.Hit", "A hit landing, as an attack's Impact Cue on the target: particles and sound by surface, and the camera shake and rumble of taking it.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Strike, "GameplayCue.Strike", "A hit landing, as an attack's Attacker Cue on the attacker: the camera shake and rumble of striking.");

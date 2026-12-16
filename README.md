@@ -93,10 +93,10 @@ Inside the core plugin:
 
 ### Characters
 
-- **`AKzCharacter`** (abstract): base character with a `UKzAbilitySystemComponent`, a `UKzCapabilityComponent` and a `UKzInputHandlerComponent`, so any character can be possessed by a player or an AI. It moves on `Input.Move` and turns its control rotation on `Input.Look`.
+- **`AKzCharacter`** (abstract): base character with a `UKzAbilitySystemComponent`, a `UKzCapabilityComponent`, a `UKzInputHandlerComponent` and the `UKzHealthSet` and `UKzCombatSet` attributes, so any character can be possessed by a player or an AI. It moves on `Input.Move` and turns its control rotation on `Input.Look`.
 - **Movement by tag**: walk speeds pushed by source or by tag (`WalkSpeedByTag`), a slope speed curve, rotation rate by speed and by tag, and `FaceControlRotationTags` that make it face its control rotation instead of its movement (`State.Strafing` by default).
 - **Possession actions**: *On Possessed*, *On Possessed By AI* and *On Possessed By Player* run Scriptable Actions and are undone when the character is let go, so how an AI drives a character travels with the character.
-- **Death**: it dies when its `DeathAttribute` drops to 0, or on `Die`: `State.Dead`, the `DeathAnimation` and `OnDied`. It works with KzLib's actor pool: back in the pool, it stops its abilities, loses its active effects and comes back to life.
+- **Death**: it dies when its `DeathAttribute` (Health by default) drops to 0, or on `Die`: `State.Dead`, the `DeathAnimation` and `OnDied`. It works with KzLib's actor pool: back in the pool, it stops its abilities, loses its active effects and comes back to life.
 - **`AKzPlayerController`** tells its Blueprint when the pawn it controls dies (*Pawn Died*); **`AKzGameModeBase`** spawns the player at the current checkpoint.
 - **`UKzBreathingComponent`** (*Breathing*): breathes on its own clock, with breath sounds at the mouth, an exhale gameplay cue, and `Phase` and `Depth` for an additive chest animation. Effort rises with the owner's tags and the *Effort* notify and recovers over time. Cosmetic, run on every machine.
 
@@ -148,7 +148,8 @@ Inside the core plugin:
 - **`UKzComboInstance`**: one play of a combo. It plays each attack, sweeps its hitboxes, and chains the next one on a press inside a *Combo Window* or a moment before it opens. The combo ability, an AI or a Blueprint drives it.
 - **`UKzGameplayAbility_Combo`**: plays the combo of the *Melee Weapon* in a slot or, without one, the combo it was granted with, so one ability serves every character.
 - **Animation windows**: *Hit Window*, *Combo Window*, *Cancel Window*, *Warp Window*, *Move Window*, *Knockback Window*, *Rotation Window*, *Tag Window* (such as `State.Invulnerable` on a dodge), *Loop Window* (repeats while the character has its tags, such as a stun), *Collision Window*, *Input Block Window* and *Slow Motion Window*.
-- **Damage**: the *Melee Weapon* fragment holds the combo, base damage and damage effect; `UKzComboDamageCalculation` (*Combo Damage*) reads the hit's damage so a modifier's coefficient can scale it.
+- **Damage**: the *Melee Weapon* fragment holds the combo, base damage and damage effect. The effect's execution, `UKzDamageExecution` (*Kz Damage*), takes the hit's damage off the target's health, less its Damage Reduction, and off its Poise.
+- **Attributes**: `UKzHealthSet` (Health, MaxHealth and the Damage meta attribute) and `UKzCombatSet` (Damage Reduction, Poise, MaxPoise), on every `AKzCharacter`. An effect that gives `State.SuperArmor` and raises MaxPoise, such as through a *Gameplay Effect Window* with `Data.Poise`, fills Poise; damage that empties it removes those effects, so the hit that does makes the character react.
 
 ### Hits & Defense
 

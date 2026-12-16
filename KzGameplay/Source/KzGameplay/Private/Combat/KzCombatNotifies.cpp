@@ -28,14 +28,6 @@ namespace
 		return Owner ? Owner->FindComponentByClass<UKzInputHandlerComponent>() : nullptr;
 	}
 
-	/** Per owner and tag, the removing Tag Windows open on it, and how much of the tag's count the first took, so overlapping ones give it back only once the last closes. */
-	struct FKzTagRemoval
-	{
-		int32 Windows = 0;
-		int32 Taken = 0;
-	};
-	TMap<TObjectKey<UAbilitySystemComponent>, TMap<FGameplayTag, FKzTagRemoval>> TagRemovals;
-
 	/** Per mesh, how long each window that follows a curve has been open on it, in animation time: a montage's notifies do not say. */
 	using FKzWindowKey = TPair<TObjectKey<USkeletalMeshComponent>, TObjectKey<UAnimNotifyState>>;
 	TMap<FKzWindowKey, float> WindowTimes;
@@ -389,66 +381,18 @@ UKzAnimNotifyState_TagWindow::UKzAnimNotifyState_TagWindow()
 void UKzAnimNotifyState_TagWindow::NotifyBegin(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, float TotalDuration, const FAnimNotifyEventReference& EventReference)
 {
 	Super::NotifyBegin(MeshComp, Animation, TotalDuration, EventReference);
-	UAbilitySystemComponent* ASC = MeshComp ? UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(MeshComp->GetOwner()) : nullptr;
-	if (!ASC)
-	{
-		return;
-	}
-	if (!bRemove)
+	if (UAbilitySystemComponent* ASC = MeshComp ? UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(MeshComp->GetOwner()) : nullptr)
 	{
 		ASC->AddLooseGameplayTags(Tags);
-		return;
-	}
-
-	// The whole count goes, from loose tags and effects alike, one at a time so a child tag's count stays.
-	TMap<FGameplayTag, FKzTagRemoval>& Removals = TagRemovals.FindOrAdd(TObjectKey<UAbilitySystemComponent>(ASC));
-	for (const FGameplayTag& Tag : Tags)
-	{
-		FKzTagRemoval& Removal = Removals.FindOrAdd(Tag);
-		if (Removal.Windows++ > 0)
-		{
-			continue;
-		}
-		while (ASC->GetOwnedGameplayTags().HasTagExact(Tag))
-		{
-			ASC->RemoveLooseGameplayTag(Tag);
-			Removal.Taken++;
-		}
 	}
 }
 
 void UKzAnimNotifyState_TagWindow::NotifyEnd(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, const FAnimNotifyEventReference& EventReference)
 {
 	Super::NotifyEnd(MeshComp, Animation, EventReference);
-	UAbilitySystemComponent* ASC = MeshComp ? UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(MeshComp->GetOwner()) : nullptr;
-	if (!ASC)
-	{
-		return;
-	}
-	if (!bRemove)
+	if (UAbilitySystemComponent* ASC = MeshComp ? UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(MeshComp->GetOwner()) : nullptr)
 	{
 		ASC->RemoveLooseGameplayTags(Tags);
-		return;
-	}
-
-	const TObjectKey<UAbilitySystemComponent> Key(ASC);
-	TMap<FGameplayTag, FKzTagRemoval>* Removals = TagRemovals.Find(Key);
-	for (const FGameplayTag& Tag : Tags)
-	{
-		FKzTagRemoval* Removal = Removals ? Removals->Find(Tag) : nullptr;
-		if (!Removal || --Removal->Windows > 0)
-		{
-			continue;
-		}
-		if (Removal->Taken > 0)
-		{
-			ASC->AddLooseGameplayTag(Tag, Removal->Taken);
-		}
-		Removals->Remove(Tag);
-	}
-	if (Removals && Removals->IsEmpty())
-	{
-		TagRemovals.Remove(Key);
 	}
 }
 
@@ -458,7 +402,7 @@ FString UKzAnimNotifyState_TagWindow::GetNotifyName_Implementation() const
 	{
 		return Super::GetNotifyName_Implementation();
 	}
-	return bRemove ? TEXT("Remove ") + Tags.ToStringSimple() : Tags.ToStringSimple();
+	return Tags.ToStringSimple();
 }
 
 void UKzAnimNotifyState_LoopWindow::NotifyTick(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, float FrameDeltaTime, const FAnimNotifyEventReference& EventReference)

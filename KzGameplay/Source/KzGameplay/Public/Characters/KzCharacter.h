@@ -17,6 +17,8 @@ class AKzCharacter;
 class FKzAnimationPlay;
 class UKzAbilitySystemComponent;
 class UKzAnimationSource;
+class UKzCombatSet;
+class UKzHealthSet;
 class UKzCapabilityComponent;
 class UKzInputHandlerComponent;
 struct FInputActionValue;
@@ -107,6 +109,12 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Input")
 	TObjectPtr<UKzInputHandlerComponent> InputHandlerComponent;
 
+	UPROPERTY()
+	TObjectPtr<UKzHealthSet> HealthSet;
+
+	UPROPERTY()
+	TObjectPtr<UKzCombatSet> CombatSet;
+
 	/** Walk speeds pushed while the character has the tag, with the tag's name as the source. */
 	UPROPERTY(EditDefaultsOnly, Category = "Movement")
 	TMap<FGameplayTag, FKzWalkSpeed> WalkSpeedByTag;
@@ -156,7 +164,7 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Possession", meta = (DisplayName = "On Possessed By Player"))
 	FScriptableAction OnPossessedByPlayerAction;
 
-	/** It dies when this attribute drops to 0, such as Health. Empty, it only dies when Die is called. */
+	/** It dies when this attribute drops to 0, Health by default. Empty, it only dies when Die is called. */
 	UPROPERTY(EditDefaultsOnly, Category = "Death")
 	FGameplayAttribute DeathAttribute;
 

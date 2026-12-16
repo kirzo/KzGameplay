@@ -4,6 +4,8 @@
 #include "Characters/KzCharacterTags.h"
 
 #include "Abilities/KzAbilitySystemComponent.h"
+#include "Abilities/KzCombatSet.h"
+#include "Abilities/KzHealthSet.h"
 #include "Animation/KzAnimationSource.h"
 #include "Capabilities/KzCapabilityComponent.h"
 #include "Combat/KzCombatTags.h"
@@ -24,6 +26,9 @@ AKzCharacter::AKzCharacter(const FObjectInitializer& ObjectInitializer)
 	AbilitySystemComponent = CreateDefaultSubobject<UKzAbilitySystemComponent>(TEXT("AbilitySystemComponent"));
 	CapabilityComponent = CreateDefaultSubobject<UKzCapabilityComponent>(TEXT("CapabilityComponent"));
 	InputHandlerComponent = CreateDefaultSubobject<UKzInputHandlerComponent>(TEXT("InputHandlerComponent"));
+	HealthSet = CreateDefaultSubobject<UKzHealthSet>(TEXT("HealthSet"));
+	CombatSet = CreateDefaultSubobject<UKzCombatSet>(TEXT("CombatSet"));
+	DeathAttribute = UKzHealthSet::GetHealthAttribute();
 
 	UCharacterMovementComponent* Movement = GetCharacterMovement();
 	Movement->PerchRadiusThreshold = 30.0f;
