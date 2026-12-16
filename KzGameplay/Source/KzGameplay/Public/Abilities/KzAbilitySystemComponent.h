@@ -91,16 +91,6 @@ public:
 	/** Shows the guard's wear again each frame it comes back. */
 	FTimerHandle GuardWearTimer;
 
-	/** A Super Armor Window opens: State.SuperArmor until it closes or breaks. */
-	void OpenSuperArmor(const UObject* Window, float Poise, float DamageMultiplier);
-	void CloseSuperArmor(const UObject* Window);
-
-	/**
-	 * The share of a combo hit's damage the owner takes under its latest unbroken Super Armor Window. Enough of it breaks every open one, and with them
-	 * the State.SuperArmor they gave, before the hit's reaction goes out.
-	 */
-	float TakeSuperArmorHit(float Damage);
-
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual bool GetShouldTick() const override;
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
@@ -145,15 +135,4 @@ private:
 	float KeptAge = 0.0f;
 
 	const FGameplayEffectSpec* ApplyingSpec = nullptr;
-
-	struct FSuperArmor
-	{
-		const UObject* Window = nullptr;
-		float Poise = 0.0f;
-		float DamageMultiplier = 1.0f;
-		bool bBroken = false;
-	};
-
-	/** Open Super Armor Windows, oldest first: a montage blending out can still hold one as the next opens. */
-	TArray<FSuperArmor> SuperArmors;
 };
