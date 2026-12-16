@@ -62,7 +62,7 @@ namespace
 	 * Direction is the blow's for its target; zero for the attacker's own reactions, which come from the defender. Magnitudes go only with the hit's
 	 * own reaction.
 	 */
-	void SendReaction(AActor* Reactor, AActor* Instigator, FGameplayTag Reaction, const FKzComboHit& Hit, const FVector& Direction, float Damage, const UObject* SourceObject, const TMap<FGameplayTag, float>* Magnitudes = nullptr)
+	void SendReaction(AActor* Reactor, AActor* Instigator, FGameplayTag Reaction, const FKzComboHit& Hit, const FVector& Direction, float Damage, const UObject* SourceObject, const TMap<FGameplayTag, FKzFloatRange>* Magnitudes = nullptr)
 	{
 		UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Reactor);
 		if (!ASC)
@@ -76,7 +76,10 @@ namespace
 		Data->Knockback = Hit.Knockback;
 		if (Magnitudes)
 		{
-			Data->Magnitudes = *Magnitudes;
+			for (const TPair<FGameplayTag, FKzFloatRange>& Magnitude : *Magnitudes)
+			{
+				Data->Magnitudes.Add(Magnitude.Key, Magnitude.Value.GetRandom());
+			}
 		}
 
 		FGameplayEventData Payload;

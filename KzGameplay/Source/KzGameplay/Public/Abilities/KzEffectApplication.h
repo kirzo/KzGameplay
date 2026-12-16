@@ -6,13 +6,14 @@
 #include "ActiveGameplayEffectHandle.h"
 #include "GameplayEffectTypes.h"
 #include "GameplayTagContainer.h"
+#include "Math/KzFloatRange.h"
 #include "Templates/SubclassOf.h"
 #include "KzEffectApplication.generated.h"
 
 class UAbilitySystemComponent;
 class UGameplayEffect;
 
-/** A gameplay effect to apply and the Set By Caller values it reads, such as Data.Duration for how long it lasts. */
+/** A gameplay effect to apply and the Set By Caller values it reads, such as Data.Duration for how long it lasts. Each value is a random one in its range, every time it is applied. */
 USTRUCT(BlueprintType)
 struct KZGAMEPLAY_API FKzEffectApplication
 {
@@ -22,7 +23,7 @@ struct KZGAMEPLAY_API FKzEffectApplication
 	TSubclassOf<UGameplayEffect> Effect;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effect", meta = (Categories = "Data", ForceInlineRow))
-	TMap<FGameplayTag, float> Magnitudes;
+	TMap<FGameplayTag, FKzFloatRange> Magnitudes;
 
 	/** Applies it from Source to Target. */
 	FActiveGameplayEffectHandle Apply(UAbilitySystemComponent& Source, UAbilitySystemComponent& Target, const FGameplayEffectContextHandle& Context) const;

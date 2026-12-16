@@ -12,9 +12,9 @@ FActiveGameplayEffectHandle FKzEffectApplication::Apply(UAbilitySystemComponent&
 		return FActiveGameplayEffectHandle();
 	}
 
-	for (const TPair<FGameplayTag, float>& Magnitude : Magnitudes)
+	for (const TPair<FGameplayTag, FKzFloatRange>& Magnitude : Magnitudes)
 	{
-		Spec.Data->SetSetByCallerMagnitude(Magnitude.Key, Magnitude.Value);
+		Spec.Data->SetSetByCallerMagnitude(Magnitude.Key, Magnitude.Value.GetRandom());
 	}
 	return Source.ApplyGameplayEffectSpecToTarget(*Spec.Data, &Target);
 }

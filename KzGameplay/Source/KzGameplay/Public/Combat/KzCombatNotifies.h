@@ -24,9 +24,12 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Hit Window", meta = (Categories = "Reaction"))
 	FGameplayTag Reaction;
 
-	/** Set By Caller values for the effect the target's reaction applies, by its Hit Reaction's Effects, such as Data.Duration for how long it stays down. */
+	/**
+	 * Set By Caller values for the effect the target's reaction applies, by its Hit Reaction's Effects, such as Data.Duration for how long it stays down.
+	 * Each target gets a random one in each range.
+	 */
 	UPROPERTY(EditAnywhere, Category = "Hit Window", meta = (Categories = "Data", ForceInlineRow))
-	TMap<FGameplayTag, float> ReactionMagnitudes;
+	TMap<FGameplayTag, FKzFloatRange> ReactionMagnitudes;
 
 	/** Which way the blow travels, which the target's reaction follows: the side it staggers from, how it turns, and where it is pushed. */
 	UPROPERTY(EditAnywhere, Category = "Hit Window")

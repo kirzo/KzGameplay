@@ -168,9 +168,9 @@ struct KZGAMEPLAY_API FKzComboHit
 	UPROPERTY(BlueprintReadOnly, Category = "Combo")
 	FGameplayTag Reaction;
 
-	/** Set By Caller values for the effect the target's reaction applies: its Hit Window's Reaction Magnitudes. */
+	/** Set By Caller ranges for the effect the target's reaction applies: its Hit Window's Reaction Magnitudes. */
 	UPROPERTY(BlueprintReadOnly, Category = "Combo")
-	TMap<FGameplayTag, float> ReactionMagnitudes;
+	TMap<FGameplayTag, FKzFloatRange> ReactionMagnitudes;
 
 	/** What the attacker gets if it is blocked: its Hit Window's own Blocked Reaction, or else the blocking item's, or else the project's. None, nothing. */
 	UPROPERTY(BlueprintReadOnly, Category = "Combo")
@@ -223,7 +223,7 @@ struct KZGAMEPLAY_API FKzHitReactionTargetData : public FGameplayAbilityTargetDa
 	UPROPERTY()
 	float Knockback = 1.0f;
 
-	/** Set By Caller values for the effect the reaction applies. */
+	/** Set By Caller values for the effect the reaction applies, already picked from the Hit Window's ranges. */
 	UPROPERTY()
 	TMap<FGameplayTag, float> Magnitudes;
 
