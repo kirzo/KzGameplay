@@ -50,17 +50,17 @@ public:
 	/**
 	 * Where the attacker should head now for its place: straight to it, or a point ahead around the target when the straight way passes too
 	 * close to it. Every so often it also takes a clearly better place, or swaps places with another on its way when both trips get shorter.
-	 * False without a place.
+	 * The place is kept inside its area as the owner moves. False without a place.
 	 */
 	bool UpdatePlace(AActor* Attacker, FVector& OutLocation);
 
 	/**
 	 * The attacker is no longer on its way. Close enough to its place, it keeps it and counts there, wherever exactly it stopped, so counts
-	 * don't flicker at the edges of areas and sectors. Stopped short, such as by a hit, where it stands becomes its place.
+	 * don't flicker at the edges of areas and sectors. Stopped short, such as by a hit, where it stands becomes its place, kept inside an area.
 	 */
 	void ReleasePlace(AActor* Attacker);
 
-	/** Sets the attacker on its way to a place it chose itself, such as the end of a move around the target: it counts there from now on. False if it isn't engaged. */
+	/** Sets the attacker on its way to a place it chose itself, such as the end of a move around the target, kept inside an area: it counts there from now on. False if it isn't engaged. */
 	bool ClaimPlace(AActor* Attacker, const FVector& Location);
 
 	/** False until the attacker first finds or claims a place. */
@@ -143,6 +143,12 @@ private:
 
 	/** A point in a sector: the bearing from From kept inside it, at a random distance in the area, away from the others. */
 	FVector PickPoint(const FEngager& Engager, int32 Area, int32 Sector, const FVector& From) const;
+
+	/** How far a place keeps from the edges of an area: half the separation, and more than a move to it stops short, so it ends up inside. */
+	float GetRadiusMargin(const FEngager& Engager, int32 Area) const;
+
+	/** A location moved into the nearest area, clear of its edges by Get Radius Margin. Past the last area it stays as it is. */
+	FVector KeepInArea(const FEngager& Engager, const FVector& Location) const;
 
 	/** How far a point is from the nearest other engager: from its place and, for one that is settled, from where it stands too. */
 	double GetClearance(const FEngager& Engager, const FVector& Point) const;

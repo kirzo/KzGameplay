@@ -35,6 +35,9 @@ namespace
 	/** How much freer another point has to be to give up a place someone stands on. */
 	constexpr double ClearanceMargin = 30.0;
 
+	/** How far short of a place, beyond its own radius, a move to it may stop: a Move To's Acceptable Radius and the tenth of the radius path following adds. */
+	constexpr float ArrivalSlack = 20.0f;
+
 	double GetYawDegrees(const FVector& Offset)
 	{
 		return FMath::RadiansToDegrees(FMath::Atan2(Offset.Y, Offset.X));
@@ -143,6 +146,8 @@ bool UKzEngagementComponent::UpdatePlace(AActor* Attacker, FVector& OutLocation)
 		Reconsider(*Engager);
 	}
 
+	// A spot on the ground: the owner may have moved it close to an edge since
+	Engager->Place = KeepInArea(*Engager, Engager->Place.GetValue());
 	OutLocation = GetPathPoint(Attacker->GetActorLocation(), Engager->Place.GetValue());
 	return true;
 }
@@ -159,7 +164,7 @@ void UKzEngagementComponent::ReleasePlace(AActor* Attacker)
 	Engager->bTravelling = false;
 	if (!Engager->Place.IsSet() || FVector::Dist2D(Attacker->GetActorLocation(), Engager->Place.GetValue()) > PlaceTolerance)
 	{
-		Engager->Place = Attacker->GetActorLocation();
+		Engager->Place = KeepInArea(*Engager, Attacker->GetActorLocation());
 	}
 }
 
@@ -171,7 +176,7 @@ bool UKzEngagementComponent::ClaimPlace(AActor* Attacker, const FVector& Locatio
 		return false;
 	}
 
-	Engager->Place = Location;
+	Engager->Place = KeepInArea(*Engager, Location);
 	Engager->bTravelling = true;
 	UpdateTick();
 	return true;
@@ -566,8 +571,7 @@ FVector UKzEngagementComponent::PickPoint(const FEngager& Engager, int32 Area, i
 	const FKzEngagementArea& AreaSettings = GetSettings().Areas[Area];
 	const float SectorAngle = 360.0f / AreaSettings.GetSectorCount();
 	const float Inner = GetSettings().GetInnerRadius(Area);
-	// Clear of the area's edges by half the separation, so a place isn't on the line with the next area or the forbidden one
-	const float RadiusMargin = FMath::Min(AreaSettings.Width * 0.5f, FMath::Max(AreaSettings.Width * 0.1f, GetSettings().MinSeparation * 0.5f));
+	const float RadiusMargin = GetRadiusMargin(Engager, Area);
 	const float Middle = (Sector + 0.5f) * SectorAngle;
 	const float HalfSpan = SectorAngle * 0.4f;
 
@@ -592,6 +596,39 @@ FVector UKzEngagementComponent::PickPoint(const FEngager& Engager, int32 Area, i
 		}
 	}
 	return Best;
+}
+
+float UKzEngagementComponent::GetRadiusMargin(const FEngager& Engager, int32 Area) const
+{
+	const float Width = GetSettings().Areas[Area].Width;
+	const AActor* Actor = Engager.Actor.Get();
+	const float AgentRadius = Actor ? Actor->GetSimpleCollisionRadius() : 0.0f;
+	return FMath::Min(Width * 0.5f, FMath::Max3(Width * 0.1f, GetSettings().MinSeparation * 0.5f, AgentRadius + ArrivalSlack));
+}
+
+FVector UKzEngagementComponent::KeepInArea(const FEngager& Engager, const FVector& Location) const
+{
+	const FKzEngagementSettings& Settings = GetSettings();
+	const double Distance = FVector::Dist2D(Location, GetCenter());
+	if (Settings.Areas.IsEmpty() || Distance >= Settings.GetOuterRadius(Settings.Areas.Num() - 1))
+	{
+		return Location;
+	}
+
+	// Into the nearest area, clear of its edges
+	double Kept = Distance;
+	double Shift = TNumericLimits<double>::Max();
+	for (int32 Area = 0; Area < Settings.Areas.Num(); ++Area)
+	{
+		const float Margin = GetRadiusMargin(Engager, Area);
+		const double Clamped = FMath::Clamp<double>(Distance, Settings.GetInnerRadius(Area) + Margin, Settings.GetOuterRadius(Area) - Margin);
+		if (FMath::Abs(Clamped - Distance) < Shift)
+		{
+			Kept = Clamped;
+			Shift = FMath::Abs(Clamped - Distance);
+		}
+	}
+	return Location + (Location - GetCenter()).GetSafeNormal2D() * (Kept - Distance);
 }
 
 double UKzEngagementComponent::GetClearance(const FEngager& Engager, const FVector& Point) const
