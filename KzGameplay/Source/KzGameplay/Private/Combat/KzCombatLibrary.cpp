@@ -6,6 +6,8 @@
 #include "AbilitySystemGlobals.h"
 #include "Combat/KzCombatSettings.h"
 #include "Combat/KzCombatTags.h"
+#include "Engine/OverlapResult.h"
+#include "Engine/World.h"
 #include "Equipment/KzEquipmentComponent.h"
 #include "Factions/KzFactionLibrary.h"
 #include "GameFramework/Actor.h"
@@ -56,6 +58,39 @@ namespace
 		}
 		OutDefense = Best;
 		return true;
+	}
+
+	/** Adds who a hit from Center could reach within Radius and that has an ability system: not friendly, invulnerable or dead. */
+	void GatherAround(const AActor& Center, float Radius, TArray<AActor*, TInlineAllocator<4>>& InOutActors)
+	{
+		UWorld* World = Center.GetWorld();
+		if (!World)
+		{
+			return;
+		}
+
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(KzParryAround), false, &Center);
+		TArray<FOverlapResult> Overlaps;
+		World->OverlapMultiByObjectType(Overlaps, Center.GetActorLocation(), FQuat::Identity, FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeSphere(Radius), Params);
+
+		const bool bFriendlyFire = UKzCombatSettings::Get()->bFriendlyFire;
+		FGameplayTagContainer Spared;
+		Spared.AddTag(KzTags::Combat::State_Invulnerable);
+		Spared.AddTag(KzTags::Combat::State_Dead);
+		for (const FOverlapResult& Overlap : Overlaps)
+		{
+			AActor* Actor = Overlap.GetActor();
+			const UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Actor);
+			if (!ASC || InOutActors.Contains(Actor) || ASC->HasAnyMatchingGameplayTags(Spared))
+			{
+				continue;
+			}
+			if (!bFriendlyFire && UKzFactionLibrary::GetAttitude(&Center, Actor) == EKzAttitude::Friendly)
+			{
+				continue;
+			}
+			InOutActors.Add(Actor);
+		}
 	}
 
 	/**
@@ -263,10 +298,40 @@ void UKzCombatLibrary::ApplyComboHit(AActor* Attacker, const FKzComboHit& Hit, T
 		break;
 
 	case EKzHitResult::Parried:
-		SendReaction(Attacker, Target, Reaction_Parried, Hit, FVector::ZeroVector, Damage, SourceObject);
+	{
+		const UKzGameplayAbility_Block* Block = UKzGameplayAbility_Block::FindActive(Target);
+		TArray<AActor*, TInlineAllocator<4>> Parried;
+		Parried.Add(Attacker);
+		if (Block && Block->GetParryRadius() > 0.0f)
+		{
+			GatherAround(*Target, Block->GetParryRadius(), Parried);
+		}
+
+		// Those around were not making this attack
+		FKzComboHit Around = Hit;
+		Around.AttackTags.Reset();
+		for (AActor* Each : Parried)
+		{
+			UAbilitySystemComponent* EachASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Each);
+			if (Block && TargetASC && EachASC)
+			{
+				FGameplayEffectContextHandle Context = TargetASC->MakeEffectContext();
+				Context.AddSourceObject(Hit.Defense.Item);
+				for (const FKzEffectApplication& Effect : Block->GetParriedEffects())
+				{
+					Effect.Apply(*TargetASC, *EachASC, Context);
+				}
+			}
+			SendReaction(Each, Target, Reaction_Parried, Each == Attacker ? Hit : Around, FVector::ZeroVector, Damage, SourceObject);
+		}
 		SendReaction(Target, Attacker, Reaction_Parry, Hit, Hit.Direction, Damage, SourceObject);
 		ExecuteDefenseCue(TargetASC, Defense ? Defense->ParryCue : FGameplayTag(), Attacker, Hit, Damage, SourceObject);
+		if (Defense && Defense->OnParry.TimeStop)
+		{
+			Defense->OnParry.TimeStop->Apply(Target, Parried, Defense->OnParry.GetDuration());
+		}
 		break;
+	}
 
 	default:
 		break;

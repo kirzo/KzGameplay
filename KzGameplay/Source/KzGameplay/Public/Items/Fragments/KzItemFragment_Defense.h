@@ -102,7 +102,7 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Parry", meta = (Categories = "GameplayCue"))
 	FGameplayTag ParryCue;
 
-	/** The instant it parries, the attacker being the Instigator and the holder the Receiver. */
+	/** The instant it parries, the holder being the Instigator and all it parries, the Block ability's Parry Radius included, the Receivers. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Parry")
 	FKzTimeStops OnParry;
 

@@ -29,6 +29,7 @@ public:
 	/**
 	 * Applies a combo hit as the combo ability does: the damage effect with BaseDamage times the hit's multiplier as Data.Damage, the reaction events
 	 * to defender and attacker, the attack's Impact Cue on a hit, the defending item's cues on a block or a parry, and the wear on the defender's guard.
+	 * A parry also reaches whoever is within the defender's Block ability's Parry Radius, and sets off the defending item's On Parry time stop.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Combat")
 	static void ApplyComboHit(AActor* Attacker, const FKzComboHit& Hit, TSubclassOf<UGameplayEffect> DamageEffect, float BaseDamage, const UObject* SourceObject);

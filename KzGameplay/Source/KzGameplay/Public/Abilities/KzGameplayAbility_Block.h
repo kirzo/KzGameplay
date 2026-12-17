@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Abilities/KzEffectApplication.h"
 #include "Abilities/KzGameplayAbility.h"
 #include "Animation/KzAnimationNotifyState.h"
 #include "KzGameplayAbility_Block.generated.h"
@@ -38,8 +39,9 @@ enum class EKzParryOn : uint8
 
 /**
  * Raises a guard while its input is held: State.Blocking, and State.Parrying for the Defense item's Parry Window, from when Parry On says. Both are its
- * own, since they come and go while it runs, so neither belongs in Activation Owned Tags. A parried hit applies Parry Effect and plays Parry Animation facing the attacker, which
- * cuts the guard coming down; Cancelable By may cut it only inside its Cancel Windows, which also open the guard, and what starts then ends the block.
+ * own, since they come and go while it runs, so neither belongs in Activation Owned Tags. A parried hit applies Parry Effect and plays Parry Animation
+ * facing the attacker, which cuts the guard coming down; Cancelable By may cut it only inside its Cancel Windows, which also open the guard, and what
+ * starts then ends the block. The attacker, and whoever is within Parry Radius, get Parried Effects and Reaction.Parried.
  * If the parry plays out with the input held, the guard is up. Let go, the guard comes down through Lower Animation and Lower Time, as Lower Time Mode
  * says, and can't be raised again meanwhile, nor for what was left of Lower Time when something cut the block, such as an attack, so neither pressing
  * over and over nor attacking in between parries every time. Held while it can't go up, whatever the reason, it goes up as soon as it can. It also keeps
@@ -57,6 +59,9 @@ public:
 
 	/** The Block ability Avatar is running, whose guard the hits it blocks wear down; null without one. */
 	static UKzGameplayAbility_Block* FindActive(const AActor* Avatar);
+
+	float GetParryRadius() const { return ParryRadius; }
+	const TArray<FKzEffectApplication>& GetParriedEffects() const { return ParriedEffects; }
 
 	/** Whether a blocked hit that wears the guard by GuardDamage breaks it, against the defending item's Guard. */
 	bool WouldBreak(const UKzItemFragment_Defense& Defense, float GuardDamage) const;
@@ -109,6 +114,17 @@ protected:
 	/** Applied to the avatar on a parry, with or without Parry Animation, such as State.Invulnerable for a while. */
 	UPROPERTY(EditDefaultsOnly, Category = "Parry")
 	TSubclassOf<UGameplayEffect> ParryEffect;
+
+	/**
+	 * How far around the avatar a parry also reaches, in front or behind: whoever a hit could reach there is parried as the attacker is, without its
+	 * attack's tags. Zero parries the attacker alone.
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "Parry", meta = (ClampMin = "0", Units = "Centimeters"))
+	float ParryRadius = 0.0f;
+
+	/** Applied by the avatar to each one it parries before its Reaction.Parried, such as one that removes what would keep it from reacting. */
+	UPROPERTY(EditDefaultsOnly, Category = "Parry")
+	TArray<FKzEffectApplication> ParriedEffects;
 
 	virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData) override;
 	virtual void EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled) override;
