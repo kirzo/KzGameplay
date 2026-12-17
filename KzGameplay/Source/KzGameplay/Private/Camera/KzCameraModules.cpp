@@ -28,6 +28,16 @@ namespace
 	/** Slides along blocking shapes in a frame, and passes to push the focus out of overlapping ones. Two cover a corner. */
 	constexpr int32 MaxLimitPasses = 3;
 
+	/** How long a stick let go takes to spring back to the centre: the smaller pushes on the way don't shorten the lead kept. */
+	constexpr float LeadReleaseTime = 0.15f;
+
+	/** Half the view's width at a point's depth along it. */
+	double GetHalfViewWidth(const FMinimalViewInfo& View, const FVector& Point)
+	{
+		const double Depth = FMath::Max(FVector::DotProduct(Point - View.Location, View.Rotation.Vector()), 1.0);
+		return Depth * FMath::Tan(FMath::DegreesToRadians(View.FOV * 0.5));
+	}
+
 	struct FLimitShape
 	{
 		FKzShapeInstance Shape;
@@ -166,8 +176,7 @@ FVector UKzCameraModule_DeadZone::GetHalfSize(const FKzCameraContext& Context, c
 
 	// Half the view, at the depth of the focus.
 	const FMinimalViewInfo& View = Context.LastView;
-	const double FocusDepth = FMath::Max(FVector::DotProduct(Center - View.Location, View.Rotation.Vector()), 1.0);
-	const double HalfWidth = FocusDepth * FMath::Tan(FMath::DegreesToRadians(View.FOV * 0.5));
+	const double HalfWidth = GetHalfViewWidth(View, Center);
 	const double HalfHeight = HalfWidth / FMath::Max(View.AspectRatio, 0.01f);
 
 	if (!bLevel)
@@ -360,6 +369,8 @@ void UKzCameraModule_LookAhead::InheritState_Implementation(const UKzCameraModul
 
 	IdleTime = Other->IdleTime;
 	DesiredLead = Other->DesiredLead;
+	PeakLead = Other->PeakLead;
+	PeakAge = Other->PeakAge;
 	Lead = Other->Lead;
 	Rate = Other->Rate;
 	bInitialized = true;
@@ -384,23 +395,43 @@ FKzCameraPose UKzCameraModule_LookAhead::Evaluate_Implementation(const FKzCamera
 		}
 	}
 
-	if (IgnoredAxes & static_cast<int32>(EKzAxis3D::X)) Velocity.X = 0.0;
-	if (IgnoredAxes & static_cast<int32>(EKzAxis3D::Y)) Velocity.Y = 0.0;
-	if (IgnoredAxes & static_cast<int32>(EKzAxis3D::Z)) Velocity.Z = 0.0;
+	// The focus stages run before the aim, so Camera is the view as last seen.
+	const FQuat Frame = Space == EKzCameraSpace::Camera ? Context.LastView.Rotation.Quaternion() : GetSpaceRotation(Context, Space);
+	FVector LocalVelocity = Frame.UnrotateVector(Velocity);
+	for (int32 Axis = 0; Axis < 3; ++Axis)
+	{
+		if (IgnoredAxes & (1 << Axis))
+		{
+			LocalVelocity[Axis] = 0.0;
+		}
+	}
+	Velocity = Frame.RotateVector(LocalVelocity);
 
 	const bool bIdle = Velocity.IsNearlyZero(1.0);
 	IdleTime = bIdle ? IdleTime + Context.DeltaTime : 0.0f;
 
-	if (!bInitialized || Context.bTeleport)
+	if (!bInitialized || Context.bTeleport || MaxLead <= 0.0f)
 	{
 		DesiredLead = FVector::ZeroVector;
+		PeakLead = FVector::ZeroVector;
 	}
 
-	// Standing still keeps the last lead for a while, or for good when held, so the camera keeps showing where the target was heading.
+	// Standing still keeps the lead for a while, or for good when held, so the camera keeps showing where the target was heading.
 	const bool bKeepLead = bIdle && (bHoldWhenIdle || IdleTime < ReturnDelay);
-	if (!bKeepLead)
+	if (bKeepLead)
 	{
-		DesiredLead = MaxLead > 0.0f ? GetDesiredLead(Context, Pose, Velocity) : FVector::ZeroVector;
+		DesiredLead = PeakLead;
+	}
+	else if (MaxLead > 0.0f)
+	{
+		DesiredLead = GetDesiredLead(Context, Pose, Velocity);
+
+		PeakAge += Context.DeltaTime;
+		if (PeakAge >= LeadReleaseTime || DesiredLead.SizeSquared() >= PeakLead.SizeSquared())
+		{
+			PeakLead = DesiredLead;
+			PeakAge = 0.0f;
+		}
 	}
 
 	if (!bInitialized || Context.bTeleport)
@@ -424,7 +455,8 @@ FVector UKzCameraModule_LookAhead::GetDesiredLead(const FKzCameraContext& Contex
 	const FQuat Axes = Pose.FocusSlackRotation.Quaternion();
 	const FVector Offset = Axes.UnrotateVector(Context.TargetLocation - Pose.Focus);
 	const FVector Heading = Axes.UnrotateVector(Velocity);
-	const FVector Ahead = Axes.UnrotateVector((Velocity * LeadTime).GetClampedToMaxSize(MaxLead));
+	const double MaxLength = Units == EKzCameraDeadZoneUnits::Screen ? MaxLead * GetHalfViewWidth(Context.LastView, Pose.Focus) : MaxLead;
+	const FVector Ahead = Axes.UnrotateVector((Velocity * LeadTime).GetClampedToMaxSize(MaxLength));
 	FVector Desired = Axes.UnrotateVector(DesiredLead);
 
 	// Moving inside the box leaves the camera be. Pushing a face, the lead counts from the target, so it isn't spent inside the box; heading for

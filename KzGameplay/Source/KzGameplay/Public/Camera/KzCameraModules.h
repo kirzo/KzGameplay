@@ -14,7 +14,7 @@ enum class EKzCameraDeadZoneUnits : uint8
 {
 	Centimeters,
 
-	/** Fractions of half the screen, at the focus's depth. Along the view the camera keeps its distance; a level box's height stays in centimetres. */
+	/** Fractions of half the screen, at the focus's depth. */
 	Screen
 };
 
@@ -107,6 +107,7 @@ class KZGAMEPLAY_API UKzCameraModule_DeadZone : public UKzCameraModule
 public:
 	UKzCameraModule_DeadZone();
 
+	/** In Screen, along the view the camera keeps its distance, and a level box's height stays in centimetres. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Dead Zone")
 	EKzCameraDeadZoneUnits Units = EKzCameraDeadZoneUnits::Centimeters;
 
@@ -182,16 +183,23 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Look Ahead")
 	EKzCameraLeadSource Source = EKzCameraLeadSource::MovementInput;
 
-	/** World axes of the source that don't lead: Y for depth in a level that runs along X, Z so jumps and falls don't with Velocity. */
+	/** The frame of Ignored Axes: the view as last seen (Camera), the point the camera hangs from (Reference), the spline there (Spline) or the world. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Look Ahead")
+	EKzCameraSpace Space = EKzCameraSpace::Camera;
+
+	/** Axes of Space the source doesn't lead along. In Camera, X is the depth, Y across the screen and Z up it; Z too so jumps and falls don't with Velocity. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Look Ahead", meta = (Bitmask, BitmaskEnum = "/Script/KzLib.EKzAxis3D"))
-	int32 IgnoredAxes = static_cast<int32>(EKzAxis3D::Y);
+	int32 IgnoredAxes = static_cast<int32>(EKzAxis3D::X);
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Look Ahead")
+	EKzCameraDeadZoneUnits Units = EKzCameraDeadZoneUnits::Centimeters;
 
 	/** How far ahead, in time, at the source's speed. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Look Ahead", meta = (ClampMin = "0", Units = "Seconds"))
 	float LeadTime = 0.5f;
 
-	/** 0 turns the lead off, e.g. in a layer that overrides it. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Look Ahead", meta = (ClampMin = "0", Units = "Centimeters"))
+	/** In Screen units, a share of half the screen's width, so the target keeps its place on screen at any distance. 0 turns the lead off, e.g. in a layer that overrides it. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Look Ahead", meta = (ClampMin = "0"))
 	float MaxLead = 200.0f;
 
 	/** How long the lead takes to settle when the target turns or stops. */
@@ -218,6 +226,11 @@ protected:
 private:
 	float IdleTime = 0.0f;
 	FVector DesiredLead = FVector::ZeroVector;
+
+	/** The longest desired lead of the last moments, which standing still keeps. */
+	FVector PeakLead = FVector::ZeroVector;
+	float PeakAge = 0.0f;
+
 	FVector Lead = FVector::ZeroVector;
 	FVector Rate = FVector::ZeroVector;
 	bool bInitialized = false;
