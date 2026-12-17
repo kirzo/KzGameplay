@@ -56,7 +56,6 @@ namespace
 
 FKzStateTreeTask_FindTargetInstanceData::FKzStateTreeTask_FindTargetInstanceData()
 {
-	RevealEvents.AddTag(KzTags::Combat::Combat_Targeted);
 	RevealEvents.AddTag(KzTags::Combat::Reaction);
 }
 

@@ -29,7 +29,7 @@ struct FKzStateTreeTask_FindTargetInstanceData
 	UPROPERTY(EditAnywhere, Category = "Parameter")
 	EKzAttitude Attitude = EKzAttitude::Hostile;
 
-	/** Gameplay events whose Instigator it takes while the sensor has nobody, such as being picked by an attack or hit by one: they reveal whoever is out of sight. */
+	/** Gameplay events whose Instigator it takes while the sensor has nobody, such as being hit (Reaction by default): they reveal whoever is out of sight. */
 	UPROPERTY(EditAnywhere, Category = "Parameter")
 	FGameplayTagContainer RevealEvents;
 
