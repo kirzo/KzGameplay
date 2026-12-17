@@ -11,6 +11,8 @@ void UKzCombatSet::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 	DOREPLIFETIME_CONDITION_NOTIFY(UKzCombatSet, DamageReduction, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(UKzCombatSet, Poise, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(UKzCombatSet, MaxPoise, COND_None, REPNOTIFY_Always);
+	DOREPLIFETIME_CONDITION_NOTIFY(UKzCombatSet, Guard, COND_None, REPNOTIFY_Always);
+	DOREPLIFETIME_CONDITION_NOTIFY(UKzCombatSet, MaxGuard, COND_None, REPNOTIFY_Always);
 }
 
 void UKzCombatSet::OnRep_DamageReduction(const FGameplayAttributeData& OldValue)
@@ -26,6 +28,16 @@ void UKzCombatSet::OnRep_Poise(const FGameplayAttributeData& OldValue)
 void UKzCombatSet::OnRep_MaxPoise(const FGameplayAttributeData& OldValue)
 {
 	GAMEPLAYATTRIBUTE_REPNOTIFY(UKzCombatSet, MaxPoise, OldValue);
+}
+
+void UKzCombatSet::OnRep_Guard(const FGameplayAttributeData& OldValue)
+{
+	GAMEPLAYATTRIBUTE_REPNOTIFY(UKzCombatSet, Guard, OldValue);
+}
+
+void UKzCombatSet::OnRep_MaxGuard(const FGameplayAttributeData& OldValue)
+{
+	GAMEPLAYATTRIBUTE_REPNOTIFY(UKzCombatSet, MaxGuard, OldValue);
 }
 
 void UKzCombatSet::PreAttributeBaseChange(const FGameplayAttribute& Attribute, float& NewValue) const
@@ -48,6 +60,10 @@ void UKzCombatSet::PostAttributeChange(const FGameplayAttribute& Attribute, floa
 		// Raising it fills Poise by as much, so each super armor starts whole; lowering it only clamps
 		SetPoise(NewValue > OldValue ? GetPoise() + NewValue - OldValue : FMath::Min(GetPoise(), NewValue));
 	}
+	else if (Attribute == GetMaxGuardAttribute())
+	{
+		SetGuard(NewValue > OldValue ? GetGuard() + NewValue - OldValue : FMath::Min(GetGuard(), NewValue));
+	}
 }
 
 void UKzCombatSet::PostGameplayEffectExecute(const FGameplayEffectModCallbackData& Data)
@@ -59,6 +75,11 @@ void UKzCombatSet::PostGameplayEffectExecute(const FGameplayEffectModCallbackDat
 		Query.ModifyingAttribute = GetMaxPoiseAttribute();
 		GetOwningAbilitySystemComponent()->RemoveActiveEffects(Query);
 	}
+	else if (Data.EvaluatedData.Attribute == GetGuardDamageAttribute())
+	{
+		SetGuard(GetGuard() - GetGuardDamage());
+		SetGuardDamage(0.0f);
+	}
 }
 
 void UKzCombatSet::ClampAttribute(const FGameplayAttribute& Attribute, float& NewValue) const
@@ -66,6 +87,10 @@ void UKzCombatSet::ClampAttribute(const FGameplayAttribute& Attribute, float& Ne
 	if (Attribute == GetPoiseAttribute())
 	{
 		NewValue = FMath::Clamp(NewValue, 0.0f, GetMaxPoise());
+	}
+	else if (Attribute == GetGuardAttribute())
+	{
+		NewValue = FMath::Clamp(NewValue, 0.0f, GetMaxGuard());
 	}
 	else if (Attribute == GetDamageReductionAttribute())
 	{

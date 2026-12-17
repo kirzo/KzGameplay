@@ -12,6 +12,9 @@
  * - Damage Reduction: the share of the damage it does not take, such as 0.5 for half. Sources add up, up to 1; below 0 it takes more.
  * - Poise and MaxPoise: what hits take off before its super armor breaks. Raising MaxPoise, such as an effect that gives super armor, fills Poise by as
  *   much. Damage that empties Poise removes every effect that raises MaxPoise, and with them the State.SuperArmor they gave, before the hit's reaction.
+ * - Guard and MaxGuard: what blocked hits take off, as the defense graphs say. Raising MaxGuard, such as an item's Equipped Effects, fills Guard by
+ *   as much. What breaks the guard, brings it back and stops it is up to effects and defense graphs.
+ * - Guard Damage: a meta attribute, whatever adds to it comes off Guard, such as an effect that adds Data.GuardDamage.
  */
 UCLASS()
 class KZGAMEPLAY_API UKzCombatSet : public UAttributeSet
@@ -22,6 +25,9 @@ public:
 	ATTRIBUTE_ACCESSORS_BASIC(UKzCombatSet, DamageReduction)
 	ATTRIBUTE_ACCESSORS_BASIC(UKzCombatSet, Poise)
 	ATTRIBUTE_ACCESSORS_BASIC(UKzCombatSet, MaxPoise)
+	ATTRIBUTE_ACCESSORS_BASIC(UKzCombatSet, Guard)
+	ATTRIBUTE_ACCESSORS_BASIC(UKzCombatSet, MaxGuard)
+	ATTRIBUTE_ACCESSORS_BASIC(UKzCombatSet, GuardDamage)
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual void PreAttributeBaseChange(const FGameplayAttribute& Attribute, float& NewValue) const override;
@@ -39,6 +45,15 @@ private:
 	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_MaxPoise, Category = "Combat", meta = (AllowPrivateAccess = true))
 	FGameplayAttributeData MaxPoise;
 
+	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_Guard, Category = "Combat", meta = (AllowPrivateAccess = true))
+	FGameplayAttributeData Guard;
+
+	UPROPERTY(BlueprintReadOnly, ReplicatedUsing = OnRep_MaxGuard, Category = "Combat", meta = (AllowPrivateAccess = true))
+	FGameplayAttributeData MaxGuard;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Combat", meta = (AllowPrivateAccess = true))
+	FGameplayAttributeData GuardDamage;
+
 	UFUNCTION()
 	void OnRep_DamageReduction(const FGameplayAttributeData& OldValue);
 
@@ -47,6 +62,12 @@ private:
 
 	UFUNCTION()
 	void OnRep_MaxPoise(const FGameplayAttributeData& OldValue);
+
+	UFUNCTION()
+	void OnRep_Guard(const FGameplayAttributeData& OldValue);
+
+	UFUNCTION()
+	void OnRep_MaxGuard(const FGameplayAttributeData& OldValue);
 
 	void ClampAttribute(const FGameplayAttribute& Attribute, float& NewValue) const;
 };
