@@ -15,6 +15,16 @@ float FKzAnimTime::ToSeconds(const UAnimSequenceBase* Animation) const
 	return static_cast<float>(FrameRate.AsSeconds(FFrameTime::FromDecimal(Value)));
 }
 
+UKzAnimationNotifyState::UKzAnimationNotifyState()
+{
+	// Each play of a montage or sequence opens its own windows, or one restarted inside them would carry on the old. Not elsewhere, such as in a
+	// Limbic puppeteer, whose notifies do not name their play: they would reopen every frame.
+	if (Cast<UAnimSequenceBase>(GetOuter()))
+	{
+		NotifyStateBehaviorFlags = static_cast<uint8>(EAnimNotifyStateBehaviorFlags::NoMergeOnConcurrentPlay);
+	}
+}
+
 void UKzAnimationNotifyState::NotifyBegin(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, float TotalDuration, const FAnimNotifyEventReference& EventReference)
 {
 	Super::NotifyBegin(MeshComp, Animation, TotalDuration, EventReference);
