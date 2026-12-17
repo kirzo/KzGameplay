@@ -2,6 +2,7 @@
 
 #include "Camera/KzCameraModules.h"
 #include "Camera/KzCameraLimit.h"
+#include "Camera/KzCameraRigComponent.h"
 #include "Collision/KzGJK.h"
 #include "Collision/KzHitResult.h"
 #include "Components/KzShapeComponent.h"
@@ -10,10 +11,14 @@
 #include "Core/KzRegistrySubsystem.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/EngineTypes.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/LocalPlayer.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PawnMovementComponent.h"
 #include "KzDrawDebugHelpers.h"
+#include "SceneView.h"
+#include "Slate/SceneViewport.h"
 
 namespace
 {
@@ -100,6 +105,81 @@ namespace
 		case EKzCameraSpace::World: break;
 		}
 		return FQuat::Identity;
+	}
+
+	/** The direction an arm moves the camera along: its authored rotation taken in the space, the view itself in Camera, less the world axes left out. */
+	FVector GetArmDirection(const FKzCameraContext& Context, EKzCameraSpace Space, int32 Axes)
+	{
+		FVector Direction = Space == EKzCameraSpace::Camera
+			? Context.View.Vector()
+			: (GetSpaceRotation(Context, Space) * Context.CameraRelative.GetRotation()).GetForwardVector();
+
+		for (int32 Axis = 0; Axis < 3; ++Axis)
+		{
+			if (!(Axes & (1 << Axis)))
+			{
+				Direction[Axis] = 0.0;
+			}
+		}
+		return Direction.GetSafeNormal();
+	}
+
+	/** How the screen places a point in view axes (X ahead, Y right, Z up): across at Y / X * Scale.X + Center.X, and up at Z / X * Scale.Y + Center.Y. */
+	struct FScreenProjection
+	{
+		FVector2D Scale;
+		FVector2D Center;
+	};
+
+	/** The first local player's projection as the engine renders it, with its aspect ratio and black bars. Without one, as in the editor, the last view's. */
+	FScreenProjection GetScreenProjection(const FKzCameraContext& Context)
+	{
+		const UWorld* World = Context.Rig ? Context.Rig->GetWorld() : nullptr;
+		const ULocalPlayer* LocalPlayer = World ? World->GetFirstLocalPlayerFromController() : nullptr;
+		FSceneViewProjectionData Data;
+		if (LocalPlayer && LocalPlayer->ViewportClient && LocalPlayer->ViewportClient->Viewport && LocalPlayer->GetProjectionData(LocalPlayer->ViewportClient->Viewport, Data))
+		{
+			const FMatrix& Matrix = Data.ProjectionMatrix;
+			return { FVector2D(Matrix.M[0][0], Matrix.M[1][1]), FVector2D(Matrix.M[2][0], Matrix.M[2][1]) };
+		}
+
+		const FMinimalViewInfo& View = Context.LastView;
+		const double Scale = 1.0 / FMath::Tan(FMath::DegreesToRadians(FMath::Max(View.FOV, 1.0f) * 0.5));
+		return { FVector2D(Scale, Scale * FMath::Max(View.AspectRatio, 0.01f)), FVector2D::ZeroVector };
+	}
+
+	/**
+	 * How far the camera has to move by Move per unit, both in view axes, for Point to fit inside Limit of the screen. Multiplied out by the
+	 * point's depth, each side of the screen is linear in the move. Zero if it already fits, the largest double if moving can't fit it.
+	 */
+	double GetMoveToFit(const FVector& Point, const FVector& Move, const FScreenProjection& Projection, const FVector2D& Limit)
+	{
+		constexpr double MinDepth = 1.0;
+		constexpr double Never = TNumericLimits<double>::Max();
+
+		double Needed = 0.0;
+		if (Point.X < MinDepth)
+		{
+			if (Move.X <= 0.0) return Never;
+			Needed = (MinDepth - Point.X) / Move.X;
+		}
+
+		for (int32 Axis = 0; Axis < 2; ++Axis)
+		{
+			const double Across = Point[Axis + 1];
+			const double MoveAcross = Move[Axis + 1];
+			for (const double Side : { 1.0, -1.0 })
+			{
+				// Side * (Across / Depth * Scale + Center) <= Limit, with Across and Depth growing by the move.
+				const double Room = Limit[Axis] - Side * Projection.Center[Axis];
+				const double Slope = Side * Projection.Scale[Axis] * MoveAcross - Room * Move.X;
+				const double Spare = Room * Point.X - Side * Projection.Scale[Axis] * Across;
+				if (Spare >= 0.0) continue;
+				if (Slope >= 0.0) return Never;
+				Needed = FMath::Max(Needed, Spare / Slope);
+			}
+		}
+		return Needed;
 	}
 
 	/** Moves a point towards Goal, stopping at the blocking shapes in the way and sliding along them with what is left of the move. */
@@ -367,21 +447,25 @@ void UKzCameraModule_LookAhead::InheritState_Implementation(const UKzCameraModul
 
 FKzCameraPose UKzCameraModule_LookAhead::Evaluate_Implementation(const FKzCameraContext& Context, const FKzCameraPose& Pose)
 {
+	// With several targets, where they head together.
 	FVector Velocity = FVector::ZeroVector;
-
-	if (const AActor* Target = Context.Target)
+	for (const AActor* Target : Context.Targets)
 	{
 		const APawn* Pawn = Cast<APawn>(Target);
 		const UPawnMovementComponent* Movement = Pawn ? Pawn->GetMovementComponent() : nullptr;
 
 		if (Source == EKzCameraLeadSource::MovementInput && Movement)
 		{
-			Velocity = Pawn->GetLastMovementInputVector().GetClampedToMaxSize(1.0) * Movement->GetMaxSpeed();
+			Velocity += Pawn->GetLastMovementInputVector().GetClampedToMaxSize(1.0) * Movement->GetMaxSpeed();
 		}
 		else
 		{
-			Velocity = Target->GetVelocity();
+			Velocity += Target->GetVelocity();
 		}
+	}
+	if (!Context.Targets.IsEmpty())
+	{
+		Velocity /= Context.Targets.Num();
 	}
 
 	if (IgnoredAxes & static_cast<int32>(EKzAxis3D::X)) Velocity.X = 0.0;
@@ -762,27 +846,10 @@ UKzCameraModule_Arm::UKzCameraModule_Arm()
 	Stage = EKzCameraStage::Distance;
 }
 
-FVector UKzCameraModule_Arm::GetDirection(const FKzCameraContext& Context) const
-{
-	// The camera's authored rotation taken in the space, so Reference is the resting view; Camera is the view itself.
-	FVector Direction = Space == EKzCameraSpace::Camera
-		? Context.View.Vector()
-		: (GetSpaceRotation(Context, Space) * Context.CameraRelative.GetRotation()).GetForwardVector();
-
-	for (int32 Axis = 0; Axis < 3; ++Axis)
-	{
-		if (!(Axes & (1 << Axis)))
-		{
-			Direction[Axis] = 0.0;
-		}
-	}
-	return Direction.GetSafeNormal();
-}
-
 FKzCameraPose UKzCameraModule_Arm::Evaluate_Implementation(const FKzCameraContext& Context, const FKzCameraPose& Pose)
 {
 	// Forwards or back along its direction until the focus is Length deep, but no farther than MaxDistance from where the camera hangs.
-	const FVector Forward = GetDirection(Context);
+	const FVector Forward = GetArmDirection(Context, Space, Axes);
 	if (Forward.IsZero()) return Pose;
 
 	double Travel = FVector::DotProduct(Pose.Focus - Pose.Location, Forward) - Length;
@@ -798,7 +865,7 @@ FKzCameraPose UKzCameraModule_Arm::Evaluate_Implementation(const FKzCameraContex
 
 void UKzCameraModule_Arm::DrawDebug(const FKzCameraContext& Context, const FKzCameraPose& In, const FKzCameraPose& Out) const
 {
-	const FVector Forward = GetDirection(Context);
+	const FVector Forward = GetArmDirection(Context, Space, Axes);
 	if (Forward.IsZero()) return;
 
 	const UWorld* World = GetWorld();
@@ -812,6 +879,90 @@ void UKzCameraModule_Arm::DrawDebug(const FKzCameraContext& Context, const FKzCa
 		DrawDebugLine(World, Back, Front, FColor(0, 64, 160), false, -1.0f, SDPG_Foreground, DebugThickness * 2.0f);
 		DrawDebugPoint(World, Back, 8.0f, FColor(0, 64, 160), false, -1.0f, SDPG_Foreground);
 		DrawDebugPoint(World, Front, 8.0f, FColor(0, 64, 160), false, -1.0f, SDPG_Foreground);
+	}
+}
+
+UKzCameraModule_FrameGroup::UKzCameraModule_FrameGroup()
+{
+	Stage = EKzCameraStage::Frame;
+	bHasState = true;
+}
+
+void UKzCameraModule_FrameGroup::InheritState_Implementation(const UKzCameraModule* From)
+{
+	const ThisClass* Other = Cast<ThisClass>(From);
+	if (!Other || !Other->bInitialized) return;
+
+	Extra = Other->Extra;
+	Rate = Other->Rate;
+	bInitialized = true;
+}
+
+FKzCameraPose UKzCameraModule_FrameGroup::Evaluate_Implementation(const FKzCameraContext& Context, const FKzCameraPose& Pose)
+{
+	const FVector Direction = GetArmDirection(Context, Space, Axes);
+	if (Direction.IsZero() || Context.Targets.IsEmpty()) return Pose;
+
+	// Every target and every side of the screen asks for the camera to move back at least so much: the farthest ask wins.
+	const FScreenProjection Projection = GetScreenProjection(Context);
+	const FVector2D Limit = FVector2D::UnitVector - ScreenEdgePadding * 2.0;
+	const FQuat View = Context.View.Quaternion();
+	const FVector Move = View.UnrotateVector(Direction);
+
+	double Needed = 0.0;
+	for (const AActor* Target : Context.Targets)
+	{
+		Needed = FMath::Max(Needed, GetMoveToFit(View.UnrotateVector(Target->GetTargetLocation() - Pose.Location), Move, Projection, Limit));
+	}
+
+	const double Depth = FVector::DotProduct(Pose.Focus - Pose.Location, Direction);
+	const double Desired = FMath::Clamp(Needed, 0.0, FMath::Max(MaxLength - Depth, 0.0));
+
+	if (!bInitialized || Context.bTeleport)
+	{
+		Extra = Desired;
+		Rate = 0.0;
+		bInitialized = true;
+	}
+	else
+	{
+		FMath::CriticallyDampedSmoothing(Extra, Rate, Desired, 0.0, Context.DeltaTime, SmoothingTime);
+	}
+
+	FKzCameraPose Result = Pose;
+	Result.Location -= Direction * Extra;
+	return Result;
+}
+
+void UKzCameraModule_FrameGroup::DrawDebug(const FKzCameraContext& Context, const FKzCameraPose& In, const FKzCameraPose& Out) const
+{
+	// The screen less the margin, drawn at the focus's depth: on screen it should sit exactly that far in from each edge.
+	const FScreenProjection Projection = GetScreenProjection(Context);
+	const FVector2D Limit = FVector2D::UnitVector - ScreenEdgePadding * 2.0;
+	const FQuat View = Context.View.Quaternion();
+	const double Depth = FVector::DotProduct(Out.Focus - Out.Location, View.GetForwardVector());
+	if (Depth <= 1.0) return;
+
+	const auto Corner = [&](double SideX, double SideY)
+	{
+		const double Right = (SideX * Limit.X - Projection.Center.X) / Projection.Scale.X * Depth;
+		const double Up = (SideY * Limit.Y - Projection.Center.Y) / Projection.Scale.Y * Depth;
+		return Out.Location + View.RotateVector(FVector(Depth, Right, Up));
+	};
+
+	const UWorld* World = GetWorld();
+	const FVector Corners[4] = { Corner(-1.0, -1.0), Corner(1.0, -1.0), Corner(1.0, 1.0), Corner(-1.0, 1.0) };
+	for (int32 Index = 0; Index < 4; ++Index)
+	{
+		DrawDebugLine(World, Corners[Index], Corners[(Index + 1) % 4], FColor::Orange, false, -1.0f, SDPG_Foreground, DebugThickness);
+	}
+
+	// Each target, green while it fits and red once the camera can't go back far enough for it.
+	for (const AActor* Target : Context.Targets)
+	{
+		const FVector Location = Target->GetTargetLocation();
+		const bool bFits = GetMoveToFit(View.UnrotateVector(Location - Out.Location), FVector::ZeroVector, Projection, Limit) <= 0.0;
+		DrawDebugPoint(World, Location, 12.0f, bFits ? FColor::Green : FColor::Red, false, -1.0f, SDPG_Foreground);
 	}
 }
 

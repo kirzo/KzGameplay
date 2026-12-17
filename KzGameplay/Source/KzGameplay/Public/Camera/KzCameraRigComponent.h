@@ -35,7 +35,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera Rig")
 	TObjectPtr<AActor> Target;
 
-	/** In game, follow the first local player's pawn instead of Target. */
+	/** In game, follow the local players' pawns instead of Target: all of them while they share one view, the first one's with split screen. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Camera Rig")
 	bool bTargetPlayerPawn = true;
 
@@ -82,9 +82,16 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Camera Rig")
 	void PlayImpulse(UObject* Source, const FKzCameraImpulse& Impulse);
 
-	/** What the camera follows: the player pawn in game when bTargetPlayerPawn, Target otherwise. */
+	/** What the camera follows: the first local player's pawn in game when bTargetPlayerPawn, Target otherwise. */
 	UFUNCTION(BlueprintPure, Category = "Camera Rig")
 	AActor* GetTarget() const;
+
+	/** Everything the camera frames, GetTarget first: with bTargetPlayerPawn, the pawns of the local players sharing the view. */
+	UFUNCTION(BlueprintPure, Category = "Camera Rig")
+	TArray<AActor*> GetTargets() const;
+
+	/** The middle of the targets last frame, before the focus stages: where the volumes and the camera zones are read. */
+	FVector GetTargetLocation() const { return LastTargetLocation; }
 
 	/** The point the camera followed last frame. */
 	UFUNCTION(BlueprintPure, Category = "Camera Rig")
@@ -181,6 +188,9 @@ private:
 	void StopImpulses();
 
 	UCameraComponent* FindCamera();
+
+	/** The centre of the box around the targets in the axes of the view as last seen: two of three players together don't pull it to them, as an average would. */
+	FVector GetTargetsCenter(const TArray<AActor*>& InTargets) const;
 
 	/** Takes again the base modules and the layers' when their profile, their source or the rig were edited. */
 	void RefreshModules();

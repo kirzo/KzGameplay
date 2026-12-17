@@ -15,6 +15,7 @@
 #include "DrawDebugHelpers.h"
 #include "Engine/EngineTypes.h"
 #include "Engine/World.h"
+#include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/WorldSettings.h"
 
@@ -137,8 +138,9 @@ void UKzCameraRigComponent::Wake(bool bTargetJumped)
 	else
 	{
 		// The camera only comes into view: the target didn't jump while the rig slept, and the volumes it is in belong to the camera that saw it enter.
-		LastTarget = GetTarget();
-		LastTargetLocation = LastTarget.IsValid() ? LastTarget->GetTargetLocation() : LastTargetLocation;
+		const TArray<AActor*> Targets = GetTargets();
+		LastTarget = Targets.IsEmpty() ? nullptr : Targets[0];
+		LastTargetLocation = Targets.IsEmpty() ? LastTargetLocation : GetTargetsCenter(Targets);
 		bWokeClean = true;
 	}
 
@@ -308,6 +310,40 @@ AActor* UKzCameraRigComponent::GetTarget() const
 	return Nearest;
 }
 
+TArray<AActor*> UKzCameraRigComponent::GetTargets() const
+{
+	TArray<AActor*> Result;
+	if (AActor* First = GetTarget())
+	{
+		Result.Add(First);
+	}
+
+	// Split screen leaves the other players to cameras of their own.
+	const UWorld* World = GetWorld();
+	if (!bTargetPlayerPawn || !World || !World->IsGameWorld() || !UKzCameraDirector::IsViewShared(World)) return Result;
+
+	for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
+	{
+		const APlayerController* PlayerController = It->Get();
+		if (APawn* Pawn = PlayerController && PlayerController->IsLocalController() ? PlayerController->GetPawn() : nullptr)
+		{
+			Result.AddUnique(Pawn);
+		}
+	}
+	return Result;
+}
+
+FVector UKzCameraRigComponent::GetTargetsCenter(const TArray<AActor*>& InTargets) const
+{
+	const FQuat Axes = LastView.Rotation.Quaternion();
+	FBox Box(ForceInit);
+	for (const AActor* Each : InTargets)
+	{
+		Box += Axes.UnrotateVector(Each->GetTargetLocation());
+	}
+	return Axes.RotateVector(Box.GetCenter());
+}
+
 UCameraComponent* UKzCameraRigComponent::FindCamera()
 {
 	if (!Camera.IsValid())
@@ -389,20 +425,23 @@ void UKzCameraRigComponent::UpdateRig(float DeltaTime)
 	UKzSplineFollowerComponent* SplineFollower = Follower.Get();
 	const USceneComponent* Parent = GetAttachParent();
 
+	const TArray<AActor*> Targets = GetTargets();
+
 	FKzCameraContext Context;
 	Context.Rig = this;
 	Context.Follower = SplineFollower;
-	Context.Target = GetTarget();
+	Context.Targets.Append(Targets);
+	Context.Target = Targets.IsEmpty() ? nullptr : Targets[0];
 	Context.DeltaTime = DeltaTime;
 	Context.CameraRelative = CameraComponent ? CameraComponent->GetRelativeTransform() : FTransform::Identity;
 	Context.Anchor = Parent ? Parent->GetComponentTransform() : GetOwner()->GetActorTransform();
 	Context.Reference = Context.Anchor;
 	Context.Rest = LastRest;
 	Context.LastView = LastView;
-	// Where to follow the target: its location, or for a stand-in the middle of the character it stands for.
-	Context.TargetLocation = Context.Target ? Context.Target->GetTargetLocation() : Context.Anchor.GetLocation();
+	// Where to follow the targets: the middle of them, each at its location, or for a stand-in the middle of the character it stands for.
+	Context.TargetLocation = Targets.IsEmpty() ? Context.Anchor.GetLocation() : GetTargetsCenter(Targets);
 
-	// A target that changes or jumps too far teleports the camera.
+	// A first target that changes, or a middle that jumps too far, teleports the camera; a player joining or leaving the group doesn't.
 	const bool bTargetJumped = Context.Target.Get() != LastTarget.Get()
 		|| (TeleportDistance > 0.0f && FVector::DistSquared(Context.TargetLocation, LastTargetLocation) > FMath::Square(TeleportDistance));
 	Context.bTeleport = bPendingTeleport || bTargetJumped;
