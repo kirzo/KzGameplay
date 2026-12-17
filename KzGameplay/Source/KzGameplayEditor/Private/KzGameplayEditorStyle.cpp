@@ -160,6 +160,10 @@ FKzGameplayEditorStyle::FKzGameplayEditorStyle()
 	Set("ClassIcon.KzCheckpoint", new FSlateVectorImageBrush(RootToContentDir(TEXT("Icons/Checkpoint"), TEXT(".svg")), FVector2D(16.0f, 16.0f)));
 	Set("ClassThumbnail.KzCheckpoint", new FSlateVectorImageBrush(RootToContentDir(TEXT("Icons/CheckpointColor"), TEXT(".svg")), FVector2D(64.0f, 64.0f)));
 
+	// Action Volume: the Scriptable Action's blocks inside a volume
+	Set("ClassIcon.KzActionVolume", new FSlateVectorImageBrush(RootToContentDir(TEXT("Icons/ActionVolume"), TEXT(".svg")), FVector2D(16.0f, 16.0f)));
+	Set("ClassThumbnail.KzActionVolume", new FSlateVectorImageBrush(RootToContentDir(TEXT("Icons/ActionVolumeColor"), TEXT(".svg")), FVector2D(64.0f, 64.0f)));
+
 	// The Engagement Config asset wears its component's icon
 	Set("ClassIcon.KzEngagementConfig", new FSlateVectorImageBrush(RootToContentDir(TEXT("Icons/Engagement"), TEXT(".svg")), FVector2D(16.0f, 16.0f)));
 	Set("ClassThumbnail.KzEngagementConfig", new FSlateVectorImageBrush(RootToContentDir(TEXT("Icons/EngagementColor"), TEXT(".svg")), FVector2D(64.0f, 64.0f)));

@@ -1,10 +1,13 @@
 // Copyright 2026 kirzo
 
 #include "World/KzActionVolume.h"
+#include "Components/BillboardComponent.h"
+#include "Engine/Texture2D.h"
 #include "Math/Geometry/Shapes/KzBox.h"
 #include "Sensors/KzSensorComponent.h"
 #include "ScriptableContext.h"
 #include "ScriptableTasks/ScriptableActionRunner.h"
+#include "UObject/ConstructorHelpers.h"
 
 namespace
 {
@@ -26,6 +29,19 @@ AKzActionVolume::AKzActionVolume()
 
 	SetCanBeDamaged(false);
 	bReplicates = false;
+
+#if WITH_EDITORONLY_DATA
+	SpriteComponent = CreateEditorOnlyDefaultSubobject<UBillboardComponent>(TEXT("Sprite"));
+	if (SpriteComponent)
+	{
+		static ConstructorHelpers::FObjectFinderOptional<UTexture2D> SpriteTexture(TEXT("/KzGameplay/EditorResources/ActionVolume"));
+		SpriteComponent->Sprite = SpriteTexture.Get();
+		SpriteComponent->bIsScreenSizeScaled = true;
+		SpriteComponent->SpriteInfo.Category = TEXT("Volumes");
+		SpriteComponent->SpriteInfo.DisplayName = NSLOCTEXT("KzSpriteCategory", "Volumes", "Volumes");
+		SpriteComponent->SetupAttachment(SensorComponent);
+	}
+#endif
 }
 
 void AKzActionVolume::BeginPlay()

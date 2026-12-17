@@ -7,6 +7,7 @@
 #include "ScriptableTasks/ScriptableAction.h"
 #include "KzActionVolume.generated.h"
 
+class UBillboardComponent;
 class UKzSensorComponent;
 class UScriptableActionRunner;
 struct FKzOverlapResult;
@@ -47,6 +48,11 @@ protected:
 	/** Its shape, and who counts. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UKzSensorComponent> SensorComponent;
+
+#if WITH_EDITORONLY_DATA
+	UPROPERTY()
+	TObjectPtr<UBillboardComponent> SpriteComponent = nullptr;
+#endif
 
 private:
 	UPROPERTY(Transient)
