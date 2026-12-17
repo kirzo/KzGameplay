@@ -24,6 +24,9 @@ namespace
 {
 	constexpr float DebugThickness = 1.5f;
 
+	/** For lines leaving the camera: one pixel wide, so seen from that camera they are a dot and not a square filling the screen. */
+	constexpr float DebugThicknessFromCamera = 0.0f;
+
 	/** How close to a face of the dead zone's box the target counts as up against it. */
 	constexpr double FaceTolerance = 1.0;
 
@@ -869,14 +872,14 @@ void UKzCameraModule_Arm::DrawDebug(const FKzCameraContext& Context, const FKzCa
 	if (Forward.IsZero()) return;
 
 	const UWorld* World = GetWorld();
-	DrawDebugLine(World, Out.Location, Out.Location + Forward * Length, FColor(0, 128, 255), false, -1.0f, SDPG_Foreground, DebugThickness);
+	DrawDebugLine(World, Out.Location, Out.Location + Forward * Length, FColor(0, 128, 255), false, -1.0f, SDPG_Foreground, DebugThicknessFromCamera);
 
 	// How far the arm may move the camera, around where it hangs.
 	if (MaxDistance > 0.0f)
 	{
 		const FVector Back = In.Location - Forward * MaxDistance;
 		const FVector Front = In.Location + Forward * MaxDistance;
-		DrawDebugLine(World, Back, Front, FColor(0, 64, 160), false, -1.0f, SDPG_Foreground, DebugThickness * 2.0f);
+		DrawDebugLine(World, Back, Front, FColor(0, 64, 160), false, -1.0f, SDPG_Foreground, DebugThicknessFromCamera);
 		DrawDebugPoint(World, Back, 8.0f, FColor(0, 64, 160), false, -1.0f, SDPG_Foreground);
 		DrawDebugPoint(World, Front, 8.0f, FColor(0, 64, 160), false, -1.0f, SDPG_Foreground);
 	}
@@ -1083,12 +1086,12 @@ void UKzCameraModule_RotationLimit::DrawDebug(const FKzCameraContext& Context, c
 		}
 		if (Index % (Segments / 4) == 0)
 		{
-			DrawDebugLine(World, Out.Location, Point, FColor::Magenta, false, -1.0f, SDPG_Foreground, DebugThickness);
+			DrawDebugLine(World, Out.Location, Point, FColor::Magenta, false, -1.0f, SDPG_Foreground, DebugThicknessFromCamera);
 		}
 		Previous = Point;
 	}
 
-	DrawDebugLine(World, Out.Location, Out.Location + Out.Rotation.Vector() * Length, FColor::Magenta, false, -1.0f, SDPG_Foreground, DebugThickness);
+	DrawDebugLine(World, Out.Location, Out.Location + Out.Rotation.Vector() * Length, FColor::Magenta, false, -1.0f, SDPG_Foreground, DebugThicknessFromCamera);
 }
 
 UKzCameraModule_RotationOffset::UKzCameraModule_RotationOffset()
