@@ -249,7 +249,7 @@ Facts are gameplay tags with a count, kept and saved by KzLib's `UKzFactSubsyste
 
 ### Debugging
 
-- **Gameplay Debugger** categories: `KzInteraction` and `KzTargeting` (whom an attack would pick now), on by default; `KzCamera`, `KzSave` and `KzFacts`, off by default.
+- **Gameplay Debugger** categories: `KzInteraction`, `KzTargeting` (whom an attack would pick now) and `KzCombat`, on by default; `KzCamera`, `KzSave`, `KzFacts`, `KzInput` and `KzLookAt` (where the selected character's head looks, and its Max Yaw), off by default.
 - **Console commands**: `kz.Checkpoint.List`, `kz.Checkpoint.Go`, `kz.Combat.DrawTickets`, `kz.Combat.GrantAttack`, `kz.Combo.DrawHitboxes`, `kz.Encounter.Draw`, `kz.Engagement.Draw`, `kz.Spawn.Draw`, `kz.Save.List`, `kz.Save.Save`, `kz.Save.Load`, `kz.Save.Revert` and `kz.Save.Delete`.
 - **Log categories**: `LogKzSave`, `LogKzCheckpoint`, `LogKzEncounter`, `LogKzSpawn`, `LogKzLocalPlayers`, `LogKzCamera` and `LogKzAnim`.
 

@@ -106,6 +106,8 @@ protected:
 	virtual void OnReleasedToPool_Implementation() override;
 
 private:
+	friend class FKzLookAtDebuggerCategory;
+
 	struct FRequest
 	{
 		TWeakObjectPtr<UObject> Source;
@@ -130,6 +132,9 @@ private:
 
 	TWeakObjectPtr<UKzSensorComponent> PerceptionSensor;
 	TWeakObjectPtr<AActor> PerceivedTarget;
+
+	/** The one it looks at: the highest priority and, among equals, the latest. */
+	const FRequest* GetRequest() const;
 
 	void UpdatePerceived();
 	float ScorePerceived(const AActor* Actor) const;

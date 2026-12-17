@@ -115,16 +115,7 @@ void UKzLookAtComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 	}
 
 	Requests.RemoveAll([](const FRequest& Request) { return !Request.Source.IsValid() || !Request.Target.IsValid(); });
-
-	// Among equal priorities, the latest
-	const FRequest* Request = nullptr;
-	for (const FRequest& Candidate : Requests)
-	{
-		if (!Request || Candidate.Priority >= Request->Priority)
-		{
-			Request = &Candidate;
-		}
-	}
+	const FRequest* Request = GetRequest();
 
 	const FQuat Body = GetOwner()->GetActorQuat();
 	const FVector Eyes = GetEyesLocation();
@@ -150,6 +141,19 @@ void UKzLookAtComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 	{
 		SetComponentTickEnabled(false);
 	}
+}
+
+const UKzLookAtComponent::FRequest* UKzLookAtComponent::GetRequest() const
+{
+	const FRequest* Request = nullptr;
+	for (const FRequest& Candidate : Requests)
+	{
+		if (Candidate.Source.IsValid() && Candidate.Target.IsValid() && (!Request || Candidate.Priority >= Request->Priority))
+		{
+			Request = &Candidate;
+		}
+	}
+	return Request;
 }
 
 void UKzLookAtComponent::UpdatePerceived()
