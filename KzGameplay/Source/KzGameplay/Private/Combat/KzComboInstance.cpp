@@ -1,6 +1,7 @@
 // Copyright 2026 kirzo
 
 #include "Combat/KzComboInstance.h"
+#include "Abilities/KzCombatSet.h"
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemGlobals.h"
@@ -368,7 +369,9 @@ void UKzComboInstance::SweepHitboxes()
 	const UKzAnimNotifyState_HitWindow* Window = HitWindow.Get();
 	FKzComboHit Template;
 	Template.DamageMultiplier = Attack->DamageMultiplier * (Window ? Window->DamageMultiplier : 1.0f);
-	Template.GuardDamage = Window && Window->bOwnGuardDamage ? Window->GuardDamage : Context.BaseDamage * Template.DamageMultiplier;
+	bool bFound = false;
+	Template.Damage = UAbilitySystemBlueprintLibrary::GetFloatAttribute(Context.User, UKzCombatSet::GetBaseDamageAttribute(), bFound) * Template.DamageMultiplier;
+	Template.GuardDamage = Window && Window->bOwnGuardDamage ? Window->GuardDamage : Template.Damage;
 	Template.Reaction = Window ? Window->Reaction : FGameplayTag();
 	Template.AttackTags = Attack->AttackTags;
 	Template.Effects = Attack->Effects;

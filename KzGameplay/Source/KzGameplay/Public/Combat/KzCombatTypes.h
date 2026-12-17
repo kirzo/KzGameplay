@@ -167,9 +167,13 @@ struct KZGAMEPLAY_API FKzComboHit
 	UPROPERTY(BlueprintReadOnly, Category = "Combo")
 	EKzHitResult Result = EKzHitResult::Hit;
 
-	/** Times the weapon's base damage: the attack's multiplier times its Hit Window's. */
+	/** Times its attacker's Base Damage: the attack's multiplier times its Hit Window's. */
 	UPROPERTY(BlueprintReadOnly, Category = "Combo")
 	float DamageMultiplier = 1.0f;
+
+	/** What it deals if it lands, as Data.Damage: its attacker's Base Damage as it hits, times its multiplier. */
+	UPROPERTY(BlueprintReadOnly, Category = "Combo")
+	float Damage = 0.0f;
 
 	/** How much it wears down a guard, as Data.GuardDamage on a defense's effects: its Hit Window's own Guard Damage, or else its damage. */
 	UPROPERTY(BlueprintReadOnly, Category = "Combo")

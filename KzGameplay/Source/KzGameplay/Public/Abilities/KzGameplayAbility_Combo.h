@@ -8,13 +8,12 @@
 #include "Engine/EngineTypes.h"
 #include "KzGameplayAbility_Combo.generated.h"
 
-class UGameplayEffect;
 class UKzComboGraph;
 class UKzComboInstance;
 class UKzItemDefinition;
 
 /**
- * Plays the combo of the melee weapon in a slot or, without one, the combo graph it was granted with as Source Object, or else its own. So one
+ * Plays the combo of the item in a slot with an Attack fragment or, without one, the combo graph it was granted with as Source Object, or else its own. So one
  * ability serves every character: each capability set grants it with that character's unarmed combo. Starts it with the input that activated it,
  * hands it the presses of the combo's inputs while it runs, and applies what it hits. Ends with the combo.
  */
@@ -27,20 +26,13 @@ public:
 	UKzGameplayAbility_Combo();
 
 protected:
-	/** The slot whose item's Melee Weapon fragment gives the combo and its damage. */
+	/** The slot whose item's Attack fragment gives the combo. */
 	UPROPERTY(EditDefaultsOnly, Category = "Combo", meta = (Categories = "Equipment.Slot"))
 	FGameplayTag WeaponSlot;
 
-	/** The combo without a melee weapon in the slot nor a combo graph as Source Object, such as punches. */
+	/** The combo without an Attack item in the slot nor a combo graph as Source Object, such as punches. */
 	UPROPERTY(EditDefaultsOnly, Category = "Combo|Unarmed")
 	TObjectPtr<UKzComboGraph> UnarmedCombo;
-
-	/** Damage per hit without a melee weapon, before each attack's multiplier, which is what sets one character's attacks apart from another's. */
-	UPROPERTY(EditDefaultsOnly, Category = "Combo|Unarmed", meta = (ClampMin = "0"))
-	float UnarmedDamage = 10.0f;
-
-	UPROPERTY(EditDefaultsOnly, Category = "Combo|Unarmed")
-	TSubclassOf<UGameplayEffect> UnarmedDamageEffect;
 
 	/** Abilities that may cut the combo only inside an attack's Cancel Windows, such as dodging and blocking. */
 	UPROPERTY(EditDefaultsOnly, Category = "Combo")
@@ -71,7 +63,4 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<const UKzItemDefinition> Item;
-
-	float BaseDamage = 0.0f;
-	TSubclassOf<UGameplayEffect> DamageEffect;
 };

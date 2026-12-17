@@ -7,6 +7,7 @@
 #include "GameplayTagContainer.h"
 #include "KzCombatSettings.generated.h"
 
+class UGameplayEffect;
 class UKzCombatConfig;
 class UKzDefenseGraph;
 
@@ -40,6 +41,10 @@ public:
 	/** Attacks hurt those whose faction their attacker sees as friendly too. Off, a hitbox passes through allies; neutrals and enemies are hit either way. */
 	UPROPERTY(Config, EditAnywhere, Category = "Hits")
 	bool bFriendlyFire = false;
+
+	/** What every combo hit that lands applies, with the attacker's Base Damage times the hit's multiplier as Data.Damage. */
+	UPROPERTY(Config, EditAnywhere, Category = "Hits")
+	TSoftClassPtr<UGameplayEffect> DamageEffect;
 
 	/**
 	 * Where every combo hit is defended, such as against State.Invulnerable, with an Item Defense node for the graphs of the defender's items. None

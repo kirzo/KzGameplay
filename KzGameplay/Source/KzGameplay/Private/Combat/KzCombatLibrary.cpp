@@ -299,7 +299,7 @@ FKzGuardInfo UKzCombatLibrary::GetGuard(const AActor* Holder)
 	return Info;
 }
 
-void UKzCombatLibrary::ApplyComboHit(AActor* Attacker, const FKzComboHit& Hit, TSubclassOf<UGameplayEffect> DamageEffect, float BaseDamage, const UObject* SourceObject)
+void UKzCombatLibrary::ApplyComboHit(AActor* Attacker, const FKzComboHit& Hit, const UObject* SourceObject)
 {
 	AActor* Target = Hit.Hit.GetActor();
 	if (!Attacker || !Target)
@@ -310,7 +310,7 @@ void UKzCombatLibrary::ApplyComboHit(AActor* Attacker, const FKzComboHit& Hit, T
 	using namespace KzTags::Combat;
 	UAbilitySystemComponent* AttackerASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Attacker);
 	UAbilitySystemComponent* TargetASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Target);
-	const float Damage = BaseDamage * Hit.DamageMultiplier;
+	const float Damage = Hit.Damage;
 
 	switch (Hit.Result)
 	{
@@ -322,6 +322,7 @@ void UKzCombatLibrary::ApplyComboHit(AActor* Attacker, const FKzComboHit& Hit, T
 			FGameplayEffectContextHandle Context = AttackerASC->MakeEffectContext();
 			Context.AddHitResult(Hit.Hit);
 			Context.AddSourceObject(SourceObject);
+			const TSubclassOf<UGameplayEffect> DamageEffect = UKzCombatSettings::Get()->DamageEffect.LoadSynchronous();
 			const FGameplayEffectSpecHandle Spec = DamageEffect ? AttackerASC->MakeOutgoingSpec(DamageEffect, 1.0f, Context) : FGameplayEffectSpecHandle();
 			if (Spec.IsValid())
 			{

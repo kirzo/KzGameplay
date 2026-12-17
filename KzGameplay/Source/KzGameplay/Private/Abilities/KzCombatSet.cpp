@@ -8,11 +8,17 @@
 void UKzCombatSet::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME_CONDITION_NOTIFY(UKzCombatSet, BaseDamage, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(UKzCombatSet, DamageReduction, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(UKzCombatSet, Poise, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(UKzCombatSet, MaxPoise, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(UKzCombatSet, Guard, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(UKzCombatSet, MaxGuard, COND_None, REPNOTIFY_Always);
+}
+
+void UKzCombatSet::OnRep_BaseDamage(const FGameplayAttributeData& OldValue)
+{
+	GAMEPLAYATTRIBUTE_REPNOTIFY(UKzCombatSet, BaseDamage, OldValue);
 }
 
 void UKzCombatSet::OnRep_DamageReduction(const FGameplayAttributeData& OldValue)
@@ -95,5 +101,9 @@ void UKzCombatSet::ClampAttribute(const FGameplayAttribute& Attribute, float& Ne
 	else if (Attribute == GetDamageReductionAttribute())
 	{
 		NewValue = FMath::Min(NewValue, 1.0f);
+	}
+	else if (Attribute == GetBaseDamageAttribute())
+	{
+		NewValue = FMath::Max(NewValue, 0.0f);
 	}
 }

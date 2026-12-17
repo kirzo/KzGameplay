@@ -46,10 +46,6 @@ struct KZGAMEPLAY_API FKzComboContext
 	UPROPERTY(BlueprintReadWrite, Category = "Combo")
 	TObjectPtr<USceneComponent> Weapon;
 
-	/** Damage per hit before the attacks' multipliers, which hits wear a block down by when their Hit Window has no Guard Damage of its own. */
-	UPROPERTY(BlueprintReadWrite, Category = "Combo")
-	float BaseDamage = 0.0f;
-
 	/** The target, for drivers that already know it; it takes the place of the user's Sensor.Targeting sensor. */
 	UPROPERTY(BlueprintReadWrite, Category = "Combo")
 	TObjectPtr<AActor> Target;

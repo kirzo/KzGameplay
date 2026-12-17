@@ -81,7 +81,7 @@ FKzGameplayEditorStyle::FKzGameplayEditorStyle()
 	// Item fragments: a broken gem for the base, their own drawing, or the icon of the asset or component they feed
 	const TCHAR* const Fragments[][2] = {
 		{ TEXT("KzItemFragment"), TEXT("ItemFragment") },
-		{ TEXT("KzItemFragment_MeleeWeapon"), TEXT("MeleeWeapon") },
+		{ TEXT("KzItemFragment_Attack"), TEXT("Attack") },
 		{ TEXT("KzItemFragment_Defense"), TEXT("Defense") },
 		{ TEXT("KzItemFragment_InitialStats"), TEXT("InitialStats") },
 		{ TEXT("KzItemFragment_Equippable"), TEXT("EquipmentLayout") },
@@ -169,9 +169,9 @@ FKzGameplayEditorStyle::FKzGameplayEditorStyle()
 	Set("ClassIcon.KzEngagementConfig", new FSlateVectorImageBrush(RootToContentDir(TEXT("Icons/Engagement"), TEXT(".svg")), FVector2D(16.0f, 16.0f)));
 	Set("ClassThumbnail.KzEngagementConfig", new FSlateVectorImageBrush(RootToContentDir(TEXT("Icons/EngagementColor"), TEXT(".svg")), FVector2D(64.0f, 64.0f)));
 
-	// Combo graph nodes, on their title: an attack is the Melee Weapon's sword
+	// Combo graph nodes, on their title: an attack is the Attack fragment's sword
 	Set("KzGameplay.Combo.Node.Entry", new FSlateVectorImageBrush(RootToContentDir(TEXT("Icons/ComboEntry"), TEXT(".svg")), FVector2D(16.0f, 16.0f)));
-	Set("KzGameplay.Combo.Node.Attack", new FSlateVectorImageBrush(RootToContentDir(TEXT("Icons/MeleeWeapon"), TEXT(".svg")), FVector2D(16.0f, 16.0f)));
+	Set("KzGameplay.Combo.Node.Attack", new FSlateVectorImageBrush(RootToContentDir(TEXT("Icons/Attack"), TEXT(".svg")), FVector2D(16.0f, 16.0f)));
 
 	// Animation sources wear what they play: the engine's montage here, Limbic's puppeteer below
 	Set("ClassIcon.KzAnimationSource_MontageBase", new FSlateVectorImageBrush(FPaths::EngineContentDir() / TEXT("Editor/Slate/Starship/AssetIcons/AnimMontage_16.svg"), FVector2D(16.0f, 16.0f)));

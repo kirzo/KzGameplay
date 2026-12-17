@@ -9,8 +9,7 @@
 #include "Combat/KzComboInstance.h"
 #include "Equipment/KzEquipmentComponent.h"
 #include "GameFramework/Pawn.h"
-#include "GameplayEffect.h"
-#include "Items/Fragments/KzItemFragment_MeleeWeapon.h"
+#include "Items/Fragments/KzItemFragment_Attack.h"
 #include "Items/KzItemDefinition.h"
 
 UKzGameplayAbility_Combo::UKzGameplayAbility_Combo()
@@ -35,27 +34,24 @@ void UKzGameplayAbility_Combo::ActivateAbility(const FGameplayAbilitySpecHandle 
 	const UKzEquipmentComponent* Equipment = Avatar && WeaponSlot.IsValid() ? Avatar->FindComponentByClass<UKzEquipmentComponent>() : nullptr;
 	const FKzItemInstance* Equipped = Equipment ? Equipment->FindItemInSlot(WeaponSlot) : nullptr;
 	const UKzItemDefinition* ItemDef = Equipped && Equipped->IsValid() ? Equipped->ItemDef.Get() : nullptr;
-	const UKzItemFragment_MeleeWeapon* Melee = ItemDef ? ItemDef->FindFragmentByClass<UKzItemFragment_MeleeWeapon>() : nullptr;
+	const UKzItemFragment_Attack* Attack = ItemDef ? ItemDef->FindFragmentByClass<UKzItemFragment_Attack>() : nullptr;
 
 	UKzComboGraph* GrantedCombo = Cast<UKzComboGraph>(GetCurrentSourceObject());
-	UKzComboGraph* Combo = Melee ? Melee->Combo.LoadSynchronous() : GrantedCombo ? GrantedCombo : UnarmedCombo.Get();
+	UKzComboGraph* Combo = Attack ? Attack->Combo.LoadSynchronous() : GrantedCombo ? GrantedCombo : UnarmedCombo.Get();
 	if (!Combo || !CommitAbility(Handle, ActorInfo, ActivationInfo))
 	{
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
 		return;
 	}
 
-	Item = Melee ? ItemDef : nullptr;
-	BaseDamage = Melee ? Melee->BaseDamage : UnarmedDamage;
-	DamageEffect = Melee ? Melee->DamageEffect : UnarmedDamageEffect;
+	Item = Attack ? ItemDef : nullptr;
 
 	FKzComboContext Context;
 	Context.Mesh = ActorInfo->SkeletalMeshComponent.Get();
 	Context.User = Avatar;
 	Context.Item = Item;
-	Context.BaseDamage = BaseDamage;
 	Context.StartTags = StartTags;
-	if (Melee && Equipped)
+	if (Attack && Equipped)
 	{
 		Context.Weapon = Equipped->SpawnedActor ? Equipped->SpawnedActor->GetRootComponent() : Equipped->SpawnedComponent.Get();
 	}
@@ -116,7 +112,7 @@ void UKzGameplayAbility_Combo::OnInputPressed(FGameplayTag Input)
 
 void UKzGameplayAbility_Combo::OnComboHit(const FKzComboHit& Hit)
 {
-	UKzCombatLibrary::ApplyComboHit(GetAvatarActorFromActorInfo(), Hit, DamageEffect, BaseDamage, Item);
+	UKzCombatLibrary::ApplyComboHit(GetAvatarActorFromActorInfo(), Hit, Item);
 }
 
 void UKzGameplayAbility_Combo::OnComboEnded(bool bInterrupted)

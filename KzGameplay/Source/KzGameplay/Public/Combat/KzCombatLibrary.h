@@ -5,10 +5,7 @@
 #include "CoreMinimal.h"
 #include "Combat/KzCombatTypes.h"
 #include "Kismet/BlueprintFunctionLibrary.h"
-#include "Templates/SubclassOf.h"
 #include "KzCombatLibrary.generated.h"
-
-class UGameplayEffect;
 
 UCLASS()
 class KZGAMEPLAY_API UKzCombatLibrary : public UBlueprintFunctionLibrary
@@ -25,12 +22,12 @@ public:
 	static EKzHitResult ResolveHit(const AActor* Attacker, const AActor* Target, const FGameplayTagContainer& AttackTags, float GuardDamage, FKzHitDefense& OutDefense);
 
 	/**
-	 * Applies a combo hit as the combo ability does: on a hit, the damage effect with BaseDamage times the hit's multiplier as Data.Damage, the
+	 * Applies a combo hit as the combo ability does: on a hit, Kz Combat's Damage Effect with the hit's Damage as Data.Damage, the
 	 * attack's effects, the target's reaction and the attack's cues; on a defended one, what its Defend node says, but a time stop on the defender,
 	 * which the combo sets off with its own.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Combat")
-	static void ApplyComboHit(AActor* Attacker, const FKzComboHit& Hit, TSubclassOf<UGameplayEffect> DamageEffect, float BaseDamage, const UObject* SourceObject);
+	static void ApplyComboHit(AActor* Attacker, const FKzComboHit& Hit, const UObject* SourceObject);
 
 	/** How worn Holder's guard is now, from 0, whole, to 1, broken: 1 minus Guard over MaxGuard; 0 without MaxGuard. */
 	UFUNCTION(BlueprintPure, Category = "Combat")
