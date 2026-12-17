@@ -4,12 +4,17 @@
 #include "AbilitySystemComponent.h"
 #include "GameplayEffect.h"
 
-FActiveGameplayEffectHandle FKzEffectApplication::Apply(UAbilitySystemComponent& Source, UAbilitySystemComponent& Target, const FGameplayEffectContextHandle& Context) const
+FActiveGameplayEffectHandle FKzEffectApplication::Apply(UAbilitySystemComponent& Source, UAbilitySystemComponent& Target, const FGameplayEffectContextHandle& Context, const TMap<FGameplayTag, float>& Values) const
 {
 	const FGameplayEffectSpecHandle Spec = Effect ? Source.MakeOutgoingSpec(Effect, 1.0f, Context) : FGameplayEffectSpecHandle();
 	if (!Spec.IsValid())
 	{
 		return FActiveGameplayEffectHandle();
+	}
+
+	for (const TPair<FGameplayTag, float>& Value : Values)
+	{
+		Spec.Data->SetSetByCallerMagnitude(Value.Key, Value.Value);
 	}
 
 	for (const TPair<FGameplayTag, FKzFloatRange>& Magnitude : Magnitudes)

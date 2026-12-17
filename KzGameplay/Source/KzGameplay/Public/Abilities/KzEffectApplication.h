@@ -25,8 +25,8 @@ struct KZGAMEPLAY_API FKzEffectApplication
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Effect", meta = (Categories = "Data", ForceInlineRow))
 	TMap<FGameplayTag, FKzFloatRange> Magnitudes;
 
-	/** Applies it from Source to Target. */
-	FActiveGameplayEffectHandle Apply(UAbilitySystemComponent& Source, UAbilitySystemComponent& Target, const FGameplayEffectContextHandle& Context) const;
+	/** Applies it from Source to Target, with Values as Set By Caller magnitudes that its own Magnitudes override. */
+	FActiveGameplayEffectHandle Apply(UAbilitySystemComponent& Source, UAbilitySystemComponent& Target, const FGameplayEffectContextHandle& Context, const TMap<FGameplayTag, float>& Values = {}) const;
 
 	/** The effect's name without the Blueprint suffix, for notify names. Empty without one. */
 	FString GetEffectName() const;
