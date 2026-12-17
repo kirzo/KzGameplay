@@ -76,7 +76,7 @@ The repository holds **three plugins**. The integrations sit next to the core pl
 
 | Plugin | Modules | Enabled by default | Purpose |
 | :--- | :--- | :---: | :--- |
-| **`KzGameplay`** | `KzGameplay` (Runtime), `KzAI` (Runtime), `KzLighting` (Runtime), `KzGameplayEditor` (Editor) | Yes | The framework. Needs KzLib and ScriptableFramework. |
+| **`KzGameplay`** | `KzGameplay` (Runtime), `KzAI` (Runtime), `KzLighting` (Runtime), `KzGameplayUncooked` (UncookedOnly), `KzGameplayEditor` (Editor) | Yes | The framework. Needs KzLib and ScriptableFramework. |
 | **`KzGameplayLimbic`** (*KzGameplay - Limbic Integration*) | `KzGameplayLimbic` (Runtime), `KzGameplayLimbicEditor` (Editor) | No | Limbic animation for items and attacks. Needs [Limbic](https://github.com/kirzo/Limbic). |
 | **`KzGameplayUI`** (*KzGameplay - KzUI Integration*) | `KzGameplayUI` (Runtime) | No | Input prompts, interaction prompt, attribute bars and save indicator in KzUI. Needs [KzUI](https://github.com/kirzo/KzUI). |
 
@@ -85,6 +85,7 @@ Inside the core plugin:
 - **`KzGameplay`** (Runtime): characters, input, capabilities and GAS, interaction, items, inventory and equipment, animation, combat, sense, factions, camera, cinematic mode, facts, saves and checkpoints, spawning, local co-op, and the Gameplay Debugger categories.
 - **`KzAI`** (Runtime): the AI controller, StateTree schema, tasks and conditions, path following through input, steering, attack tickets, engagement and encounters. Builds on `KzGameplay`.
 - **`KzLighting`** (Runtime): the lighting rig, lighting profiles and volumes, and the Sequencer lighting track. Depends on KzLib, ScriptableFramework and MovieScene, not on `KzGameplay`.
+- **`KzGameplayUncooked`** (UncookedOnly): graph nodes, such as the *Kz Look At* anim node. Graph nodes can't live in an Editor module: the Blueprint compiler warns.
 - **`KzGameplayEditor`** (Editor): asset factories and editors, the combo editor with its preview, validators, component visualizers, details customizations and the lighting track editor. Never enters cooked builds.
 
 ---
@@ -99,7 +100,7 @@ Inside the core plugin:
 - **Death**: it dies when its `DeathAttribute` (Health by default) drops to 0, or on `Die`: `State.Dead`, the `DeathAnimation` and `OnDied`. It works with KzLib's actor pool: back in the pool, it stops its abilities, loses its active effects and comes back to life.
 - **`AKzPlayerController`** tells its Blueprint when the pawn it controls dies (*Pawn Died*) and, like the AI controller, turns on the pawn's `Sensor.Perception` sensor while it drives it; **`AKzGameModeBase`** spawns the player at the current checkpoint.
 - **`UKzBreathingComponent`** (*Breathing*): breathes on its own clock, with breath sounds at the mouth, an exhale gameplay cue, and `Phase` and `Depth` for an additive chest animation. Effort rises with the owner's tags and the *Effort* notify and recovers over time. Cosmetic, run on every machine.
-- **`UKzLookAtComponent`** (*Look At*): where the head looks, from requests by source and priority (*Add Look At*, the *Look At* Scriptable and StateTree tasks) and, with *Look At Perceived*, the best of what the owner's `Sensor.Perception` sensor sees by attitude and a scoring profile. It clamps yaw and pitch and leaves `Location` and `Alpha` for the engine's Look At nodes. Weight by tag and the *Look At Weight* notify turn it down. Cosmetic, run on every machine.
+- **`UKzLookAtComponent`** (*Look At*): where the head looks, from requests by source and priority (*Add Look At*, the *Look At* Scriptable and StateTree tasks) and, with *Look At Perceived*, the best of what the owner's `Sensor.Perception` sensor sees by attitude and a scoring profile. It clamps yaw and pitch and leaves `Location` and `Alpha` for the *Kz Look At* anim node. Weight by tag and the *Look At Weight* notify turn it down. Cosmetic, run on every machine.
 
 ### Input
 
@@ -140,6 +141,7 @@ Inside the core plugin:
 - **`UKzAnimLayerComponent`**: links animation layers through a priority stack that falls back to the previous layer when one is removed. ScriptableFramework: *Link Anim Layers* and *Link Anim Layers (By Query)*.
 - **`UKzAnimationSource`**: how something is animated, as data shared by everyone who plays it: *Montage*, *Montage (By Query)* (picked from the item's or the character's database), and *Limbic Action* with the Limbic integration. Attacks, animation abilities and death use it.
 - **`UKzAnimationNotifyState`**: notify states routed to the play that fired them, with times in seconds or in frames (`FKzAnimTime`).
+- **Kz Look At** anim node (`FKzAnimNode_LookAt`): turns a chain of bones (such as spine, neck and head) to a world point, each by its weight, and rolls them upright as they turn, so a tilted pose still looks at its target. *Max Angle* caps how far the head turns from where the animation has it. Fed by a `UKzLookAtComponent`'s `Location` and `Alpha`.
 - **Notifies**: *Footstep* (a local gameplay cue on the ground's physical material, so a `UKzGameplayCueNotify_Burst` picks sound, particles and decal by surface), *Effort* and *Stow Item*.
 
 ### Combos
@@ -345,6 +347,7 @@ KzGameplay/                              # Repo root
 │       ├── KzAI/                        # Runtime module: AI
 │       │   └── Public/                  # Combat, Encounter, Engagement, Navigation, StateTree, Steering
 │       ├── KzLighting/                  # Runtime module: lighting rig, profiles, volumes, Sequencer track
+│       ├── KzGameplayUncooked/          # UncookedOnly module: graph nodes
 │       └── KzGameplayEditor/            # Editor module
 ├── KzGameplayLimbic/                    # Limbic integration plugin
 │   ├── KzGameplayLimbic.uplugin

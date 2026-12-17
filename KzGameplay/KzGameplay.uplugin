@@ -32,6 +32,11 @@
 			"LoadingPhase": "Default"
 		},
 		{
+			"Name": "KzGameplayUncooked",
+			"Type": "UncookedOnly",
+			"LoadingPhase": "Default"
+		},
+		{
 			"Name": "KzGameplayEditor",
 			"Type": "Editor",
 			"LoadingPhase": "PostEngineInit"

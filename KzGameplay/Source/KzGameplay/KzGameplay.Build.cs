@@ -21,7 +21,8 @@ public class KzGameplay : ModuleRules
 				"KzGraph",
 				"ScriptableFramework",
 				"DeveloperSettings",
-				"InputCore"
+				"InputCore",
+				"AnimGraphRuntime"
 			}
 			);
 
