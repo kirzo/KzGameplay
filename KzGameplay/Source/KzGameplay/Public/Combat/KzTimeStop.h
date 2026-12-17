@@ -68,6 +68,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Affects", meta = (DisplayName = "Everyone Else"))
 	bool bAffectsEveryoneElse = false;
 
+	/** What it leaves at its own pace on those it slows, such as Time.MeshShake for a body that still shakes while frozen. Empty, it slows all of it. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Affects", meta = (Categories = "Time"))
+	FGameplayTagContainer Except;
+
 	/**
 	 * Abilities with any of these among their Asset Tags let go of whoever activates them, such as Ability.Kind.Defense for a dodge out of it, while
 	 * the rest stay slowed. Empty, nothing does.

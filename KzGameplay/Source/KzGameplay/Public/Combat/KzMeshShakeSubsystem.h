@@ -6,7 +6,10 @@
 #include "Subsystems/WorldSubsystem.h"
 #include "KzMeshShakeSubsystem.generated.h"
 
-/** Shakes meshes back and forth for a moment, such as a body taking a hit. Runs on the world's time, so a body frozen by a hit stop still shakes. */
+/**
+ * Shakes meshes back and forth for a moment, such as a body taking a hit. Each shake runs at the speed its actor runs, so a Time Stop slows it too,
+ * unless its Except has Time.MeshShake: then a body frozen by a hit stop still shakes.
+ */
 UCLASS()
 class KZGAMEPLAY_API UKzMeshShakeSubsystem : public UTickableWorldSubsystem
 {

@@ -56,4 +56,7 @@ namespace KzTags::Combat
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Hit, "GameplayCue.Hit", "A hit landing, as an attack's Impact Cue on the target: particles and sound by surface, and the camera shake and rumble of taking it.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Strike, "GameplayCue.Strike", "A hit landing, as an attack's Attacker Cue on the attacker: the camera shake and rumble of striking.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Block, "GameplayCue.Block", "A hit blocked, as a Defense item's Block Cue: sparks and a clang where the blow lands.");
+
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Time, "Time", "Root of what keeps its own time apart from its actor, for a Time Stop's Except to leave it running.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Time_MeshShake, "Time.MeshShake", "A mesh shaking, such as a body taking a hit.");
 }

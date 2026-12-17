@@ -48,6 +48,11 @@ bool UKzTimeDilationSubsystem::FRequest::Spares(const AActor* Actor) const
 	return Spared.ContainsByPredicate([Actor](const TWeakObjectPtr<AActor>& Weak) { return Weak.Get() == Actor; });
 }
 
+bool UKzTimeDilationSubsystem::FRequest::Leaves(const FGameplayTag& Tag) const
+{
+	return Tag.IsValid() && Tag.MatchesAny(Except);
+}
+
 bool UKzTimeDilationSubsystem::FRequest::IsCanceledBy(const FGameplayTagContainer& AbilityTags) const
 {
 	// Matched as abilities block one another: the ability's tags, parents included, against those listed
@@ -66,6 +71,7 @@ UKzTimeDilationSubsystem::FRequest UKzTimeDilationSubsystem::MakeRequest(const U
 	Request.TimeLeft = Duration;
 	Request.DelayLeft = Stop.Delay;
 	Request.CancelableBy = Stop.CancelableBy;
+	Request.Except = Stop.Except;
 	return Request;
 }
 
@@ -78,6 +84,19 @@ void UKzTimeDilationSubsystem::AdvanceRequests(TArray<FRequest>& Requests, float
 			Requests.RemoveAtSwap(Index);
 		}
 	}
+}
+
+float UKzTimeDilationSubsystem::GetSlowest(const TArray<FRequest>& Requests, const AActor* Actor, const FGameplayTag& Tag)
+{
+	float Slowest = 1.0f;
+	for (const FRequest& Request : Requests)
+	{
+		if ((!Actor || !Request.Spares(Actor)) && !Request.Leaves(Tag))
+		{
+			Slowest = FMath::Min(Slowest, Request.GetDilation());
+		}
+	}
+	return Slowest;
 }
 
 void UKzTimeDilationSubsystem::ShiftEffects(AActor& Actor, float Factor, float Delta)
@@ -207,16 +226,18 @@ void UKzTimeDilationSubsystem::AddRequest(AActor* Actor, FRequest&& Request)
 	}
 }
 
-float UKzTimeDilationSubsystem::GetWorldDilation(const AActor* Actor) const
+float UKzTimeDilationSubsystem::GetDilation(const AActor* Actor, const FGameplayTag& Tag) const
 {
-	float Slowest = 1.0f;
-	for (const FRequest& Request : WorldRequests)
-	{
-		if (!Actor || !Request.Spares(Actor))
-		{
-			Slowest = FMath::Min(Slowest, Request.GetDilation());
-		}
-	}
+	const AWorldSettings* WorldSettings = GetWorld() ? GetWorld()->GetWorldSettings(false, false) : nullptr;
+	const float World = WorldSettings ? WorldSettings->GetEffectiveTimeDilation() : 1.0f;
+	const FDilated* Dilated = Actor ? Actors.Find(const_cast<AActor*>(Actor)) : nullptr;
+	const float Held = Dilated ? GetSlowest(Dilated->Requests, nullptr, Tag) : 1.0f;
+	return World / GetWorldDilation() * GetWorldDilation(Actor, Tag) * Held;
+}
+
+float UKzTimeDilationSubsystem::GetWorldDilation(const AActor* Actor, const FGameplayTag& Tag) const
+{
+	float Slowest = GetSlowest(WorldRequests, Actor, Tag);
 	for (const TPair<TPair<FObjectKey, FObjectKey>, float>& Pair : WorldDilations)
 	{
 		Slowest = FMath::Min(Slowest, Pair.Value);
@@ -256,15 +277,9 @@ void UKzTimeDilationSubsystem::Refresh()
 			continue;
 		}
 
-		FDilated& Dilated = It.Value();
-		float Held = 1.0f;
-		for (const FRequest& Request : Dilated.Requests)
-		{
-			Held = FMath::Min(Held, Request.GetDilation());
-		}
-
 		// Spared: the world's requests that leave it out stop counting for it
-		Dilated.Factor = Held * GetWorldDilation(Actor) / WorldDilation;
+		FDilated& Dilated = It.Value();
+		Dilated.Factor = GetSlowest(Dilated.Requests) * GetWorldDilation(Actor) / WorldDilation;
 		Actor->CustomTimeDilation = Dilated.BaseDilation * Dilated.Factor;
 
 		if (Dilated.Requests.IsEmpty() && !WorldRequests.ContainsByPredicate([Actor](const FRequest& Request) { return Request.Spares(Actor); }))

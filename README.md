@@ -165,9 +165,9 @@ Inside the core plugin:
 
 ### Time Stop
 
-- **`UKzTimeStop`** (data asset): how long, along which curve and between which speeds (Time Dilation, frozen to normal by default), after which delay, and whether each impact sets it off again. **Affects** picks who slows down: the Instigator, the Receivers and Everyone Else, in any mix. Without Everyone Else it holds those picked while the world goes on; with it, the whole game slows down, the camera aside, and those left out keep their speed. **Cancelable By** lets go of whoever activates a matching ability.
+- **`UKzTimeStop`** (data asset): how long, along which curve and between which speeds (Time Dilation, frozen to normal by default), after which delay, and whether each impact sets it off again. **Affects** picks who slows down: the Instigator, the Receivers and Everyone Else, in any mix. Without Everyone Else it holds those picked while the world goes on; with it, the whole game slows down, the camera aside, and those left out keep their speed. **Except** leaves at their own pace the things with a clock of their own, by `Time.*` tag, such as `Time.MeshShake` for a body that still shakes while frozen. **Cancelable By** lets go of whoever activates a matching ability.
 - Set per attack on hit and on kill, and per Defense item on block and parry (`FKzTimeStops`, with an optional duration override shown beside the asset), or with a *Slow Motion Window*.
-- **`UKzTimeDilationSubsystem`**: overlapping requests keep the slowest, and each actor or the world gets its own dilation back once they all run out. The timed Gameplay Effects of an actor it slows or spares count their time as the actor does.
+- **`UKzTimeDilationSubsystem`**: overlapping requests keep the slowest, and each actor or the world gets its own dilation back once they all run out. The timed Gameplay Effects of an actor it slows or spares count their time as the actor does. Things with a clock of their own, such as a mesh shake, ask it for their speed by `Time.*` tag.
 
 ### Sense & Targeting
 

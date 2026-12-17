@@ -3,6 +3,8 @@
 #include "Combat/KzMeshShakeSubsystem.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Combat/KzCombatSettings.h"
+#include "Combat/KzCombatTags.h"
+#include "Combat/KzTimeDilationSubsystem.h"
 #include "Components/MeshComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
@@ -63,6 +65,10 @@ void UKzMeshShakeSubsystem::ShakeMesh(AActor* Actor, FVector Direction, float Am
 
 void UKzMeshShakeSubsystem::Tick(float DeltaTime)
 {
+	// Real time at the speed each actor gives its shake: the world's time breaks on a frame that changes it, such as the one a slow motion starts in
+	const UKzTimeDilationSubsystem* TimeDilation = GetWorld()->GetSubsystem<UKzTimeDilationSubsystem>();
+	const float RealDelta = GetWorld()->GetTime().GetDeltaRealTimeSeconds();
+
 	for (auto It = Shakes.CreateIterator(); It; ++It)
 	{
 		USceneComponent* Mesh = It.Key().Get();
@@ -73,7 +79,7 @@ void UKzMeshShakeSubsystem::Tick(float DeltaTime)
 		}
 
 		FShake& Shake = It.Value();
-		Shake.Time += DeltaTime;
+		Shake.Time += TimeDilation ? RealDelta * TimeDilation->GetDilation(Mesh->GetOwner(), KzTags::Combat::Time_MeshShake) : DeltaTime;
 
 		// Still while it waits, also when it took over a shake halfway
 		if (Shake.Time < 0.0f)

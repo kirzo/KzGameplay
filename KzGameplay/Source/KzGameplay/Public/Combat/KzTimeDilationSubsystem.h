@@ -43,6 +43,12 @@ public:
 	/** As an ability with AbilityTags activates, lets go of Actor's holds it cancels and spares Actor from the world's. */
 	void Cancel(AActor* Actor, const FGameplayTagContainer& AbilityTags);
 
+	/**
+	 * How fast what Tag names on Actor runs against real time, such as Time.MeshShake for its mesh shake: the world's speed and Actor's holds, without
+	 * the requests that spare Actor or leave Tag out.
+	 */
+	float GetDilation(const AActor* Actor, const FGameplayTag& Tag) const;
+
 	/** The speed Curve gives at Time: Range's Min at 0 and its Max at 1, kept within them. Without keys, the Min. */
 	static float Evaluate(const FRichCurve& Curve, float Time, const FFloatInterval& Range);
 
@@ -66,6 +72,9 @@ private:
 
 		FGameplayTagContainer CancelableBy;
 
+		/** What it leaves at its own pace, such as Time.MeshShake. */
+		FGameplayTagContainer Except;
+
 		/** The world's: who it leaves at their own speed. */
 		TArray<TWeakObjectPtr<AActor>> Spared;
 
@@ -75,6 +84,7 @@ private:
 		bool Advance(float Delta);
 
 		bool Spares(const AActor* Actor) const;
+		bool Leaves(const FGameplayTag& Tag) const;
 		bool IsCanceledBy(const FGameplayTagContainer& AbilityTags) const;
 	};
 
@@ -94,14 +104,17 @@ private:
 	/** Counts Delta off each request, dropping those over. */
 	static void AdvanceRequests(TArray<FRequest>& Requests, float Delta);
 
+	/** The slowest of Requests, without those that spare Actor or leave Tag out. */
+	static float GetSlowest(const TArray<FRequest>& Requests, const AActor* Actor = nullptr, const FGameplayTag& Tag = FGameplayTag());
+
 	/** Moves the start of Actor's timed Gameplay Effects by the time it lost or gained against the world over Delta at Factor. */
 	static void ShiftEffects(AActor& Actor, float Factor, float Delta);
 
 	FDilated& Track(AActor& Actor);
 	void AddRequest(AActor* Actor, FRequest&& Request);
 
-	/** The slowest of the world's requests and windows; for Actor, without those that spare it. */
-	float GetWorldDilation(const AActor* Actor = nullptr) const;
+	/** The slowest of the world's requests and windows; for Actor, without those that spare it; for Tag, without those that leave it out. */
+	float GetWorldDilation(const AActor* Actor = nullptr, const FGameplayTag& Tag = FGameplayTag()) const;
 
 	/** Sets the world's dilation and every actor's, from its holds and what the world spares it, letting go of those with neither. */
 	void Refresh();
