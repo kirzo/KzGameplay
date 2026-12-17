@@ -116,20 +116,36 @@ void UKzCameraDirector::Show(AActor* Camera, const FViewTargetTransitionParams& 
 	APlayerController* PlayerController = GetPlayerController();
 	if (!Camera || (!PlayerController && GetWorld()->IsGameWorld())) return;
 
+	// From one gameplay camera to another, the new one takes over the memory of the one on screen and blends in by itself, round the
+	// focus. The engine's blend, straight from one view to the other, is left to the shots without a rig.
+	const APlayerCameraManager* CameraManager = PlayerController ? PlayerController->PlayerCameraManager.Get() : nullptr;
+	const AActor* Shown = CameraManager && !CameraManager->PendingViewTarget.Target ? CameraManager->GetViewTarget() : nullptr;
+	UKzCameraRigComponent* ShownRig = Shown && !bPlayerJumped ? Shown->FindComponentByClass<UKzCameraRigComponent>() : nullptr;
+	bool bRigBlend = false;
+
 	// Awake and in place before the blend reads its view.
 	if (UKzCameraRigComponent* Rig = Camera->FindComponentByClass<UKzCameraRigComponent>())
 	{
 		GameplayCamera = Camera;
-		Rig->Wake(bPlayerJumped);
+		if (ShownRig == Rig)
+		{
+			ShownRig = nullptr;
+		}
+		bRigBlend = ShownRig && Blend.BlendTime > 0.0f;
+		if (bRigBlend)
+		{
+			Rig->BlendFrom(CameraManager->GetCameraCacheView(), Blend);
+		}
+		Rig->Wake(bPlayerJumped, ShownRig);
 	}
 
 	if (PlayerController)
 	{
-		PlayerController->SetViewTarget(Camera, Blend);
+		PlayerController->SetViewTarget(Camera, bRigBlend ? FViewTargetTransitionParams() : Blend);
 	}
 
 	LastSwitch = { GetWorld()->GetTimeSeconds(), Reason };
-	const FString How = Blend.BlendTime > 0.0f ? FString::Printf(TEXT("Blend %.1f s to"), Blend.BlendTime) : FString(TEXT("Cut to"));
+	const FString How = Blend.BlendTime > 0.0f ? FString::Printf(TEXT("Blend %.1f s%s to"), Blend.BlendTime, bRigBlend ? TEXT(" round the focus") : TEXT("")) : FString(TEXT("Cut to"));
 	RecordEvent(this, FString::Printf(TEXT("%s %s (%s)"), *How, *Describe(Camera), *Reason));
 }
 

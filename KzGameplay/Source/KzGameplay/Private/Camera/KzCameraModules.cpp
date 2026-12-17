@@ -240,7 +240,11 @@ UKzCameraModule_DeadZone::UKzCameraModule_DeadZone()
 void UKzCameraModule_DeadZone::InheritState_Implementation(const UKzCameraModule* From)
 {
 	const ThisClass* Other = Cast<ThisClass>(From);
-	if (!Other || !Other->bInitialized) return;
+	if (!Other || !Other->bInitialized)
+	{
+		bInitialized = false;
+		return;
+	}
 
 	Center = Other->Center;
 	Velocity = Other->Velocity;
@@ -448,7 +452,11 @@ UKzCameraModule_LookAhead::UKzCameraModule_LookAhead()
 void UKzCameraModule_LookAhead::InheritState_Implementation(const UKzCameraModule* From)
 {
 	const ThisClass* Other = Cast<ThisClass>(From);
-	if (!Other || !Other->bInitialized) return;
+	if (!Other || !Other->bInitialized)
+	{
+		bInitialized = false;
+		return;
+	}
 
 	IdleTime = Other->IdleTime;
 	DesiredLead = Other->DesiredLead;
@@ -608,7 +616,11 @@ UKzCameraModule_Limits::UKzCameraModule_Limits()
 void UKzCameraModule_Limits::InheritState_Implementation(const UKzCameraModule* From)
 {
 	const ThisClass* Other = Cast<ThisClass>(From);
-	if (!Other || !Other->bInitialized) return;
+	if (!Other || !Other->bInitialized)
+	{
+		bInitialized = false;
+		return;
+	}
 
 	Position = Other->Position;
 	bInitialized = true;
@@ -703,7 +715,11 @@ UKzCameraModule_Lag::UKzCameraModule_Lag()
 void UKzCameraModule_Lag::InheritState_Implementation(const UKzCameraModule* From)
 {
 	const ThisClass* Other = Cast<ThisClass>(From);
-	if (!Other || !Other->bInitialized) return;
+	if (!Other || !Other->bInitialized)
+	{
+		bInitialized = false;
+		return;
+	}
 
 	Position = Other->Position;
 	Velocity = Other->Velocity;
@@ -926,7 +942,11 @@ UKzCameraModule_FrameGroup::UKzCameraModule_FrameGroup()
 void UKzCameraModule_FrameGroup::InheritState_Implementation(const UKzCameraModule* From)
 {
 	const ThisClass* Other = Cast<ThisClass>(From);
-	if (!Other || !Other->bInitialized) return;
+	if (!Other || !Other->bInitialized)
+	{
+		bInitialized = false;
+		return;
+	}
 
 	Extra = Other->Extra;
 	Rate = Other->Rate;

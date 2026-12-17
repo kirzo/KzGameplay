@@ -6,6 +6,7 @@
 #include "Components/SceneComponent.h"
 #include "Containers/KzBlendLayers.h"
 #include "Camera/KzCameraTypes.h"
+#include "Camera/PlayerCameraManager.h"
 #include "UObject/ObjectKey.h"
 #include "KzCameraRigComponent.generated.h"
 
@@ -101,8 +102,20 @@ public:
 	 * Starts updating, snapped to where it should be, and updates at once so a blend towards it starts from the right view.
 	 * The camera keeps its own layers, and leaves the volumes the target is already in to the camera that saw it enter them: it only
 	 * takes the ones it enters from now on. With bTargetJumped (start, respawn), it takes every volume where the target is.
+	 * Taking over from the camera From, its modules go on from where From's were, such as its lead and lag, instead of starting afresh.
 	 */
-	void Wake(bool bTargetJumped = false);
+	void Wake(bool bTargetJumped = false, UKzCameraRigComponent* From = nullptr);
+
+	/**
+	 * Comes in from View, a view on screen, over Blend's time and curve: the rotation turns the short way and the focus slides from
+	 * where View has it to where this camera puts it, so the camera goes round the focus instead of straight. View keeps its place
+	 * around the focus as the focus moves. Called before Wake, so the first frame is still View.
+	 */
+	void BlendFrom(const FMinimalViewInfo& View, const FViewTargetTransitionParams& Blend);
+
+	/** Coming in from a view, for the camera debugger: the blend, and how far into it. */
+	bool IsBlendingIn() const { return BlendIn.Elapsed < BlendIn.Params.BlendTime; }
+	const FViewTargetTransitionParams& GetBlendIn(float& OutElapsed) const { OutElapsed = BlendIn.Elapsed; return BlendIn.Params; }
 
 	/**
 	 * Stops updating. In game, rigs sleep until the camera director needs them, so cameras out of view cost nothing; in the editor,
@@ -163,6 +176,24 @@ private:
 	FMinimalViewInfo LastView;
 
 	bool bPendingTeleport = true;
+
+	/** Woke with its modules' memory from another camera: the next update snaps the follower and the layers, not the modules. */
+	bool bPendingTakeOver = false;
+
+	struct FBlendIn
+	{
+		FViewTargetTransitionParams Params;
+		float Elapsed = 0.0f;
+		FMinimalViewInfo View;
+
+		/** Where View has the focus, in View's axes; set on the first update, the focus being this camera's. */
+		TOptional<FVector> FocusInView;
+	};
+
+	FBlendIn BlendIn;
+
+	/** Blends the camera's own pose with the view it comes in from. */
+	void ApplyBlendIn(FKzCameraPose& Pose, float DeltaTime);
 
 	/** Counts the updates, so a layer's module copy can tell it missed the last one. */
 	uint32 UpdateCount = 0;

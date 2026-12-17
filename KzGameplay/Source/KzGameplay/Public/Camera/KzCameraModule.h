@@ -31,7 +31,8 @@ public:
 
 	/**
 	 * Takes over the memory of From, the module of its kind in effect right below it, as this one starts working in a layer:
-	 * a new layer, or one weighing again after another hid it. By default it starts afresh.
+	 * a new layer, or one weighing again after another hid it. Also From in the camera in view, as this camera takes over from it.
+	 * With no From, or one that never ran, it starts afresh.
 	 */
 	UFUNCTION(BlueprintNativeEvent, Category = "Camera Module")
 	void InheritState(const UKzCameraModule* From);

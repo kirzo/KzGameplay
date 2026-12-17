@@ -125,11 +125,53 @@ void UKzCameraRigComponent::BeginPlay()
 	Sleep();
 }
 
-void UKzCameraRigComponent::Wake(bool bTargetJumped)
+void UKzCameraRigComponent::Wake(bool bTargetJumped, UKzCameraRigComponent* From)
 {
 	if (IsAwake()) return;
 
 	bPendingTeleport = true;
+	if (From && !bTargetJumped)
+	{
+		// Each module with memory goes on from the one of its kind From had in effect, or starts afresh if From had none.
+		RefreshModules();
+		const TArray<FLayer*> FromLayers = From->GetLayers();
+		auto TakeOver = [From, &FromLayers](UKzCameraModule* Module)
+		{
+			if (!Module || !Module->HasState()) return;
+
+			const UClass* SlotClass = Module->GetSlotClass();
+			auto FindIn = [SlotClass](const TArray<TObjectPtr<UKzCameraModule>>& InModules) -> const UKzCameraModule*
+			{
+				const TObjectPtr<UKzCameraModule>* Found = InModules.FindByPredicate([SlotClass](const UKzCameraModule* Other) { return Other && Other->GetSlotClass() == SlotClass; });
+				return Found ? Found->Get() : nullptr;
+			};
+
+			const UKzCameraModule* Source = FindIn(From->BaseModules);
+			for (const FLayer* Layer : FromLayers)
+			{
+				const UKzCameraModule* LayerModule = Layer->Weight > 0.0f ? FindIn(Layer->Modules) : nullptr;
+				Source = LayerModule ? LayerModule : Source;
+			}
+			Module->InheritState(Source);
+		};
+
+		for (UKzCameraModule* Module : BaseModules)
+		{
+			TakeOver(Module);
+		}
+		Layers.ForEach([&TakeOver](FLayer& Layer)
+		{
+			for (UKzCameraModule* Module : Layer.Modules)
+			{
+				TakeOver(Module);
+			}
+		});
+
+		// Their memory was kept in that camera's view, which is the one on screen, not the one this camera had when it went to sleep.
+		LastView = From->LastView;
+		bPendingTakeOver = true;
+	}
+
 	if (bTargetJumped)
 	{
 		// Read as a new target, so the volumes apply by where it is.
@@ -152,6 +194,35 @@ void UKzCameraRigComponent::Sleep()
 {
 	SetComponentTickEnabled(false);
 	StopImpulses();
+	BlendIn = FBlendIn();
+}
+
+void UKzCameraRigComponent::BlendFrom(const FMinimalViewInfo& View, const FViewTargetTransitionParams& Blend)
+{
+	BlendIn = FBlendIn();
+	BlendIn.Params = Blend;
+	BlendIn.View = View;
+}
+
+void UKzCameraRigComponent::ApplyBlendIn(FKzCameraPose& Pose, float DeltaTime)
+{
+	if (!IsBlendingIn()) return;
+
+	BlendIn.Elapsed += DeltaTime;
+	const FRotator FromRotation = BlendIn.View.Rotation;
+	if (!BlendIn.FocusInView)
+	{
+		BlendIn.FocusInView = FromRotation.UnrotateVector(Pose.Focus - BlendIn.View.Location);
+	}
+
+	// Each axis turns the short way, as the engine blends, so no roll comes in; the camera then stands where the focus shows where it should.
+	const float Alpha = BlendIn.Params.GetBlendAlpha(FMath::Clamp(BlendIn.Elapsed / BlendIn.Params.BlendTime, 0.0f, 1.0f));
+	const FRotator Rotation = FromRotation + (Pose.Rotation - FromRotation).GetNormalized() * Alpha;
+	const FVector FocusInView = FMath::Lerp(BlendIn.FocusInView.GetValue(), Pose.Rotation.UnrotateVector(Pose.Focus - Pose.Location), static_cast<double>(Alpha));
+
+	Pose.Location = Pose.Focus - Rotation.RotateVector(FocusInView);
+	Pose.Rotation = Rotation;
+	Pose.FieldOfView = FMath::Lerp(BlendIn.View.FOV, Pose.FieldOfView, Alpha);
 }
 
 float UKzCameraRigComponent::GetDistanceTo(const FVector& Location) const
@@ -444,13 +515,16 @@ void UKzCameraRigComponent::UpdateRig(float DeltaTime)
 	// A first target that changes, or a middle that jumps too far, teleports the camera; a player joining or leaving the group doesn't.
 	const bool bTargetJumped = Context.Target.Get() != LastTarget.Get()
 		|| (TeleportDistance > 0.0f && FVector::DistSquared(Context.TargetLocation, LastTargetLocation) > FMath::Square(TeleportDistance));
-	Context.bTeleport = bPendingTeleport || bTargetJumped;
+	// Woken to take over from another camera, the modules go on with its memory: only the follower and the layers snap.
+	const bool bWoke = bPendingTeleport;
+	Context.bTeleport = (bPendingTeleport && !bPendingTakeOver) || bTargetJumped;
 	bPendingTeleport = false;
+	bPendingTakeOver = false;
 	LastTarget = Context.Target.Get();
 	LastTargetLocation = Context.TargetLocation;
 
 	// The editor previews where the camera settles, without time blends.
-	const bool bSnap = Context.bTeleport || !GetWorld()->IsGameWorld();
+	const bool bSnap = bWoke || Context.bTeleport || !GetWorld()->IsGameWorld();
 
 	if (Context.Target)
 	{
@@ -471,7 +545,7 @@ void UKzCameraRigComponent::UpdateRig(float DeltaTime)
 	// A driven follower takes the focus onto its spline and moves the root; the markers it crosses may add or remove layers.
 	if (SplineFollower && SplineFollower->Mode == EKzSplineFollowMode::Driven && Context.Target)
 	{
-		SplineFollower->ProjectTo(Pose.Focus, Context.bTeleport, DeltaTime);
+		SplineFollower->ProjectTo(Pose.Focus, bWoke || Context.bTeleport, DeltaTime);
 		Context.Anchor = Parent ? Parent->GetComponentTransform() : GetOwner()->GetActorTransform();
 		Context.Reference = Context.Anchor;
 	}
@@ -494,15 +568,19 @@ void UKzCameraRigComponent::UpdateRig(float DeltaTime)
 	Context.View = Aimed.Rotation;
 
 	EvaluateStages(EKzCameraStage::Position, EKzCameraStage::Lens, Context, Pose, OrderedLayers, Debug);
+
+	// The modules see the camera's own view next frame, not the one it blends in from.
+	LastView.Location = Pose.Location;
+	LastView.Rotation = Pose.Rotation;
+	LastView.FOV = Pose.FieldOfView;
+	LastView.AspectRatio = CameraComponent ? CameraComponent->AspectRatio : 16.0f / 9.0f;
+
+	ApplyBlendIn(Pose, DeltaTime);
 	ApplyPose(Pose, CameraComponent);
 	UpdateStandInPreview(Cast<AKzStandIn>(Context.Target), CameraComponent);
 
 	LastPose = Pose;
 	LastRest = Context.Rest;
-	LastView.Location = Pose.Location;
-	LastView.Rotation = Pose.Rotation;
-	LastView.FOV = Pose.FieldOfView;
-	LastView.AspectRatio = CameraComponent ? CameraComponent->AspectRatio : 16.0f / 9.0f;
 
 	if (Debug)
 	{

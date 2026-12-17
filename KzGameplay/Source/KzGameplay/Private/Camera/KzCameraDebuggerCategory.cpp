@@ -44,13 +44,24 @@ namespace
 
 	void DrawView(FGameplayDebuggerCanvasContext& CanvasContext, const UWorld& World, const APlayerCameraManager& CameraManager, const UKzCameraDirector* Director)
 	{
-		CanvasContext.Printf(TEXT("{green}In view {white}%s"), *Describe(CameraManager.GetViewTarget()));
+		const AActor* ViewTarget = CameraManager.GetViewTarget();
+		CanvasContext.Printf(TEXT("{green}In view {white}%s"), *Describe(ViewTarget));
+
+		auto GetFunction = [](const FViewTargetTransitionParams& Blend)
+		{
+			return StaticEnum<EViewTargetBlendFunction>()->GetNameStringByValue(static_cast<int64>(Blend.BlendFunction.GetValue())).Replace(TEXT("VTBlend_"), TEXT(""));
+		};
 
 		if (const AActor* Incoming = CameraManager.PendingViewTarget.Target)
 		{
 			const FViewTargetTransitionParams& Blend = CameraManager.BlendParams;
-			const FString Function = StaticEnum<EViewTargetBlendFunction>()->GetNameStringByValue(static_cast<int64>(Blend.BlendFunction.GetValue())).Replace(TEXT("VTBlend_"), TEXT(""));
-			CanvasContext.Printf(TEXT("{green}Blending to {yellow}%s {white}%.1f of %.1f s, %s"), *Describe(Incoming), Blend.BlendTime - CameraManager.BlendTimeToGo, Blend.BlendTime, *Function);
+			CanvasContext.Printf(TEXT("{green}Blending to {yellow}%s {white}%.1f of %.1f s, %s"), *Describe(Incoming), Blend.BlendTime - CameraManager.BlendTimeToGo, Blend.BlendTime, *GetFunction(Blend));
+		}
+		else if (const UKzCameraRigComponent* Rig = ViewTarget ? ViewTarget->FindComponentByClass<UKzCameraRigComponent>() : nullptr; Rig && Rig->IsBlendingIn())
+		{
+			float Elapsed = 0.0f;
+			const FViewTargetTransitionParams& Blend = Rig->GetBlendIn(Elapsed);
+			CanvasContext.Printf(TEXT("{green}Blending in round the focus {white}%.1f of %.1f s, %s"), Elapsed, Blend.BlendTime, *GetFunction(Blend));
 		}
 
 		if (!Director)
