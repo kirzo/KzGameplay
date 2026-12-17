@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
+#include "ActiveGameplayEffectHandle.h"
 #include "GameplayTagContainer.h"
 #include "Net/Serialization/FastArraySerializer.h"
 #include "Items/KzItemInstance.h"
@@ -238,6 +239,9 @@ protected:
 	/** Capabilities and tags this component granted, so a refresh takes back only what it gave. */
 	TSet<FGameplayTag> ContributedCapabilities;
 	TSet<FGameplayTag> ContributedTags;
+
+	/** The Equipped Effects applied, by item and index: one per item, so moving it between slots keeps them. Server only. */
+	TMap<TPair<const UKzItemDefinition*, int32>, FActiveGameplayEffectHandle> AppliedEffects;
 
 	/** The layout the slots were built from, kept because slots carry rules and not just names. */
 	UPROPERTY(Transient)

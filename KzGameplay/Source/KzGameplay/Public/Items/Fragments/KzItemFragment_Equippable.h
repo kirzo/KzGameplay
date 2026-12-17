@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Items/KzItemFragment.h"
 #include "GameplayTagContainer.h"
+#include "Abilities/KzEffectApplication.h"
 #include "ScriptableTasks/ScriptableAction.h"
 #include "KzItemFragment_Equippable.generated.h"
 
@@ -116,6 +117,10 @@ public:
 	/** Tags automatically granted to the Owner's Ability System while this item is equipped. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Equipment")
 	FGameplayTagContainer EquippedTags;
+
+	/** Effects the owner has while this item is equipped, put away or not, such as the guard it gives with MaxGuard. Applied by the server. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Equipment")
+	TArray<FKzEffectApplication> EquippedEffects;
 
 	/** Action to execute when the item is equipped (e.g., granting an active ability). */
 	UPROPERTY(EditAnywhere, Category = "Events")

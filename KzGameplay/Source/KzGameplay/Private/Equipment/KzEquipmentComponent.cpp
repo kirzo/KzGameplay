@@ -426,6 +426,7 @@ void UKzEquipmentComponent::RefreshEquippedGrants()
 
 	TSet<FGameplayTag> Wanted;
 	TSet<FGameplayTag> WantedTags;
+	TMap<TPair<const UKzItemDefinition*, int32>, const FKzEffectApplication*> WantedEffects;
 
 	for (const FEquippedSlot& Slot : EquipmentList.Slots)
 	{
@@ -463,6 +464,13 @@ void UKzEquipmentComponent::RefreshEquippedGrants()
 
 		// And what this particular object grants on top, unless it is put away
 		const UKzItemFragment_Equippable* Equippable = Slot.Instance.ItemDef ? Slot.Instance.ItemDef->FindFragmentByClass<UKzItemFragment_Equippable>() : nullptr;
+		if (Equippable)
+		{
+			for (int32 Index = 0; Index < Equippable->EquippedEffects.Num(); ++Index)
+			{
+				WantedEffects.Add({ Slot.Instance.ItemDef, Index }, &Equippable->EquippedEffects[Index]);
+			}
+		}
 		if (Slot.Instance.ItemDef && !(Equippable && IsStowed(Slot, *Equippable)))
 		{
 			if (const UKzItemFragment_Equippable* Fragment = Equippable)
@@ -522,6 +530,28 @@ void UKzEquipmentComponent::RefreshEquippedGrants()
 		}
 
 		ContributedTags = MoveTemp(WantedTags);
+
+		if (GetOwner()->HasAuthority())
+		{
+			for (auto It = AppliedEffects.CreateIterator(); It; ++It)
+			{
+				if (!WantedEffects.Contains(It->Key))
+				{
+					ASC->RemoveActiveGameplayEffect(It->Value);
+					It.RemoveCurrent();
+				}
+			}
+
+			for (const TPair<TPair<const UKzItemDefinition*, int32>, const FKzEffectApplication*>& Effect : WantedEffects)
+			{
+				if (!AppliedEffects.Contains(Effect.Key))
+				{
+					FGameplayEffectContextHandle Context = ASC->MakeEffectContext();
+					Context.AddSourceObject(Effect.Key.Key);
+					AppliedEffects.Add(Effect.Key, Effect.Value->Apply(*ASC, *ASC, Context));
+				}
+			}
+		}
 	}
 }
 
