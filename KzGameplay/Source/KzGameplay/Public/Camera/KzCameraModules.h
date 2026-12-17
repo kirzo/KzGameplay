@@ -191,9 +191,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Look Ahead")
 	EKzCameraSpace Space = EKzCameraSpace::Camera;
 
-	/** Axes of Space the source doesn't lead along. In Camera, X is the depth, Y across the screen and Z up it; Z too so jumps and falls don't with Velocity. */
+	/** Axes of Space the source doesn't lead along. In Camera, X is the depth, Y across the screen and Z up it: with Z ignored, walking into a tilted view or jumping holds the lead. A camera from above leads up the screen without Z. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Look Ahead", meta = (Bitmask, BitmaskEnum = "/Script/KzLib.EKzAxis3D"))
-	int32 IgnoredAxes = static_cast<int32>(EKzAxis3D::X);
+	int32 IgnoredAxes = static_cast<int32>(EKzAxis3D::X) | static_cast<int32>(EKzAxis3D::Z);
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Look Ahead")
 	EKzCameraDeadZoneUnits Units = EKzCameraDeadZoneUnits::Centimeters;
