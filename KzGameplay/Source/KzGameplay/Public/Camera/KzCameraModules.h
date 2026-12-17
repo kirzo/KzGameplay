@@ -183,6 +183,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Look Ahead")
 	EKzCameraLeadSource Source = EKzCameraLeadSource::MovementInput;
 
+	/** Any push counts as a full one: the lead is Max Lead the way the input points, whether the stick is pushed halfway or the pawn sprints. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Look Ahead", meta = (EditCondition = "Source == EKzCameraLeadSource::MovementInput", EditConditionHides))
+	bool bDigitalInput = false;
+
 	/** The frame of Ignored Axes: the view as last seen (Camera), the point the camera hangs from (Reference), the spline there (Spline) or the world. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Look Ahead")
 	EKzCameraSpace Space = EKzCameraSpace::Camera;
@@ -195,7 +199,7 @@ public:
 	EKzCameraDeadZoneUnits Units = EKzCameraDeadZoneUnits::Centimeters;
 
 	/** How far ahead, in time, at the source's speed. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Look Ahead", meta = (ClampMin = "0", Units = "Seconds"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Look Ahead", meta = (ClampMin = "0", Units = "Seconds", EditCondition = "Source != EKzCameraLeadSource::MovementInput || !bDigitalInput", EditConditionHides))
 	float LeadTime = 0.5f;
 
 	/** In Screen units, a share of half the screen's width, so the target keeps its place on screen at any distance. 0 turns the lead off, e.g. in a layer that overrides it. */
@@ -234,6 +238,9 @@ private:
 	FVector Lead = FVector::ZeroVector;
 	FVector Rate = FVector::ZeroVector;
 	bool bInitialized = false;
+
+	/** The source is where the input points, not how fast: a direction instead of a velocity. */
+	bool IsDigital() const { return bDigitalInput && Source == EKzCameraLeadSource::MovementInput; }
 
 	/** DesiredLead moved on for the source's velocity, along each axis of the dead zone's box. */
 	FVector GetDesiredLead(const FKzCameraContext& Context, const FKzCameraPose& Pose, const FVector& Velocity) const;

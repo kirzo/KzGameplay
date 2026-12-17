@@ -461,21 +461,18 @@ void UKzCameraModule_LookAhead::InheritState_Implementation(const UKzCameraModul
 
 FKzCameraPose UKzCameraModule_LookAhead::Evaluate_Implementation(const FKzCameraContext& Context, const FKzCameraPose& Pose)
 {
-	// With several targets, where they head together.
+	// With several targets, where they head together. Digital, each one only says which way.
+	const bool bDigital = IsDigital();
 	FVector Velocity = FVector::ZeroVector;
 	for (const AActor* Target : Context.Targets)
 	{
 		const APawn* Pawn = Cast<APawn>(Target);
 		const UPawnMovementComponent* Movement = Pawn ? Pawn->GetMovementComponent() : nullptr;
 
-		if (Source == EKzCameraLeadSource::MovementInput && Movement)
-		{
-			Velocity += Pawn->GetLastMovementInputVector().GetClampedToMaxSize(1.0) * Movement->GetMaxSpeed();
-		}
-		else
-		{
-			Velocity += Target->GetVelocity();
-		}
+		const FVector TargetVelocity = Source == EKzCameraLeadSource::MovementInput && Movement
+			? Pawn->GetLastMovementInputVector().GetClampedToMaxSize(1.0) * Movement->GetMaxSpeed()
+			: Target->GetVelocity();
+		Velocity += bDigital ? TargetVelocity.GetSafeNormal(1.0) : TargetVelocity;
 	}
 	if (!Context.Targets.IsEmpty())
 	{
@@ -494,7 +491,8 @@ FKzCameraPose UKzCameraModule_LookAhead::Evaluate_Implementation(const FKzCamera
 	}
 	Velocity = Frame.RotateVector(LocalVelocity);
 
-	const bool bIdle = Velocity.IsNearlyZero(1.0);
+	// Under 1 cm/s, or a hundredth of a direction.
+	const bool bIdle = Velocity.IsNearlyZero(bDigital ? 0.01 : 1.0);
 	IdleTime = bIdle ? IdleTime + Context.DeltaTime : 0.0f;
 
 	if (!bInitialized || Context.bTeleport || MaxLead <= 0.0f)
@@ -513,8 +511,10 @@ FKzCameraPose UKzCameraModule_LookAhead::Evaluate_Implementation(const FKzCamera
 	{
 		DesiredLead = GetDesiredLead(Context, Pose, Velocity);
 
+		// Only a longer lead the same way takes over at once; one the other way, such as a full push as the stick bounces past the centre, has to last.
 		PeakAge += Context.DeltaTime;
-		if (PeakAge >= LeadReleaseTime || DesiredLead.SizeSquared() >= PeakLead.SizeSquared())
+		const bool bLonger = DesiredLead.SizeSquared() >= PeakLead.SizeSquared() && (DesiredLead | PeakLead) >= 0.0;
+		if (PeakAge >= LeadReleaseTime || bLonger)
 		{
 			PeakLead = DesiredLead;
 			PeakAge = 0.0f;
@@ -543,7 +543,7 @@ FVector UKzCameraModule_LookAhead::GetDesiredLead(const FKzCameraContext& Contex
 	const FVector Offset = Axes.UnrotateVector(Context.TargetLocation - Pose.Focus);
 	const FVector Heading = Axes.UnrotateVector(Velocity);
 	const double MaxLength = Units == EKzCameraDeadZoneUnits::Screen ? MaxLead * GetHalfViewWidth(Context.LastView, Pose.Focus) : MaxLead;
-	const FVector Ahead = Axes.UnrotateVector((Velocity * LeadTime).GetClampedToMaxSize(MaxLength));
+	const FVector Ahead = Axes.UnrotateVector(IsDigital() ? Velocity * MaxLength : (Velocity * LeadTime).GetClampedToMaxSize(MaxLength));
 	FVector Desired = Axes.UnrotateVector(DesiredLead);
 
 	// Moving inside the box leaves the camera be. Pushing a face, the lead counts from the target, so it isn't spent inside the box; heading for
