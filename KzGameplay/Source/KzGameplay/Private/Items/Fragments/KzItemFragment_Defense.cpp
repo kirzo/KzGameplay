@@ -21,6 +21,14 @@ void UKzItemFragment_Defense::GetEquippedTags(FGameplayTagContainer& OutTags) co
 	}
 }
 
+void UKzItemFragment_Defense::GetPreloadPaths(TArray<FSoftObjectPath>& OutPaths) const
+{
+	if (!Graph.IsNull())
+	{
+		OutPaths.Add(Graph.ToSoftObjectPath());
+	}
+}
+
 void UKzItemFragment_Defense::PostLoad()
 {
 	Super::PostLoad();

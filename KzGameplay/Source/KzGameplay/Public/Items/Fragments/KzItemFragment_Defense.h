@@ -8,7 +8,10 @@
 #include "Combat/KzTimeStop.h"
 #include "GameplayTagContainer.h"
 #include "Items/KzItemFragment.h"
+#include "UObject/SoftObjectPtr.h"
 #include "KzItemFragment_Defense.generated.h"
+
+class UKzDefenseGraph;
 
 /** How a worn guard comes back. */
 UENUM(BlueprintType)
@@ -31,6 +34,9 @@ class KZGAMEPLAY_API UKzItemFragment_Defense : public UKzItemFragment
 	GENERATED_BODY()
 
 public:
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Defense")
+	TSoftObjectPtr<UKzDefenseGraph> Graph;
+
 	/** How wide in front of its holder it blocks; zero does not block. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Block", meta = (ClampMin = "0", ClampMax = "360", Units = "Degrees"))
 	float BlockAngle = 120.0f;
@@ -108,6 +114,7 @@ public:
 
 	virtual void GetRequiredFragments(TArray<TSubclassOf<UKzItemFragment>>& OutRequired) const override;
 	virtual void GetEquippedTags(FGameplayTagContainer& OutTags) const override;
+	virtual void GetPreloadPaths(TArray<FSoftObjectPath>& OutPaths) const override;
 	virtual void PostLoad() override;
 
 private:

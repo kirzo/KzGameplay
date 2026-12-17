@@ -29,6 +29,7 @@
 #include "Combat/KzComboEditor.h"
 #include "Combat/KzComboNodeBodies.h"
 #include "Combat/KzComboGraph.h"
+#include "Combat/KzDefenseGraph.h"
 #include "Combat/KzCombatConfig.h"
 #include "Combat/KzAttackSet.h"
 #include "Combat/KzTimeStop.h"
@@ -50,6 +51,7 @@
 #include "Subsystems/PlacementSubsystem.h"
 
 #include "Editors/KzArrayAssetEditor.h"
+#include "KzGraphEditor.h"
 #include "Widgets/SKzPropertyStack.h"
 #include "UObject/StructOnScope.h"
 #include "GameplayTagContainer.h"
@@ -194,6 +196,7 @@ void FKzGameplayEditorModule::OnStartupModule()
 	RegisterAssetTypeAction<UKzCapabilitySet, FKzArrayAssetEditor>(KzAssetCategoryBit, INVTEXT("Capability Set"), FColor::FromHex("#E76F51"), { INVTEXT("Gameplay") }, CapabilityTabs);
 
 	RegisterAssetTypeAction<UKzComboGraph, FKzComboEditor>(KzAssetCategoryBit, INVTEXT("Combo"), FColor::FromHex("#C8553D"), { INVTEXT("Combat") });
+	RegisterAssetTypeAction<UKzDefenseGraph, FKzGraphEditor>(KzAssetCategoryBit, INVTEXT("Defense"), FColor::FromHex("#3D7FC8"), { INVTEXT("Combat") });
 	RegisterAssetTypeAction<UKzCombatConfig>(KzAssetCategoryBit, INVTEXT("Combat Config"), FColor::FromHex("#E8893B"), { INVTEXT("Combat") });
 	RegisterAssetTypeAction<UKzAttackSet>(KzAssetCategoryBit, INVTEXT("Attack Set"), FColor::FromHex("#D9663F"), { INVTEXT("Combat") });
 	RegisterAssetTypeAction<UKzEngagementConfig>(KzAssetCategoryBit, INVTEXT("Engagement Config"), FColor::FromHex("#C9743A"), { INVTEXT("Combat") });

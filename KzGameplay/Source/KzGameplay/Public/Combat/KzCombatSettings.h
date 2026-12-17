@@ -8,6 +8,7 @@
 #include "KzCombatSettings.generated.h"
 
 class UKzCombatConfig;
+class UKzDefenseGraph;
 
 /** Which way a hit shakes a mesh. */
 UENUM(BlueprintType)
@@ -43,6 +44,13 @@ public:
 	/** What an attacker gets when its hit is blocked, such as Reaction.Blocked to bounce off. None, the default: it doesn't react, and its attack plays out. A Hit Window may send its own, and a Defense item its own. */
 	UPROPERTY(Config, EditAnywhere, Category = "Hits", meta = (Categories = "Reaction"))
 	FGameplayTag BlockedReaction;
+
+	/**
+	 * Where every combo hit is defended, such as against State.Invulnerable, with an Item Defense node for the graphs of the defender's items. None
+	 * leaves every hit to those graphs.
+	 */
+	UPROPERTY(Config, EditAnywhere, Category = "Hits")
+	TSoftObjectPtr<UKzDefenseGraph> DefenseGraph;
 
 	/**
 	 * The ways a blow can travel that Hit Windows pick by tag, in the hit's frame: X along the ground from the attacker to the target, Y to the

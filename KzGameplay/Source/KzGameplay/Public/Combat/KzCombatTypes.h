@@ -10,8 +10,10 @@
 #include "GameplayTagContainer.h"
 #include "KzCombatTypes.generated.h"
 
+class UKzDefenseGraph;
 class UKzItemDefinition;
 class USceneComponent;
+struct FKzDefenseNode_Defend;
 
 /** How a target takes a hit, by its defenses in this order. KzHitOutcome in Python, where KzLib's FKzHitResult is KzHitResult. */
 UENUM(BlueprintType, meta = (ScriptName = "KzHitOutcome"))
@@ -101,18 +103,32 @@ struct TStructOpsTypeTraits<FKzHitDirection> : public TStructOpsTypeTraitsBase2<
 	};
 };
 
-/** What stopped a hit: the defender's item with the Defense fragment, and where it is in the world. */
+/** What stopped a hit: the Defend node of a defense graph, and the defender's item whose graph it is, if any, and where that is in the world. */
 USTRUCT(BlueprintType)
 struct KZGAMEPLAY_API FKzHitDefense
 {
 	GENERATED_BODY()
 
+	/** The Defend node's name for it, such as Defense.Block. */
+	UPROPERTY(BlueprintReadOnly, Category = "Combo")
+	FGameplayTag Tag;
+
+	UPROPERTY(BlueprintReadOnly, Category = "Combo")
+	TObjectPtr<const UKzDefenseGraph> Graph;
+
+	/** The Defend node, in Graph. */
+	UPROPERTY(BlueprintReadOnly, Category = "Combo")
+	int32 Node = INDEX_NONE;
+
 	UPROPERTY(BlueprintReadOnly, Category = "Combo")
 	TObjectPtr<const UKzItemDefinition> Item;
 
-	/** The item's actor root or mesh, the defense cues' target component. */
+	/** The item's actor root or mesh, the defense cue's target component. */
 	UPROPERTY(BlueprintReadOnly, Category = "Combo")
 	TObjectPtr<USceneComponent> Component;
+
+	/** The Defend node; null if nothing stopped the hit. */
+	const FKzDefenseNode_Defend* GetDefend() const;
 };
 
 /** How a holder's guard stands, against the Guard of the Defense item it holds, for a HUD to show. */
