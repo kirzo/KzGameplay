@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "ActiveGameplayEffectHandle.h"
+#include "AttributeSet.h"
 #include "GameplayTagContainer.h"
 #include "Net/Serialization/FastArraySerializer.h"
 #include "Items/KzItemInstance.h"
@@ -242,6 +243,12 @@ protected:
 
 	/** The Equipped Effects applied, by item and index: one per item, so moving it between slots keeps them. Server only. */
 	TMap<TPair<const UKzItemDefinition*, int32>, FActiveGameplayEffectHandle> AppliedEffects;
+
+	/** The attributes the items' Attribute Parameters follow, and what listens to them. */
+	TMap<FGameplayAttribute, FDelegateHandle> WatchedAttributes;
+
+	/** Sets the Attribute Parameters on the meshes of the items equipped, put away or not. */
+	void ShowAttributeParameters();
 
 	/** The layout the slots were built from, kept because slots carry rules and not just names. */
 	UPROPERTY(Transient)

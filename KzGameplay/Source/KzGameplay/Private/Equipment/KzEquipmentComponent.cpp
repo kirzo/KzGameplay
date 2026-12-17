@@ -21,6 +21,7 @@
 
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemBlueprintLibrary.h"
+#include "Components/MeshComponent.h"
 
 // =================================================================
 // FAST ARRAY CALLBACKS (client-side)
@@ -551,6 +552,69 @@ void UKzEquipmentComponent::RefreshEquippedGrants()
 					AppliedEffects.Add(Effect.Key, Effect.Value->Apply(*ASC, *ASC, Context));
 				}
 			}
+		}
+	}
+
+	ShowAttributeParameters();
+}
+
+void UKzEquipmentComponent::ShowAttributeParameters()
+{
+	UAbilitySystemComponent* ASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(GetOwner());
+	if (!ASC || GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+
+	TSet<FGameplayAttribute> Followed;
+	for (const FEquippedSlot& Slot : EquipmentList.Slots)
+	{
+		const UKzItemFragment_Equippable* Equippable = Slot.Instance.IsValid() ? Slot.Instance.ItemDef->FindFragmentByClass<UKzItemFragment_Equippable>() : nullptr;
+		if (!Equippable)
+		{
+			continue;
+		}
+
+		for (const FKzAttributeParameter& Parameter : Equippable->AttributeParameters)
+		{
+			Followed.Add(Parameter.Attribute);
+			Followed.Add(Parameter.MaxAttribute);
+
+			const TOptional<float> Value = Parameter.GetValue(*ASC);
+			if (!Value.IsSet())
+			{
+				continue;
+			}
+
+			if (Slot.Instance.SpawnedActor)
+			{
+				Slot.Instance.SpawnedActor->ForEachComponent<UMeshComponent>(false, [&Parameter, &Value](UMeshComponent* Mesh)
+				{
+					Mesh->SetScalarParameterValueOnMaterials(Parameter.Parameter, Value.GetValue());
+				});
+			}
+			else if (Slot.Instance.SpawnedComponent)
+			{
+				Slot.Instance.SpawnedComponent->SetScalarParameterValueOnMaterials(Parameter.Parameter, Value.GetValue());
+			}
+		}
+	}
+	Followed.Remove(FGameplayAttribute());
+
+	for (auto It = WatchedAttributes.CreateIterator(); It; ++It)
+	{
+		if (!Followed.Contains(It->Key))
+		{
+			ASC->GetGameplayAttributeValueChangeDelegate(It->Key).Remove(It->Value);
+			It.RemoveCurrent();
+		}
+	}
+
+	for (const FGameplayAttribute& Attribute : Followed)
+	{
+		if (!WatchedAttributes.Contains(Attribute))
+		{
+			WatchedAttributes.Add(Attribute, ASC->GetGameplayAttributeValueChangeDelegate(Attribute).AddWeakLambda(this, [this](const FOnAttributeChangeData&) { ShowAttributeParameters(); }));
 		}
 	}
 }

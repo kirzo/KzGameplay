@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Items/KzItemFragment.h"
+#include "AttributeSet.h"
 #include "GameplayTagContainer.h"
 #include "Abilities/KzEffectApplication.h"
 #include "ScriptableTasks/ScriptableAction.h"
@@ -12,6 +13,7 @@
 class AActor;
 class UStreamableRenderAsset;
 class UKzEquipmentComponent;
+class UAbilitySystemComponent;
 class UKzItemComponent;
 struct FKzEquipEvent;
 
@@ -21,6 +23,30 @@ enum class EKzEquipmentSpawnMode : uint8
 {
 	SpawnActor,
 	SpawnMesh
+};
+
+/** A scalar parameter of the item's materials that shows an attribute of its holder, such as a blade that glows as its guard wears. */
+USTRUCT(BlueprintType)
+struct KZGAMEPLAY_API FKzAttributeParameter
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Parameter")
+	FName Parameter;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Parameter")
+	FGameplayAttribute Attribute;
+
+	/** If set, the parameter gets Attribute divided by it, 0 to 1, such as Guard over MaxGuard. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Parameter")
+	FGameplayAttribute MaxAttribute;
+
+	/** The parameter gets 1 minus the value, such as how worn the guard is instead of how much is left. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Parameter")
+	bool bInvert = false;
+
+	/** The value for an ability system, or none without its attributes. */
+	TOptional<float> GetValue(const UAbilitySystemComponent& ASC) const;
 };
 
 /** Defines the rules and visuals for equipping this item in the character's hands/slots. */
@@ -121,6 +147,10 @@ public:
 	/** Effects the owner has while this item is equipped, put away or not, such as the guard it gives with MaxGuard. Applied by the server. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Equipment")
 	TArray<FKzEffectApplication> EquippedEffects;
+
+	/** Material parameters of the item's meshes that show attributes of its holder while it is equipped, put away or not. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Equipment")
+	TArray<FKzAttributeParameter> AttributeParameters;
 
 	/** Action to execute when the item is equipped (e.g., granting an active ability). */
 	UPROPERTY(EditAnywhere, Category = "Events")
