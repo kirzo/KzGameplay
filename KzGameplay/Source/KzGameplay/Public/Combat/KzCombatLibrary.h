@@ -9,7 +9,6 @@
 #include "KzCombatLibrary.generated.h"
 
 class UGameplayEffect;
-class UKzItemFragment_Defense;
 
 UCLASS()
 class KZGAMEPLAY_API UKzCombatLibrary : public UBlueprintFunctionLibrary
@@ -18,30 +17,29 @@ class KZGAMEPLAY_API UKzCombatLibrary : public UBlueprintFunctionLibrary
 
 public:
 	/**
-	 * How Target takes a hit from Attacker: ignored if Attacker's faction sees it as friendly, unless Kz Combat allows friendly fire; then
-	 * State.Invulnerable, State.Parrying and State.Blocking in that order, the last two only within the angle of an equipped item with the Defense
-	 * fragment, which OutDefense names. A block breaks against Attack.GuardBreak, or when GuardDamage wears through the guard its Block ability keeps.
-	 * Other targets without an ability system are always hit.
+	 * How Target takes a hit from Attacker: ignored if Attacker's faction sees it as friendly, unless Kz Combat allows friendly fire; then as the
+	 * defense graphs say, the project's in Kz Combat and its items', with the Defend node that stops it in OutDefense. Targets without an ability
+	 * system are always hit.
 	 */
 	UFUNCTION(BlueprintPure, Category = "Combat")
 	static EKzHitResult ResolveHit(const AActor* Attacker, const AActor* Target, const FGameplayTagContainer& AttackTags, float GuardDamage, FKzHitDefense& OutDefense);
 
 	/**
-	 * Applies a combo hit as the combo ability does: the damage effect with BaseDamage times the hit's multiplier as Data.Damage, the reaction events
-	 * to defender and attacker, the attack's Impact Cue on a hit, the defending item's cues on a block or a parry, and the wear on the defender's guard.
-	 * A parry also reaches whoever is within the defender's Block ability's Parry Radius, and sets off the defending item's On Parry time stop.
+	 * Applies a combo hit as the combo ability does: on a hit, the damage effect with BaseDamage times the hit's multiplier as Data.Damage, the
+	 * attack's effects, the target's reaction and the attack's cues; on a defended one, what its Defend node says, but a time stop on the defender,
+	 * which the combo sets off with its own.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Combat")
 	static void ApplyComboHit(AActor* Attacker, const FKzComboHit& Hit, TSubclassOf<UGameplayEffect> DamageEffect, float BaseDamage, const UObject* SourceObject);
 
-	/** Holder's equipped item with the Defense fragment that blocks widest, not put away; null without one. */
-	static const UKzItemFragment_Defense* FindHeldDefense(const AActor& Holder);
-
-	/** How worn Holder's guard is now, from 0, whole, to 1, broken, against the Guard of the Defense item it holds; 0 without one. */
+	/** How worn Holder's guard is now, from 0, whole, to 1, broken: 1 minus Guard over MaxGuard; 0 without MaxGuard. */
 	UFUNCTION(BlueprintPure, Category = "Combat")
 	static float GetGuardWear(const AActor* Holder);
 
-	/** How Holder's guard stands now, on any machine: its points, what is left, the next one coming back and the break. Empty without one that wears. */
+	/**
+	 * How Holder's guard stands now, for a HUD: MaxGuard's points, Guard left, State.Blocking, and State.GuardBroken with how far along the effect that
+	 * gives it is. Next is how far along the period of the effect that brings Guard back is, where its timer runs: the server. Empty without MaxGuard.
+	 */
 	UFUNCTION(BlueprintPure, Category = "Combat")
 	static FKzGuardInfo GetGuard(const AActor* Holder);
 

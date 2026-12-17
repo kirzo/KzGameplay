@@ -61,15 +61,14 @@ void FKzCombatDebuggerCategory::DrawData(APlayerController* OwnerPC, FGameplayDe
 	}
 	else
 	{
-		CanvasContext.Printf(TEXT("Guard {silver}none that wears"));
+		CanvasContext.Printf(TEXT("Guard {silver}none"));
 	}
 
+	FGameplayTag WindowTag;
 	int32 Frame = 0;
 	int32 Frames = 0;
-	bool bOnRelease = false;
-	const FString Window = KzCombatDebug::GetOpenWindow(*Actor, Frame, Frames) ? FString::Printf(TEXT("{green}open, frame %d of %d"), Frame, Frames) : FString(TEXT("{silver}closed"));
-	const FString ParryOn = KzCombatDebug::GetParryOn(*Actor, bOnRelease) ? FString::Printf(TEXT("{white}, Parry On {yellow}%s"), bOnRelease ? TEXT("Release") : TEXT("Raise")) : FString();
-	CanvasContext.Printf(TEXT("Parry window %s%s"), *Window, *ParryOn);
+	const FString Window = KzCombatDebug::GetOpenWindow(*Actor, WindowTag, Frame, Frames) ? FString::Printf(TEXT("{green}%s, frame %d of %d"), *WindowTag.ToString(), Frame, Frames) : FString(TEXT("{silver}closed"));
+	CanvasContext.Printf(TEXT("Tag Time window %s"), *Window);
 
 	// The attacks going on in this world: its own and those going for it
 	FString Target = TEXT("{silver}none");
@@ -115,7 +114,7 @@ void FKzCombatDebuggerCategory::DrawData(APlayerController* OwnerPC, FGameplayDe
 		}
 
 		TArray<FString> Details;
-		if (Hit.bGuard && (Hit.Result == EKzHitResult::Blocked || Hit.Result == EKzHitResult::GuardBroken))
+		if (Hit.bGuard && Hit.Result == EKzHitResult::Defended && Hit.GuardBefore != Hit.GuardAfter)
 		{
 			Details.Add(FString::Printf(TEXT("guard %.1f -> %.1f"), Hit.GuardBefore, Hit.GuardAfter));
 		}
@@ -124,7 +123,7 @@ void FKzCombatDebuggerCategory::DrawData(APlayerController* OwnerPC, FGameplayDe
 			Details.Add(Hit.Timing);
 		}
 		CanvasContext.Printf(TEXT("  {silver}%.1f s  {white}%s -> %s  %s  %s%s{white}  %s"), Now - Hit.Time, *GetFighterName(Attacker), *GetFighterName(Defender), *Hit.Attack,
-			KzCombatDebug::GetResultTag(Hit.Result), KzCombatDebug::GetResultName(Hit.Result), *FString::Join(Details, TEXT(", ")));
+			*KzCombatDebug::GetColorTag(Hit.ResultColor), *Hit.ResultName, *FString::Join(Details, TEXT(", ")));
 		++Shown;
 	}
 	if (Shown == 0)

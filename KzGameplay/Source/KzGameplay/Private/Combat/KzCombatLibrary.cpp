@@ -1,65 +1,25 @@
 // Copyright 2026 kirzo
 
 #include "Combat/KzCombatLibrary.h"
-#include "Abilities/KzGameplayAbility_Block.h"
+#include "Abilities/KzCombatSet.h"
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemGlobals.h"
 #include "Combat/KzCombatSettings.h"
 #include "Combat/KzCombatTags.h"
+#include "Combat/KzDefenseGraph.h"
+#include "Combat/KzDefenseNodes.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/World.h"
-#include "Equipment/KzEquipmentComponent.h"
 #include "Factions/KzFactionLibrary.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PawnMovementComponent.h"
 #include "GameplayEffect.h"
-#include "Items/Fragments/KzItemFragment_Defense.h"
-#include "Items/Fragments/KzItemFragment_Equippable.h"
 #include "Items/KzItemDefinition.h"
+#include "TimerManager.h"
 
 namespace
 {
-	/** The equipped Defense item whose angle, as GetAngle reads it, is widest, and that angle; zero without one. */
-	float FindWidestDefense(const AActor& Holder, TFunctionRef<float(const UKzItemFragment_Defense&)> GetAngle, FKzHitDefense& OutDefense)
-	{
-		const UKzEquipmentComponent* Equipment = Holder.FindComponentByClass<UKzEquipmentComponent>();
-		if (!Equipment)
-		{
-			return 0.0f;
-		}
-
-		float BestAngle = 0.0f;
-		for (const FEquippedSlot& Slot : Equipment->GetSlots())
-		{
-			const UKzItemDefinition* Item = Slot.Instance.IsValid() ? Slot.Instance.ItemDef.Get() : nullptr;
-			const UKzItemFragment_Defense* Defense = Item ? Item->FindFragmentByClass<UKzItemFragment_Defense>() : nullptr;
-			const UKzItemFragment_Equippable* Equippable = Item ? Item->FindFragmentByClass<UKzItemFragment_Equippable>() : nullptr;
-			// Put away, it defends nothing
-			const float Angle = Defense && !(Equippable && Equipment->IsStowed(Slot, *Equippable)) ? GetAngle(*Defense) : 0.0f;
-			if (Angle > BestAngle)
-			{
-				BestAngle = Angle;
-				OutDefense.Item = Item;
-				OutDefense.Component = Slot.Instance.SpawnedActor ? Slot.Instance.SpawnedActor->GetRootComponent() : Slot.Instance.SpawnedComponent.Get();
-			}
-		}
-		return BestAngle;
-	}
-
-	/** That item, if From lies within its angle. */
-	bool FindDefense(const AActor& Target, const FVector& From, TFunctionRef<float(const UKzItemFragment_Defense&)> GetAngle, FKzHitDefense& OutDefense)
-	{
-		FKzHitDefense Best;
-		const float Angle = FindWidestDefense(Target, GetAngle, Best);
-		if (Angle <= 0.0f || !UKzCombatLibrary::IsInFront(Target, From, Angle))
-		{
-			return false;
-		}
-		OutDefense = Best;
-		return true;
-	}
-
 	/** Adds who a hit from Center could reach within Radius and that has an ability system: not friendly, invulnerable or dead. */
 	void GatherAround(const AActor& Center, float Radius, TArray<AActor*, TInlineAllocator<4>>& InOutActors)
 	{
@@ -69,7 +29,7 @@ namespace
 			return;
 		}
 
-		FCollisionQueryParams Params(SCENE_QUERY_STAT(KzParryAround), false, &Center);
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(KzDefenseAround), false, &Center);
 		TArray<FOverlapResult> Overlaps;
 		World->OverlapMultiByObjectType(Overlaps, Center.GetActorLocation(), FQuat::Identity, FCollisionObjectQueryParams(ECC_Pawn), FCollisionShape::MakeSphere(Radius), Params);
 
@@ -175,6 +135,93 @@ namespace
 		Parameters.AggregatedSourceTags = Hit.AttackTags;
 		ASC->ExecuteGameplayCue(Cue, Parameters);
 	}
+
+	/** What a Defend node says follows a hit it stopped. */
+	void ApplyDefense(const FKzDefenseNode_Defend& Defend, AActor* Attacker, const FKzComboHit& Hit, float Damage, const UObject* SourceObject)
+	{
+		using namespace KzTags::Combat;
+		AActor* Target = Hit.Hit.GetActor();
+		UAbilitySystemComponent* TargetASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Target);
+
+		TArray<AActor*, TInlineAllocator<4>> Attackers;
+		Attackers.Add(Attacker);
+		if (Defend.AroundRadius > 0.0f)
+		{
+			GatherAround(*Target, Defend.AroundRadius, Attackers);
+		}
+
+		if (TargetASC)
+		{
+			const TMap<FGameplayTag, float> Values = { { Data_Damage.GetTag(), Damage }, { Data_GuardDamage.GetTag(), Hit.GuardDamage } };
+			FGameplayEffectContextHandle Context = TargetASC->MakeEffectContext();
+			Context.AddSourceObject(Hit.Defense.Item ? static_cast<const UObject*>(Hit.Defense.Item.Get()) : static_cast<const UObject*>(Hit.Defense.Graph.Get()));
+			for (const FKzEffectApplication& Effect : Defend.DefenderEffects)
+			{
+				Effect.Apply(*TargetASC, *TargetASC, Context, Values);
+			}
+			for (AActor* Each : Attackers)
+			{
+				UAbilitySystemComponent* EachASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Each);
+				if (!EachASC)
+				{
+					continue;
+				}
+				for (const FKzEffectApplication& Effect : Defend.AttackerEffects)
+				{
+					Effect.Apply(*TargetASC, *EachASC, Context, Values);
+				}
+			}
+		}
+
+		const FGameplayTag* Own = Hit.AttackerReactions.Find(Hit.Defense.Tag);
+		if (const FGameplayTag AttackerReaction = Own ? *Own : Defend.AttackerReaction; AttackerReaction.IsValid())
+		{
+			// Those around were not making this attack
+			FKzComboHit Around = Hit;
+			Around.AttackTags.Reset();
+			for (AActor* Each : Attackers)
+			{
+				SendReaction(Each, Target, AttackerReaction, Each == Attacker ? Hit : Around, FVector::ZeroVector, Damage, SourceObject);
+			}
+		}
+
+		if (Defend.DefenderReaction.IsValid())
+		{
+			SendReaction(Target, Attacker, Defend.DefenderReaction, Hit, Hit.Direction, Damage, SourceObject);
+		}
+
+		ExecuteDefenseCue(TargetASC, Defend.Cue, Attacker, Hit, Damage, SourceObject);
+
+		// The defender's, the combo stops with its own, against those it already did in the attack
+		if (Defend.TimeStop.TimeStop && Defend.Stops == EKzDefenseTimeStop::Attackers)
+		{
+			Defend.TimeStop.TimeStop->Apply(Target, Attackers, Defend.TimeStop.GetDuration());
+		}
+	}
+
+	/** How far along the period of the effect that brings Guard back is, where its timer runs; 0 while none counts. */
+	float GetRecoveryProgress(const UAbilitySystemComponent& ASC)
+	{
+		const UWorld* World = ASC.GetWorld();
+		if (!World)
+		{
+			return 0.0f;
+		}
+
+		FGameplayEffectQuery Query;
+		Query.ModifyingAttribute = UKzCombatSet::GetGuardAttribute();
+		const FTimerManager& Timers = World->GetTimerManager();
+		for (const FActiveGameplayEffectHandle& Handle : ASC.GetActiveEffects(Query))
+		{
+			const FActiveGameplayEffect* Effect = ASC.GetActiveGameplayEffect(Handle);
+			const float Period = Effect ? Effect->GetPeriod() : 0.0f;
+			if (Period > 0.0f && !Effect->bIsInhibited && Timers.TimerExists(Effect->PeriodHandle))
+			{
+				return FMath::Clamp(1.0f - Timers.GetTimerRemaining(Effect->PeriodHandle) / Period, 0.0f, 1.0f);
+			}
+		}
+		return 0.0f;
+	}
 }
 
 EKzHitResult UKzCombatLibrary::ResolveHit(const AActor* Attacker, const AActor* Target, const FGameplayTagContainer& AttackTags, float GuardDamage, FKzHitDefense& OutDefense)
@@ -191,43 +238,65 @@ EKzHitResult UKzCombatLibrary::ResolveHit(const AActor* Attacker, const AActor* 
 		return EKzHitResult::Hit;
 	}
 
-	using namespace KzTags::Combat;
-	if (ASC->HasMatchingGameplayTag(State_Invulnerable) && !AttackTags.HasTag(Attack_Undodgeable))
+	FKzDefenseContext Context;
+	Context.Attacker = Attacker;
+	Context.Defender = Target;
+	Context.AttackerASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Attacker);
+	Context.DefenderASC = ASC;
+	Context.AttackTags = AttackTags;
+	Context.GuardDamage = GuardDamage;
+	if (!UKzDefenseGraph::ResolveHit(Context, OutDefense))
 	{
-		return EKzHitResult::Ignored;
+		return EKzHitResult::Hit;
 	}
 
-	const FVector From = Attacker->GetActorLocation();
-	const bool bUnblockable = AttackTags.HasTag(Attack_Unblockable);
-	if (!bUnblockable && ASC->HasMatchingGameplayTag(State_Parrying) && FindDefense(*Target, From, [](const UKzItemFragment_Defense& Defense) { return Defense.ParryAngle; }, OutDefense))
-	{
-		return EKzHitResult::Parried;
-	}
-	if (!bUnblockable && ASC->HasMatchingGameplayTag(State_Blocking) && FindDefense(*Target, From, [](const UKzItemFragment_Defense& Defense) { return Defense.BlockAngle; }, OutDefense))
-	{
-		const UKzItemFragment_Defense* Defense = OutDefense.Item ? OutDefense.Item->FindFragmentByClass<UKzItemFragment_Defense>() : nullptr;
-		const UKzGameplayAbility_Block* Block = UKzGameplayAbility_Block::FindActive(Target);
-		const bool bWornThrough = Defense && Block && Block->WouldBreak(*Defense, GuardDamage);
-		return AttackTags.HasTag(Attack_GuardBreak) || bWornThrough ? EKzHitResult::GuardBroken : EKzHitResult::Blocked;
-	}
-	return EKzHitResult::Hit;
-}
-
-const UKzItemFragment_Defense* UKzCombatLibrary::FindHeldDefense(const AActor& Holder)
-{
-	FKzHitDefense Defense;
-	const float Angle = FindWidestDefense(Holder, [](const UKzItemFragment_Defense& Each) { return Each.BlockAngle; }, Defense);
-	return Angle > 0.0f && Defense.Item ? Defense.Item->FindFragmentByClass<UKzItemFragment_Defense>() : nullptr;
+	const FKzDefenseNode_Defend* Defend = OutDefense.GetDefend();
+	return Defend && Defend->bCounts ? EKzHitResult::Defended : EKzHitResult::Ignored;
 }
 
 float UKzCombatLibrary::GetGuardWear(const AActor* Holder)
 {
-	return UKzGameplayAbility_Block::GetGuardWear(Holder);
+	const UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Holder);
+	bool bFound = false;
+	const float Max = ASC ? ASC->GetGameplayAttributeValue(UKzCombatSet::GetMaxGuardAttribute(), bFound) : 0.0f;
+	return bFound && Max > 0.0f ? FMath::Clamp(1.0f - ASC->GetNumericAttribute(UKzCombatSet::GetGuardAttribute()) / Max, 0.0f, 1.0f) : 0.0f;
 }
 
 FKzGuardInfo UKzCombatLibrary::GetGuard(const AActor* Holder)
 {
-	return UKzGameplayAbility_Block::GetGuard(Holder);
+	FKzGuardInfo Info;
+	const UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Holder);
+	bool bFound = false;
+	const float Max = ASC ? ASC->GetGameplayAttributeValue(UKzCombatSet::GetMaxGuardAttribute(), bFound) : 0.0f;
+	if (!bFound || Max <= 0.0f)
+	{
+		return Info;
+	}
+
+	using namespace KzTags::Combat;
+	Info.Points = FMath::CeilToInt(Max);
+	Info.Remaining = FMath::Clamp(ASC->GetNumericAttribute(UKzCombatSet::GetGuardAttribute()), 0.0f, Max);
+	Info.bRaised = ASC->HasMatchingGameplayTag(State_Blocking);
+	Info.bBroken = ASC->HasMatchingGameplayTag(State_GuardBroken);
+	if (Info.bBroken)
+	{
+		float Left = 0.0f;
+		float Duration = 0.0f;
+		for (const TPair<float, float>& Each : ASC->GetActiveEffectsTimeRemainingAndDuration(FGameplayEffectQuery::MakeQuery_MatchAnyOwningTags(FGameplayTagContainer(State_GuardBroken))))
+		{
+			if (Each.Key > Left)
+			{
+				Left = Each.Key;
+				Duration = Each.Value;
+			}
+		}
+		Info.BrokenProgress = Duration > 0.0f ? FMath::Clamp(1.0f - Left / Duration, 0.0f, 1.0f) : 1.0f;
+	}
+	else if (Info.Remaining < Max)
+	{
+		Info.Next = GetRecoveryProgress(*ASC);
+	}
+	return Info;
 }
 
 void UKzCombatLibrary::ApplyComboHit(AActor* Attacker, const FKzComboHit& Hit, TSubclassOf<UGameplayEffect> DamageEffect, float BaseDamage, const UObject* SourceObject)
@@ -241,7 +310,6 @@ void UKzCombatLibrary::ApplyComboHit(AActor* Attacker, const FKzComboHit& Hit, T
 	using namespace KzTags::Combat;
 	UAbilitySystemComponent* AttackerASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Attacker);
 	UAbilitySystemComponent* TargetASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Target);
-	const UKzItemFragment_Defense* Defense = Hit.Defense.Item ? Hit.Defense.Item->FindFragmentByClass<UKzItemFragment_Defense>() : nullptr;
 	const float Damage = BaseDamage * Hit.DamageMultiplier;
 
 	switch (Hit.Result)
@@ -275,63 +343,12 @@ void UKzCombatLibrary::ApplyComboHit(AActor* Attacker, const FKzComboHit& Hit, T
 		break;
 	}
 
-	case EKzHitResult::Blocked:
-		if (UKzGameplayAbility_Block* Block = UKzGameplayAbility_Block::FindActive(Target))
+	case EKzHitResult::Defended:
+		if (const FKzDefenseNode_Defend* Defend = Hit.Defense.GetDefend())
 		{
-			Block->WearGuard(Hit.GuardDamage);
-		}
-		SendReaction(Target, Attacker, Reaction_Block, Hit, Hit.Direction, Damage, SourceObject);
-		if (const FGameplayTag BlockedReaction = !Hit.bOwnBlockedReaction && Defense && Defense->BlockedReaction.IsValid() ? Defense->BlockedReaction : Hit.BlockedReaction; BlockedReaction.IsValid())
-		{
-			SendReaction(Attacker, Target, BlockedReaction, Hit, FVector::ZeroVector, Damage, SourceObject);
-		}
-		ExecuteDefenseCue(TargetASC, Defense ? Defense->BlockCue : FGameplayTag(), Attacker, Hit, Damage, SourceObject);
-		break;
-
-	case EKzHitResult::GuardBroken:
-		if (UKzGameplayAbility_Block* Block = Defense ? UKzGameplayAbility_Block::FindActive(Target) : nullptr)
-		{
-			Block->BreakGuard(*Defense);
-		}
-		SendReaction(Target, Attacker, Reaction_GuardBreak, Hit, Hit.Direction, Damage, SourceObject);
-		ExecuteDefenseCue(TargetASC, Defense ? (Defense->GuardBreakCue.IsValid() ? Defense->GuardBreakCue : Defense->BlockCue) : FGameplayTag(), Attacker, Hit, Damage, SourceObject);
-		break;
-
-	case EKzHitResult::Parried:
-	{
-		const UKzGameplayAbility_Block* Block = UKzGameplayAbility_Block::FindActive(Target);
-		TArray<AActor*, TInlineAllocator<4>> Parried;
-		Parried.Add(Attacker);
-		if (Block && Block->GetParryRadius() > 0.0f)
-		{
-			GatherAround(*Target, Block->GetParryRadius(), Parried);
-		}
-
-		// Those around were not making this attack
-		FKzComboHit Around = Hit;
-		Around.AttackTags.Reset();
-		for (AActor* Each : Parried)
-		{
-			UAbilitySystemComponent* EachASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Each);
-			if (Block && TargetASC && EachASC)
-			{
-				FGameplayEffectContextHandle Context = TargetASC->MakeEffectContext();
-				Context.AddSourceObject(Hit.Defense.Item);
-				for (const FKzEffectApplication& Effect : Block->GetParriedEffects())
-				{
-					Effect.Apply(*TargetASC, *EachASC, Context);
-				}
-			}
-			SendReaction(Each, Target, Reaction_Parried, Each == Attacker ? Hit : Around, FVector::ZeroVector, Damage, SourceObject);
-		}
-		SendReaction(Target, Attacker, Reaction_Parry, Hit, Hit.Direction, Damage, SourceObject);
-		ExecuteDefenseCue(TargetASC, Defense ? Defense->ParryCue : FGameplayTag(), Attacker, Hit, Damage, SourceObject);
-		if (Defense && Defense->OnParry.TimeStop)
-		{
-			Defense->OnParry.TimeStop->Apply(Target, Parried, Defense->OnParry.GetDuration());
+			ApplyDefense(*Defend, Attacker, Hit, Damage, SourceObject);
 		}
 		break;
-	}
 
 	default:
 		break;

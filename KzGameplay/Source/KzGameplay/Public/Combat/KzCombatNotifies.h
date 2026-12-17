@@ -51,13 +51,12 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Hit Window", meta = (ClampMin = "0", EditCondition = "bOwnGuardDamage", EditConditionHides))
 	float GuardDamage = 1.0f;
 
-	/** When this hit is blocked, the attacker gets this hit's own Blocked Reaction rather than the blocking item's or the project's, in Kz Combat. */
-	UPROPERTY(EditAnywhere, Category = "Hit Window")
-	bool bOwnBlockedReaction = false;
-
-	/** What the attacker gets when this hit is blocked, such as Reaction.Blocked to bounce off. None: it doesn't react, and its attack plays out. */
-	UPROPERTY(EditAnywhere, Category = "Hit Window", meta = (Categories = "Reaction", EditCondition = "bOwnBlockedReaction", EditConditionHides))
-	FGameplayTag BlockedReaction;
+	/**
+	 * What the attacker gets when a defense stops this hit, by the Defend node's Defense, in place of that node's Attacker Reaction: Defense.Block to
+	 * Reaction.Blocked to bounce off. None: it doesn't react, and its attack plays out.
+	 */
+	UPROPERTY(EditAnywhere, Category = "Hit Window", meta = (ForceInlineRow))
+	TMap<FGameplayTag, FGameplayTag> AttackerReactions;
 
 	/** Sent with this hit along with the attack's, for defenses and reactions: Attack.Unblockable, Attack.Undodgeable, Attack.GuardBreak. */
 	UPROPERTY(EditAnywhere, Category = "Hit Window", meta = (Categories = "Attack"))
@@ -68,6 +67,14 @@ public:
 	TArray<FKzEffectApplication> Effects;
 
 	virtual FString GetNotifyName_Implementation() const override;
+	virtual void PostLoad() override;
+
+private:
+	UPROPERTY()
+	bool bOwnBlockedReaction_DEPRECATED = false;
+
+	UPROPERTY()
+	FGameplayTag BlockedReaction_DEPRECATED;
 };
 
 /** While it lasts, a press chains the next attack. */

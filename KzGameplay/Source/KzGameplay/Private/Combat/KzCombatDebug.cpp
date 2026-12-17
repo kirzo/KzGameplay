@@ -3,10 +3,12 @@
 #include "Combat/KzCombatDebug.h"
 
 #if WITH_GAMEPLAY_DEBUGGER
-#include "AbilitySystemComponent.h"
+#include "Abilities/KzAbilitySystemComponent.h"
 #include "AbilitySystemGlobals.h"
 #include "Combat/KzCombatLibrary.h"
 #include "Combat/KzCombatTags.h"
+#include "Combat/KzDefenseGraph.h"
+#include "Combat/KzDefenseNodes.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
@@ -16,12 +18,12 @@
 // Named, not anonymous: unity builds put it beside files with locals of the same names
 namespace KzCombatDebug
 {
-	TAutoConsoleVariable<bool> CVarDraw(TEXT("kz.Combat.Draw"), false, TEXT("Draws combat in the world: an arrow from each attacker to its target, yellow winding up, red striking, grey recovering; over the target, whether it blocks or parries; and each hit's result with its parry timing."));
+	TAutoConsoleVariable<bool> CVarDraw(TEXT("kz.Combat.Draw"), false, TEXT("Draws combat in the world: an arrow from each attacker to its target, yellow winding up, red striking, grey recovering; over the target, whether it blocks or is in a Tag Time window; and each hit's result with its timing against a Tag Time node."));
 
-	/** Frames as Parry Window counts them, an FKzAnimTime without an animation. */
+	/** Frames as Tag Time counts them, an FKzAnimTime without an animation. */
 	constexpr double FramesPerSecond = 30.0;
 
-	/** How far a parry window can be from a hit to say how early or late it was. */
+	/** How far a tag can come from a hit to say how early or late it was. */
 	constexpr double TimingMargin = 0.5;
 
 	constexpr int32 MaxHits = 32;
@@ -33,17 +35,16 @@ namespace KzCombatDebug
 	constexpr float ResultHeight = 105.0f;
 	constexpr float ResultTime = 1.0f;
 
-	struct FParryWindow
+	struct FTagCheck
 	{
-		bool bOpen = false;
-		bool bOnRelease = true;
-		double OpenedAt = 0.0;
-		double ClosedAt = 0.0;
-		float Seconds = 0.0f;
+		FGameplayTag Tag;
+		TOptional<double> Age;
+		double Limit = 0.0;
+		double Time = 0.0;
 	};
 
 	TArray<FKzCombatDebugHit> Hits;
-	TMap<TObjectKey<AActor>, FParryWindow> ParryWindows;
+	TMap<TObjectKey<AActor>, FTagCheck> TagChecks;
 	double CategoryShownAt = -1.0;
 
 	int32 CountFrames(double Seconds)
@@ -51,9 +52,10 @@ namespace KzCombatDebug
 		return FMath::Max(FMath::CeilToInt(Seconds * FramesPerSecond - UE_KINDA_SMALL_NUMBER), 1);
 	}
 
-	const TCHAR* GetVerb(const FParryWindow& Window)
+	/** The frame of Frames that Seconds fall in, from 1. */
+	int32 GetFrame(double Seconds, int32 Frames)
 	{
-		return Window.bOnRelease ? TEXT("released") : TEXT("raised");
+		return FMath::Clamp(FMath::FloorToInt(Seconds * FramesPerSecond) + 1, 1, Frames);
 	}
 
 	void DrawLabel(AActor& Actor, float Height, const FString& Text, const FColor& Color, float Duration, float Scale = 1.0f)
@@ -85,83 +87,76 @@ void KzCombatDebug::RecordHit(AActor* Attacker, const FKzComboHit& Hit, const FS
 	{
 		Hits.RemoveAt(0);
 	}
+	const FKzDefenseNode_Defend* Defend = Hit.Result == EKzHitResult::Defended ? Hit.Defense.GetDefend() : nullptr;
 	FKzCombatDebugHit& Entry = Hits.AddDefaulted_GetRef();
 	Entry.Time = World->GetTimeSeconds();
 	Entry.Attacker = Attacker;
 	Entry.Target = Target;
 	Entry.Attack = Attack;
 	Entry.Result = Hit.Result;
+	Entry.ResultName = Hit.Result == EKzHitResult::Hit ? TEXT("HIT") : Defend ? Defend->Defense.GetTagLeafName().ToString().ToUpper() : TEXT("IGNORED");
+	Entry.ResultColor = Hit.Result == EKzHitResult::Hit ? FColor::Red : Defend ? Defend->Color.ToFColor(true) : FColor::Silver;
 	Entry.bGuard = GuardBefore.Points > 0;
 	Entry.GuardBefore = GuardBefore.Remaining;
 	Entry.GuardAfter = UKzCombatLibrary::GetGuard(Target).Remaining;
 
-	// The parry closes its window before this, so it is read from when it opened
-	if (const FParryWindow* Window = ParryWindows.Find(Target))
+	// Read while resolving this hit
+	if (const FTagCheck* Check = TagChecks.Find(Target); Check && Check->Time == Entry.Time)
 	{
-		if (Hit.Result == EKzHitResult::Parried)
+		if (!Check->Age.IsSet())
 		{
-			const int32 Frames = FMath::Max(FMath::RoundToInt(Window->Seconds * FramesPerSecond), 1);
-			const int32 Frame = FMath::Clamp(FMath::FloorToInt((Entry.Time - Window->OpenedAt) * FramesPerSecond) + 1, 1, Frames);
-			Entry.Timing = FString::Printf(TEXT("frame %d of %d"), Frame, Frames);
+			Entry.AwaitedTag = Check->Tag;
 		}
-		else if (Window->bOpen)
+		else if (Check->Age.GetValue() <= Check->Limit)
 		{
-			Entry.Timing = TEXT("in the window, not parried");
+			const int32 Frames = CountFrames(Check->Limit);
+			Entry.Timing = FString::Printf(TEXT("frame %d of %d"), GetFrame(Check->Age.GetValue(), Frames), Frames);
 		}
-		else if (Entry.Time - Window->ClosedAt <= TimingMargin)
+		else if (Check->Age.GetValue() - Check->Limit <= TimingMargin)
 		{
-			Entry.Timing = FString::Printf(TEXT("%s %d f early"), GetVerb(*Window), CountFrames(Entry.Time - Window->ClosedAt));
+			Entry.Timing = FString::Printf(TEXT("%s %d f early"), *Check->Tag.GetTagLeafName().ToString(), CountFrames(Check->Age.GetValue() - Check->Limit));
 		}
 	}
-	Entry.bAwaitingWindow = Hit.Result != EKzHitResult::Parried && Entry.Timing.IsEmpty();
 
 	if (IsDrawing())
 	{
-		DrawLabel(*Target, ResultHeight, GetResultName(Entry.Result), GetResultColor(Entry.Result), ResultTime, 1.5f);
+		DrawLabel(*Target, ResultHeight, Entry.ResultName, Entry.ResultColor, ResultTime, 1.5f);
 		if (!Entry.Timing.IsEmpty())
 		{
-			DrawLabel(*Target, TimingHeight, Entry.Timing, GetResultColor(Entry.Result), ResultTime);
+			DrawLabel(*Target, TimingHeight, Entry.Timing, Entry.ResultColor, ResultTime);
 		}
 	}
 }
 
-void KzCombatDebug::ParryOpened(AActor& Defender, bool bOnRelease, float Seconds)
+void KzCombatDebug::TagTimeChecked(const AActor& Defender, FGameplayTag Tag, TOptional<double> Age, double Limit)
 {
-	const UWorld* World = Defender.GetWorld();
+	if (const UWorld* World = Defender.GetWorld())
+	{
+		TagChecks.Add(&Defender, { Tag, Age, Limit, World->GetTimeSeconds() });
+	}
+}
+
+void KzCombatDebug::TagGained(AActor& Avatar, FGameplayTag Tag)
+{
+	const UWorld* World = Avatar.GetWorld();
 	if (!World)
 	{
 		return;
 	}
 
-	FParryWindow& Window = ParryWindows.FindOrAdd(&Defender);
-	Window.bOpen = true;
-	Window.bOnRelease = bOnRelease;
-	Window.OpenedAt = World->GetTimeSeconds();
-	Window.Seconds = Seconds;
-
 	// The hits it came too late for
+	const double Now = World->GetTimeSeconds();
 	for (FKzCombatDebugHit& Hit : Hits)
 	{
-		if (Hit.bAwaitingWindow && Hit.Target.Get() == &Defender && Window.OpenedAt - Hit.Time <= TimingMargin)
+		if (Hit.AwaitedTag == Tag && Hit.Target.Get() == &Avatar && Now - Hit.Time <= TimingMargin)
 		{
-			Hit.bAwaitingWindow = false;
-			Hit.Timing = FString::Printf(TEXT("%s %d f late"), GetVerb(Window), CountFrames(Window.OpenedAt - Hit.Time));
+			Hit.AwaitedTag = FGameplayTag();
+			Hit.Timing = FString::Printf(TEXT("%s %d f late"), *Tag.GetTagLeafName().ToString(), CountFrames(Now - Hit.Time));
 			if (IsDrawing())
 			{
-				DrawLabel(Defender, TimingHeight, Hit.Timing, GetResultColor(Hit.Result), ResultTime);
+				DrawLabel(Avatar, TimingHeight, Hit.Timing, Hit.ResultColor, ResultTime);
 			}
 		}
-	}
-}
-
-void KzCombatDebug::ParryClosed(const AActor& Defender)
-{
-	FParryWindow* Window = ParryWindows.Find(&Defender);
-	const UWorld* World = Defender.GetWorld();
-	if (Window && World)
-	{
-		Window->bOpen = false;
-		Window->ClosedAt = World->GetTimeSeconds();
 	}
 }
 
@@ -170,61 +165,64 @@ TConstArrayView<FKzCombatDebugHit> KzCombatDebug::GetHits()
 	return Hits;
 }
 
-bool KzCombatDebug::GetOpenWindow(const AActor& Defender, int32& OutFrame, int32& OutFrames)
+bool KzCombatDebug::GetOpenWindow(const AActor& Defender, FGameplayTag& OutTag, int32& OutFrame, int32& OutFrames)
 {
-	const FParryWindow* Window = ParryWindows.Find(&Defender);
-	const UWorld* World = Defender.GetWorld();
-	if (!Window || !Window->bOpen || !World)
+	const UKzAbilitySystemComponent* ASC = Cast<UKzAbilitySystemComponent>(UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(&Defender));
+	if (!ASC)
 	{
 		return false;
 	}
 
-	OutFrames = FMath::Max(FMath::RoundToInt(Window->Seconds * FramesPerSecond), 1);
-	OutFrame = FMath::Clamp(FMath::FloorToInt((World->GetTimeSeconds() - Window->OpenedAt) * FramesPerSecond) + 1, 1, OutFrames);
-	return true;
-}
-
-bool KzCombatDebug::GetParryOn(const AActor& Defender, bool& bOutOnRelease)
-{
-	const FParryWindow* Window = ParryWindows.Find(&Defender);
-	bOutOnRelease = Window && Window->bOnRelease;
-	return Window != nullptr;
-}
-
-const TCHAR* KzCombatDebug::GetResultName(EKzHitResult Result)
-{
-	switch (Result)
+	TArray<const UKzDefenseGraph*> Graphs;
+	UKzDefenseGraph::GetDefenderGraphs(Defender, Graphs);
+	for (const UKzDefenseGraph* Graph : Graphs)
 	{
-	case EKzHitResult::Parried:		return TEXT("PARRY");
-	case EKzHitResult::Blocked:		return TEXT("BLOCK");
-	case EKzHitResult::GuardBroken:	return TEXT("GUARD BROKEN");
-	case EKzHitResult::Hit:			return TEXT("HIT");
-	default:						return TEXT("IGNORED");
+		const FKzGraphData& Data = Graph->GetData();
+		for (int32 Node = 0; Node < Data.NumNodes(); ++Node)
+		{
+			const FKzDefenseNode_TagTime* TagTime = Data.GetNode<FKzDefenseNode_TagTime>(Node);
+			if (!TagTime || TagTime->Of != EKzDefenseSide::Defender || !TagTime->Tag.IsValid())
+			{
+				continue;
+			}
+
+			const TOptional<double> Age = ASC->GetTagAge(TagTime->Tag);
+			const double Limit = TagTime->AtMost.ToSeconds(nullptr);
+			if (Age.IsSet() && Age.GetValue() <= Limit)
+			{
+				OutTag = TagTime->Tag;
+				OutFrames = CountFrames(Limit);
+				OutFrame = GetFrame(Age.GetValue(), OutFrames);
+				return true;
+			}
+		}
 	}
+	return false;
 }
 
-FColor KzCombatDebug::GetResultColor(EKzHitResult Result)
+FString KzCombatDebug::GetColorTag(const FColor& Color)
 {
-	switch (Result)
+	static const TPair<const TCHAR*, FColor> Named[] =
 	{
-	case EKzHitResult::Parried:		return FColor::Green;
-	case EKzHitResult::Blocked:		return FColor::Cyan;
-	case EKzHitResult::GuardBroken:	return FColor::Orange;
-	case EKzHitResult::Hit:			return FColor::Red;
-	default:						return FColor::Silver;
-	}
-}
+		{ TEXT("white"), FColor::White }, { TEXT("red"), FColor::Red }, { TEXT("green"), FColor::Green }, { TEXT("blue"), FColor::Blue },
+		{ TEXT("yellow"), FColor::Yellow }, { TEXT("cyan"), FColor::Cyan }, { TEXT("magenta"), FColor::Magenta }, { TEXT("orange"), FColor::Orange },
+		{ TEXT("silver"), FColor::Silver }
+	};
 
-const TCHAR* KzCombatDebug::GetResultTag(EKzHitResult Result)
-{
-	switch (Result)
+	const TCHAR* Nearest = TEXT("white");
+	int32 NearestDistance = MAX_int32;
+	for (const TPair<const TCHAR*, FColor>& Each : Named)
 	{
-	case EKzHitResult::Parried:		return TEXT("{green}");
-	case EKzHitResult::Blocked:		return TEXT("{cyan}");
-	case EKzHitResult::GuardBroken:	return TEXT("{orange}");
-	case EKzHitResult::Hit:			return TEXT("{red}");
-	default:						return TEXT("{silver}");
+		const int32 R = Color.R - Each.Value.R;
+		const int32 G = Color.G - Each.Value.G;
+		const int32 B = Color.B - Each.Value.B;
+		if (const int32 Distance = R * R + G * G + B * B; Distance < NearestDistance)
+		{
+			Nearest = Each.Key;
+			NearestDistance = Distance;
+		}
 	}
+	return FString::Printf(TEXT("{%s}"), Nearest);
 }
 
 const TCHAR* KzCombatDebug::GetPhaseName(EKzAttackDebugPhase Phase)
@@ -282,15 +280,16 @@ void KzCombatDebug::DrawAttack(const UKzComboInstance& Instance)
 	DrawDebugDirectionalArrow(World, User->GetActorLocation(), Target->GetActorLocation(), 40.0f, Color, false, 0.0f, 0, 3.0f);
 
 	const UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(Target);
+	FGameplayTag Window;
 	int32 Frame = 0;
 	int32 Frames = 0;
 	if (ASC && ASC->HasMatchingGameplayTag(KzTags::Combat::State_GuardBroken))
 	{
 		DrawLabel(*Target, DefenseHeight, TEXT("BROKEN"), FColor::Orange, 0.0f);
 	}
-	else if (GetOpenWindow(*Target, Frame, Frames))
+	else if (GetOpenWindow(*Target, Window, Frame, Frames))
 	{
-		DrawLabel(*Target, DefenseHeight, FString::Printf(TEXT("PARRY %d/%d"), Frame, Frames), FColor::Green, 0.0f);
+		DrawLabel(*Target, DefenseHeight, FString::Printf(TEXT("%s %d/%d"), *Window.GetTagLeafName().ToString().ToUpper(), Frame, Frames), FColor::Green, 0.0f);
 	}
 	else if (ASC && ASC->HasMatchingGameplayTag(KzTags::Combat::State_Blocking))
 	{

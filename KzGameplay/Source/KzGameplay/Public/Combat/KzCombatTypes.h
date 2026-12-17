@@ -15,20 +15,15 @@ class UKzItemDefinition;
 class USceneComponent;
 struct FKzDefenseNode_Defend;
 
-/** How a target takes a hit, by its defenses in this order. KzHitOutcome in Python, where KzLib's FKzHitResult is KzHitResult. */
+/** How a target takes a hit, by the defense graphs. KzHitOutcome in Python, where KzLib's FKzHitResult is KzHitResult. */
 UENUM(BlueprintType, meta = (ScriptName = "KzHitOutcome"))
 enum class EKzHitResult : uint8
 {
-	/** Invulnerable, against an attack that is not Undodgeable: it does not count. */
+	/** It does not count, as if it had missed: a friend's, or one a Defend node that doesn't count stops, such as against invulnerability. */
 	Ignored,
 
-	/** The target parried: the attacker reacts. */
-	Parried,
-
-	Blocked,
-
-	/** A Guard Break attack against a block. */
-	GuardBroken,
+	/** A Defend node stopped it, which its Defense names. */
+	Defended,
 
 	Hit
 };
@@ -131,21 +126,21 @@ struct KZGAMEPLAY_API FKzHitDefense
 	const FKzDefenseNode_Defend* GetDefend() const;
 };
 
-/** How a holder's guard stands, against the Guard of the Defense item it holds, for a HUD to show. */
+/** How a holder's guard stands, by its Guard and MaxGuard, for a HUD to show. */
 USTRUCT(BlueprintType)
 struct KZGAMEPLAY_API FKzGuardInfo
 {
 	GENERATED_BODY()
 
-	/** Guard rounded up: how many points it has. Zero without a Defense item whose guard wears. */
+	/** MaxGuard rounded up: how many points it has. Zero without a guard. */
 	UPROPERTY(BlueprintReadOnly, Category = "Guard")
 	int32 Points = 0;
 
-	/** How much of the guard is left, from 0 to Guard. */
+	/** Guard: how much is left, from 0 to MaxGuard. */
 	UPROPERTY(BlueprintReadOnly, Category = "Guard")
 	float Remaining = 0.0f;
 
-	/** With Whole Units, how far the next point is from coming back, from 0 to 1. It doesn't count until whole. */
+	/** How far the next point is from coming back, from 0 to 1, by the period of the effect that brings Guard back. */
 	UPROPERTY(BlueprintReadOnly, Category = "Guard")
 	float Next = 0.0f;
 
@@ -155,7 +150,7 @@ struct KZGAMEPLAY_API FKzGuardInfo
 	UPROPERTY(BlueprintReadOnly, Category = "Guard")
 	bool bBroken = false;
 
-	/** While broken, how much of Broken Time has gone by, from 0 to 1. */
+	/** While broken, how far along the effect that gives State.GuardBroken is, from 0 to 1. */
 	UPROPERTY(BlueprintReadOnly, Category = "Guard")
 	float BrokenProgress = 0.0f;
 };
@@ -176,7 +171,7 @@ struct KZGAMEPLAY_API FKzComboHit
 	UPROPERTY(BlueprintReadOnly, Category = "Combo")
 	float DamageMultiplier = 1.0f;
 
-	/** How much it wears down a block: its Hit Window's own Guard Damage, or else its damage. */
+	/** How much it wears down a guard, as Data.GuardDamage on a defense's effects: its Hit Window's own Guard Damage, or else its damage. */
 	UPROPERTY(BlueprintReadOnly, Category = "Combo")
 	float GuardDamage = 0.0f;
 
@@ -188,13 +183,9 @@ struct KZGAMEPLAY_API FKzComboHit
 	UPROPERTY(BlueprintReadOnly, Category = "Combo")
 	TMap<FGameplayTag, FKzFloatRange> ReactionMagnitudes;
 
-	/** What the attacker gets if it is blocked: its Hit Window's own Blocked Reaction, or else the blocking item's, or else the project's. None, nothing. */
+	/** What the attacker gets when a defense stops it, by Defense, in place of the Defend node's Attacker Reaction: its Hit Window's. None, nothing. */
 	UPROPERTY(BlueprintReadOnly, Category = "Combo")
-	FGameplayTag BlockedReaction;
-
-	/** Blocked Reaction is its Hit Window's own, so the blocking item's doesn't replace it. */
-	UPROPERTY(BlueprintReadOnly, Category = "Combo")
-	bool bOwnBlockedReaction = false;
+	TMap<FGameplayTag, FGameplayTag> AttackerReactions;
 
 	/** The attack's and its Hit Window's. */
 	UPROPERTY(BlueprintReadOnly, Category = "Combo")
@@ -218,7 +209,7 @@ struct KZGAMEPLAY_API FKzComboHit
 	UPROPERTY(BlueprintReadOnly, Category = "Combo")
 	float Knockback = 1.0f;
 
-	/** Set when it was blocked or parried. */
+	/** Set when a defense stopped it. */
 	UPROPERTY(BlueprintReadOnly, Category = "Combo")
 	FKzHitDefense Defense;
 

@@ -9,10 +9,10 @@
 #include "Combat/KzCombatDebug.h"
 #include "Combat/KzCombatLibrary.h"
 #include "Combat/KzCombatNotifies.h"
-#include "Combat/KzCombatSettings.h"
 #include "Combat/KzCombatTags.h"
 #include "Combat/KzComboGraph.h"
 #include "Combat/KzComboNodes.h"
+#include "Combat/KzDefenseNodes.h"
 #include "Combat/KzTimeStop.h"
 #include "Components/KzShapeComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -22,7 +22,6 @@
 #include "HAL/IConsoleManager.h"
 #include "Input/KzInputHandlerComponent.h"
 #include "Input/KzInputTags.h"
-#include "Items/Fragments/KzItemFragment_Defense.h"
 #include "Items/KzItemDefinition.h"
 #include "KzDrawDebugHelpers.h"
 #include "Kismet/KzSystemLibrary.h"
@@ -371,13 +370,12 @@ void UKzComboInstance::SweepHitboxes()
 	Template.DamageMultiplier = Attack->DamageMultiplier * (Window ? Window->DamageMultiplier : 1.0f);
 	Template.GuardDamage = Window && Window->bOwnGuardDamage ? Window->GuardDamage : Context.BaseDamage * Template.DamageMultiplier;
 	Template.Reaction = Window ? Window->Reaction : FGameplayTag();
-	Template.bOwnBlockedReaction = Window && Window->bOwnBlockedReaction;
-	Template.BlockedReaction = Template.bOwnBlockedReaction ? Window->BlockedReaction : UKzCombatSettings::Get()->BlockedReaction;
 	Template.AttackTags = Attack->AttackTags;
 	Template.Effects = Attack->Effects;
 	if (Window)
 	{
 		Template.ReactionMagnitudes = Window->ReactionMagnitudes;
+		Template.AttackerReactions = Window->AttackerReactions;
 		Template.AttackTags.AppendTags(Window->AttackTags);
 		Template.Effects.Append(Window->Effects);
 	}
@@ -675,7 +673,6 @@ void UKzComboInstance::StopTime(const FKzComboNode_Attack& Attack, int32 AttackP
 	for (const FKzComboHit& Hit : Impact)
 	{
 		AActor* HitActor = Hit.Hit.GetActor();
-		const UKzItemFragment_Defense* Defense = Hit.Defense.Item ? Hit.Defense.Item->FindFragmentByClass<UKzItemFragment_Defense>() : nullptr;
 		switch (Hit.Result)
 		{
 		case EKzHitResult::Hit:
@@ -685,11 +682,10 @@ void UKzComboInstance::StopTime(const FKzComboNode_Attack& Attack, int32 AttackP
 			bKilled |= ASC && ASC->HasMatchingGameplayTag(KzTags::Combat::State_Dead);
 			break;
 		}
-		case EKzHitResult::Blocked:
-		case EKzHitResult::GuardBroken:
-			if (Defense)
+		case EKzHitResult::Defended:
+			if (const FKzDefenseNode_Defend* Defend = Hit.Defense.GetDefend(); Defend && Defend->Stops == EKzDefenseTimeStop::Defender)
 			{
-				Fire(Defense->OnBlock.TimeStop, Defense->OnBlock.GetDuration(), MakeArrayView(&HitActor, 1));
+				Fire(Defend->TimeStop.TimeStop, Defend->TimeStop.GetDuration(), MakeArrayView(&HitActor, 1));
 			}
 			break;
 		default:

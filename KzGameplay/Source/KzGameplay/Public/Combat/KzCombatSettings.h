@@ -41,10 +41,6 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Hits")
 	bool bFriendlyFire = false;
 
-	/** What an attacker gets when its hit is blocked, such as Reaction.Blocked to bounce off. None, the default: it doesn't react, and its attack plays out. A Hit Window may send its own, and a Defense item its own. */
-	UPROPERTY(Config, EditAnywhere, Category = "Hits", meta = (Categories = "Reaction"))
-	FGameplayTag BlockedReaction;
-
 	/**
 	 * Where every combo hit is defended, such as against State.Invulnerable, with an Item Defense node for the graphs of the defender's items. None
 	 * leaves every hit to those graphs.

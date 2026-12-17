@@ -110,7 +110,7 @@ struct KZGAMEPLAY_API FKzComboNode_BranchOnHit : public FKzComboNode_Branch
 #endif
 };
 
-/** A way for an attacker that has some tags, such as State.Blocking to attack from a block. */
+/** A Switch on Tags case: the tags it requires, such as State.Blocking to attack from a block. */
 USTRUCT()
 struct KZGAMEPLAY_API FKzComboTagCase
 {

@@ -161,6 +161,19 @@ FString UKzAnimNotifyState_HitWindow::GetNotifyName_Implementation() const
 	return Parts.IsEmpty() ? Super::GetNotifyName_Implementation() : TEXT("Hit Window ") + FString::Join(Parts, TEXT(" "));
 }
 
+void UKzAnimNotifyState_HitWindow::PostLoad()
+{
+	Super::PostLoad();
+
+	// Saved with its own Blocked Reaction
+	if (bOwnBlockedReaction_DEPRECATED)
+	{
+		AttackerReactions.FindOrAdd(KzTags::Combat::Defense_Block, BlockedReaction_DEPRECATED);
+		bOwnBlockedReaction_DEPRECATED = false;
+		BlockedReaction_DEPRECATED = FGameplayTag();
+	}
+}
+
 UKzAnimNotifyState_ComboWindow::UKzAnimNotifyState_ComboWindow()
 {
 #if WITH_EDITORONLY_DATA

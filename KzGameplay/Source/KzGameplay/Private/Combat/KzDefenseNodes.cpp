@@ -2,6 +2,7 @@
 
 #include "Combat/KzDefenseNodes.h"
 #include "Abilities/KzAbilitySystemComponent.h"
+#include "Combat/KzCombatDebug.h"
 #include "Combat/KzCombatLibrary.h"
 #include "Combat/KzDefenseGraph.h"
 #include "GameFramework/Actor.h"
@@ -82,6 +83,12 @@ FName FKzDefenseNode_TagTime::PickOutput(const FKzDefenseContext& Context, FName
 	OutFallback = NAME_None;
 	const TOptional<double> Age = GetAge(Context);
 	const double Limit = AtMost.ToSeconds(nullptr);
+#if WITH_GAMEPLAY_DEBUGGER
+	if (Of == EKzDefenseSide::Defender && Context.Defender)
+	{
+		KzCombatDebug::TagTimeChecked(*Context.Defender, Tag, Age, Limit);
+	}
+#endif
 	return Age.IsSet() && Age.GetValue() <= Limit ? YesName : NoName;
 }
 
