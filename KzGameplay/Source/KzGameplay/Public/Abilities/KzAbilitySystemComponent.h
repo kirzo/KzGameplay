@@ -91,6 +91,9 @@ public:
 	/** Shows the guard's wear again each frame it comes back. */
 	FTimerHandle GuardWearTimer;
 
+	/** How long it has had Tag, in world time, since it last went from not having it to having it; none while it does not. */
+	TOptional<double> GetTagAge(FGameplayTag Tag) const;
+
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual bool GetShouldTick() const override;
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
@@ -101,6 +104,7 @@ protected:
 	virtual void OnGiveAbility(FGameplayAbilitySpec& AbilitySpec) override;
 	virtual void OnRemoveAbility(FGameplayAbilitySpec& AbilitySpec) override;
 	virtual int32 HandleGameplayEvent(FGameplayTag EventTag, const FGameplayEventData* Payload) override;
+	virtual void OnTagUpdated(const FGameplayTag& Tag, bool TagExists) override;
 
 	/** Inputs currently held, tracked here because it is where both press and release arrive. */
 	TSet<FGameplayTag> PressedInputTags;
@@ -135,4 +139,7 @@ private:
 	float KeptAge = 0.0f;
 
 	const FGameplayEffectSpec* ApplyingSpec = nullptr;
+
+	/** World time each tag it has was gained. */
+	TMap<FGameplayTag, double> TagGainedTimes;
 };

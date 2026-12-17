@@ -31,6 +31,27 @@ void UKzAbilitySystemComponent::OnRep_GuardState()
 	UKzGameplayAbility_Block::ShowGuardWear(*this);
 }
 
+TOptional<double> UKzAbilitySystemComponent::GetTagAge(FGameplayTag Tag) const
+{
+	const double* Gained = TagGainedTimes.Find(Tag);
+	const UWorld* World = GetWorld();
+	return Gained && World ? World->GetTimeSeconds() - *Gained : TOptional<double>();
+}
+
+void UKzAbilitySystemComponent::OnTagUpdated(const FGameplayTag& Tag, bool TagExists)
+{
+	Super::OnTagUpdated(Tag, TagExists);
+
+	const UWorld* World = GetWorld();
+	if (!TagExists || !World)
+	{
+		TagGainedTimes.Remove(Tag);
+		return;
+	}
+
+	TagGainedTimes.Add(Tag, World->GetTimeSeconds());
+}
+
 void UKzAbilitySystemComponent::AbilityInputTagPressed(const FGameplayTag& InputTag)
 {
 	if (!InputTag.IsValid() || !AbilityActorInfo.IsValid())
