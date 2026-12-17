@@ -83,6 +83,9 @@ public:
 	/** The camera that would hang nearest to Location. */
 	static AActor* FindNearestCamera(const UObject* WorldContextObject, const FVector& Location);
 
+	/** Whether the local players share one view on screen, with no split screen: then they all look through the first player's camera. */
+	static bool IsViewShared(const UWorld* World);
+
 	virtual void Tick(float DeltaTime) override;
 	virtual TStatId GetStatId() const override;
 	virtual bool IsTickableInEditor() const override { return true; }

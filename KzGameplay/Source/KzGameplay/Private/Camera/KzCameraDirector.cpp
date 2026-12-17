@@ -190,8 +190,10 @@ void UKzCameraDirector::Tick(float DeltaTime)
 	}
 	else
 	{
-		// Entering a zone switches to its camera; leaving every zone keeps the current one.
-		const AKzCameraZone* Zone = FindZone(this, Location);
+		// Entering a zone switches to its camera; leaving every zone keeps the current one. In game, the zone is where the middle of the
+		// players the camera in view follows is, so the group changes camera together.
+		const UKzCameraRigComponent* Rig = bGame && GameplayCamera.IsValid() ? GameplayCamera->FindComponentByClass<UKzCameraRigComponent>() : nullptr;
+		const AKzCameraZone* Zone = FindZone(this, Rig && Rig->IsAwake() && Rig->bTargetPlayerPawn ? Rig->GetTargetLocation() : Location);
 		if (Zone && Zone != CurrentZone.Get() && Zone->Camera && Zone->Camera != GameplayCamera.Get())
 		{
 			if (!CameraManager || IsShowingGameplay(CameraManager))
@@ -302,8 +304,7 @@ void UKzCameraDirector::UpdateRigs(const APlayerCameraManager* CameraManager) co
 void UKzCameraDirector::ShareView(const APlayerController* PlayerController) const
 {
 	// Split screen gives every player a view of its own, which would need a rig per player: they keep theirs
-	const UGameViewportClient* Viewport = GetWorld()->GetGameViewport();
-	if (!Viewport || Viewport->GetCurrentSplitscreenConfiguration() != ESplitScreenType::None) return;
+	if (!IsViewShared(GetWorld())) return;
 
 	// The camera a blend goes to, from its start: what they see is the first player's blend, and they already move by the new camera
 	const APlayerCameraManager* CameraManager = PlayerController->PlayerCameraManager;
@@ -360,4 +361,10 @@ AActor* UKzCameraDirector::FindNearestCamera(const UObject* WorldContextObject, 
 	});
 
 	return Nearest;
+}
+
+bool UKzCameraDirector::IsViewShared(const UWorld* World)
+{
+	const UGameViewportClient* Viewport = World ? World->GetGameViewport() : nullptr;
+	return Viewport && Viewport->GetCurrentSplitscreenConfiguration() == ESplitScreenType::None;
 }

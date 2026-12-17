@@ -40,6 +40,9 @@ enum class EKzCameraStage : uint8
 	/** Moves the camera by set amounts on top of where the stages before left it, so they add to a Distance instead of being undone by it. */
 	Offset,
 
+	/** Moves the camera back until what it frames fits the screen, once the offsets have shifted the framing. */
+	Frame,
+
 	/** Points the camera, replacing its rotation. */
 	Aim,
 
@@ -129,11 +132,15 @@ struct KZGAMEPLAY_API FKzCameraContext
 	UPROPERTY(BlueprintReadOnly, Category = "Camera")
 	TObjectPtr<UKzSplineFollowerComponent> Follower = nullptr;
 
-	/** What the camera follows. */
+	/** What the camera follows: the first of Targets. */
 	UPROPERTY(BlueprintReadOnly, Category = "Camera")
 	TObjectPtr<AActor> Target = nullptr;
 
-	/** The target's location this frame; without a target, the anchor's. */
+	/** Everything the camera frames, Target first. */
+	UPROPERTY(BlueprintReadOnly, Category = "Camera")
+	TArray<TObjectPtr<AActor>> Targets;
+
+	/** The middle of the targets this frame, the centre of the box around them in the view's axes; without a target, the anchor's location. */
 	UPROPERTY(BlueprintReadOnly, Category = "Camera")
 	FVector TargetLocation = FVector::ZeroVector;
 

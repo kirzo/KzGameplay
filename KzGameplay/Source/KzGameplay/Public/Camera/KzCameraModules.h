@@ -179,7 +179,7 @@ class KZGAMEPLAY_API UKzCameraModule_LookAhead : public UKzCameraModule
 public:
 	UKzCameraModule_LookAhead();
 
-	/** Velocity is used when the target isn't a pawn. */
+	/** Velocity is used when the target isn't a pawn. With several targets, their average. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Look Ahead")
 	EKzCameraLeadSource Source = EKzCameraLeadSource::MovementInput;
 
@@ -447,10 +447,52 @@ public:
 
 protected:
 	virtual FKzCameraPose Evaluate_Implementation(const FKzCameraContext& Context, const FKzCameraPose& Pose) override;
+};
+
+/**
+ * Moves the camera back along a direction, as an Arm would, just enough for every target to fit the screen less a margin, up to Max Length.
+ * It runs once the offsets have moved the camera and fits each side of the screen on its own, so a Position Offset that shifts the framing
+ * keeps it. The screen is the first local player's as the engine projects it: field of view, aspect ratio and black bars.
+ */
+UCLASS(meta = (DisplayName = "Frame Group"))
+class KZGAMEPLAY_API UKzCameraModule_FrameGroup : public UKzCameraModule
+{
+	GENERATED_BODY()
+
+public:
+	UKzCameraModule_FrameGroup();
+
+	/** Margin kept clear at each edge, as a fraction of the screen: X at the left and the right, Y at the top and the bottom. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Frame Group", meta = (ClampMin = "0", ClampMax = "0.45"))
+	FVector2D ScreenEdgePadding = FVector2D(0.1, 0.1);
+
+	/** Farthest from the focus it takes the camera, measured as the Arm measures its Length. Past it, whoever is left behind leaves the screen. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Frame Group", meta = (ClampMin = "0", ForceUnits = "Centimeters"))
+	float MaxLength = 6000.0f;
+
+	/** As the Arm's: the view the camera moves back along. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Frame Group")
+	EKzCameraSpace Space = EKzCameraSpace::Reference;
+
+	/** As the Arm's: world axes the camera may move along. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Frame Group", meta = (Bitmask, BitmaskEnum = "/Script/KzLib.EKzAxis3D"))
+	int32 Axes = static_cast<int32>(EKzAxis3D::X | EKzAxis3D::Y | EKzAxis3D::Z);
+
+	/** Time the camera takes to settle at a new distance as the targets spread out or come together. 0 moves it at once. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Frame Group", meta = (ClampMin = "0", Units = "Seconds"))
+	float SmoothingTime = 0.5f;
+
+	virtual void DrawDebug(const FKzCameraContext& Context, const FKzCameraPose& In, const FKzCameraPose& Out) const override;
+
+protected:
+	virtual FKzCameraPose Evaluate_Implementation(const FKzCameraContext& Context, const FKzCameraPose& Pose) override;
+	virtual void InheritState_Implementation(const UKzCameraModule* From) override;
 
 private:
-	/** The direction the arm moves along, zero if Axes leave nothing of it. */
-	FVector GetDirection(const FKzCameraContext& Context) const;
+	/** How far back it has the camera from where the stages before left it. */
+	double Extra = 0.0;
+	double Rate = 0.0;
+	bool bInitialized = false;
 };
 
 UCLASS(meta = (DisplayName = "Look At"))

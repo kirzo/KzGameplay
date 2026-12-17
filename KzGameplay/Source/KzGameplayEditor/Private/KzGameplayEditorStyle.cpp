@@ -119,6 +119,7 @@ FKzGameplayEditorStyle::FKzGameplayEditorStyle()
 		{ TEXT("KzCameraModule_Shake"), TEXT("CameraShake") },
 		{ TEXT("KzCameraModule_FieldOfView"), TEXT("CameraFieldOfView") },
 		{ TEXT("KzCameraModule_DepthOfField"), TEXT("CameraDepthOfField") },
+		{ TEXT("KzCameraModule_FrameGroup"), TEXT("CameraFrameGroup") },
 	};
 	for (const auto& Pair : CameraModules)
 	{
