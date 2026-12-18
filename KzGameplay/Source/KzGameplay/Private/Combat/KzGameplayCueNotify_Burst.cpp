@@ -7,6 +7,8 @@
 #include "Combat/KzCombatTags.h"
 #include "Combat/KzMeshShakeSubsystem.h"
 #include "Components/DecalComponent.h"
+#include "Items/Fragments/KzItemFragment_Database.h"
+#include "Sound/SoundBase.h"
 
 namespace
 {
@@ -24,6 +26,26 @@ namespace
 	}
 }
 
+void UKzGameplayCueNotify_Burst::PlaySoundsByQuery(const FGameplayCueNotify_SpawnContext& SpawnContext, FGameplayCueNotify_SpawnResult& SpawnResult) const
+{
+	const FGameplayCueParameters& Parameters = SpawnContext.CueParameters;
+	const UKzItemDefinition* Item = Cast<UKzItemDefinition>(Parameters.SourceObject.Get());
+	const AActor* Instigator = Parameters.Instigator.Get();
+
+	for (const FKzGameplayCueSoundByQuery& Entry : SoundsByQuery)
+	{
+		// Asked only for the sounds that would play, so others are not loaded
+		if (!SpawnContext.GetSpawnCondition(Entry.Sound.bOverrideSpawnCondition, Entry.Sound.SpawnConditionOverride).ShouldSpawn(SpawnContext))
+		{
+			continue;
+		}
+
+		FGameplayCueNotify_SoundInfo Sound = Entry.Sound;
+		Sound.Sound = UKzItemFragment_Database::ResolveFor(Item, Instigator, Entry.Query, TSoftObjectPtr<USoundBase>(Entry.Sound.Sound.Get())).LoadSynchronous();
+		Sound.PlaySound(SpawnContext, SpawnResult);
+	}
+}
+
 bool UKzGameplayCueNotify_Burst::OnExecute_Implementation(AActor* Target, const FGameplayCueParameters& Parameters) const
 {
 	// Super's, to reach the decal it spawns
@@ -37,6 +59,10 @@ bool UKzGameplayCueNotify_Burst::OnExecute_Implementation(AActor* Target, const 
 		if (bDecalFacesInstigator)
 		{
 			FaceInstigator(SpawnResult.DecalComponent, Parameters);
+		}
+		if (!SoundsByQuery.IsEmpty())
+		{
+			PlaySoundsByQuery(SpawnContext, SpawnResult);
 		}
 		OnBurst(Target, Parameters, SpawnResult);
 
