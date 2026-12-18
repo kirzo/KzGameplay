@@ -29,7 +29,11 @@ private:
 		TArray<TSharedPtr<FItem>> Children;
 	};
 
+	/** The checkpoint picked, invalid for none; false when the objects edited have different ones. */
+	bool GetPicked(FGuid& OutID) const;
 	FText GetSelectedText() const;
+	bool CanShowInGraph() const;
+	void ShowInGraph();
 	TSharedRef<SWidget> MakeMenu();
 	void BuildItems(const FString& Filter);
 	void Pick(const FGuid& ID);

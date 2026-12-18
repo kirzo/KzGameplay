@@ -1,10 +1,13 @@
 // Copyright 2026 kirzo
 
 #include "Customizations/KzCheckpointNodeRefCustomization.h"
+#include "Checkpoint/KzCheckpointEditor.h"
 #include "Checkpoint/KzCheckpointGraph.h"
+#include "KzGameplayEditorStyle.h"
 
 #include "DetailLayoutBuilder.h"
 #include "DetailWidgetRow.h"
+#include "PropertyCustomizationHelpers.h"
 #include "PropertyHandle.h"
 #include "Widgets/Input/SComboButton.h"
 #include "Widgets/Input/SSearchBox.h"
@@ -28,27 +31,73 @@ void FKzCheckpointNodeRefCustomization::CustomizeHeader(TSharedRef<IPropertyHand
 	.ValueContent()
 	.MinDesiredWidth(250.0f)
 	[
-		SAssignNew(ComboButton, SComboButton)
-		.OnGetMenuContent(this, &FKzCheckpointNodeRefCustomization::MakeMenu)
-		.ButtonContent()
+		SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot()
+		.FillWidth(1.0f)
 		[
-			SNew(STextBlock)
-			.Font(IDetailLayoutBuilder::GetDetailFont())
-			.Text(this, &FKzCheckpointNodeRefCustomization::GetSelectedText)
+			SAssignNew(ComboButton, SComboButton)
+			.OnGetMenuContent(this, &FKzCheckpointNodeRefCustomization::MakeMenu)
+			.ButtonContent()
+			[
+				SNew(STextBlock)
+				.Font(IDetailLayoutBuilder::GetDetailFont())
+				.Text(this, &FKzCheckpointNodeRefCustomization::GetSelectedText)
+			]
+		]
+		+ SHorizontalBox::Slot()
+		.AutoWidth()
+		.VAlign(VAlign_Center)
+		.Padding(2.0f, 0.0f, 0.0f, 0.0f)
+		[
+			PropertyCustomizationHelpers::MakeBrowseButton(
+				FSimpleDelegate::CreateSP(this, &FKzCheckpointNodeRefCustomization::ShowInGraph),
+				LOCTEXT("ShowInGraph", "Show in the Checkpoint Graph"),
+				TAttribute<bool>::CreateSP(this, &FKzCheckpointNodeRefCustomization::CanShowInGraph),
+				false,
+				FKzGameplayEditorStyle::Get().GetBrush(TEXT("ClassIcon.KzCheckpointGraph")))
 		]
 	];
 }
 
-FText FKzCheckpointNodeRefCustomization::GetSelectedText() const
+bool FKzCheckpointNodeRefCustomization::GetPicked(FGuid& OutID) const
 {
 	FString Value;
 	if (!IDHandle.IsValid() || IDHandle->GetValueAsFormattedString(Value) == FPropertyAccess::MultipleValues)
 	{
+		return false;
+	}
+
+	if (!FGuid::Parse(Value, OutID))
+	{
+		OutID.Invalidate();
+	}
+	return true;
+}
+
+bool FKzCheckpointNodeRefCustomization::CanShowInGraph() const
+{
+	FGuid ID;
+	return GetPicked(ID);
+}
+
+void FKzCheckpointNodeRefCustomization::ShowInGraph()
+{
+	FGuid ID;
+	if (GetPicked(ID))
+	{
+		KzCheckpointEditor::OpenGraph(ID);
+	}
+}
+
+FText FKzCheckpointNodeRefCustomization::GetSelectedText() const
+{
+	FGuid ID;
+	if (!GetPicked(ID))
+	{
 		return LOCTEXT("Multiple", "Multiple Values");
 	}
 
-	FGuid ID;
-	if (!FGuid::Parse(Value, ID) || !ID.IsValid())
+	if (!ID.IsValid())
 	{
 		return LOCTEXT("None", "None");
 	}
@@ -171,9 +220,8 @@ TSharedRef<SWidget> FKzCheckpointNodeRefCustomization::MakeMenu()
 	];
 
 	// Open at the checkpoint picked, if any.
-	FString Value;
 	FGuid Current;
-	if (IDHandle->GetValueAsFormattedString(Value) == FPropertyAccess::Success && FGuid::Parse(Value, Current) && Current.IsValid())
+	if (GetPicked(Current) && Current.IsValid())
 	{
 		TFunction<bool(const TArray<TSharedPtr<FItem>>&)> ExpandTo = [this, &ExpandTo, &Current](const TArray<TSharedPtr<FItem>>& Items)
 		{

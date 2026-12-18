@@ -19,7 +19,6 @@
 #include "SourceControlHelpers.h"
 #include "Styling/AppStyle.h"
 #include "Styling/CoreStyle.h"
-#include "Subsystems/AssetEditorSubsystem.h"
 #include "ToolMenus.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SSeparator.h"
@@ -206,18 +205,6 @@ namespace
 		}
 	}
 
-	void OpenGraph()
-	{
-		if (UKzCheckpointGraph* Graph = UKzCheckpointSettings::Get()->Graph.LoadSynchronous())
-		{
-			GEditor->GetEditorSubsystem<UAssetEditorSubsystem>()->OpenEditorForAsset(Graph);
-		}
-		else
-		{
-			Notify(LOCTEXT("NoGraph", "Pick the game's Checkpoint Graph in the menu next to this button."));
-		}
-	}
-
 	/** Sets the game's graph and saves it to the project config, checking the file out if it has to. */
 	void SetGraph(const FAssetData& Asset)
 	{
@@ -261,7 +248,7 @@ namespace
 		UToolMenu* Menu = UToolMenus::Get()->ExtendMenu(ToolbarName);
 		FToolMenuSection& Section = Menu->FindOrAddSection(TEXT("KzCheckpoints"));
 
-		FToolMenuEntry& Button = Section.AddEntry(FToolMenuEntry::InitToolBarButton(TEXT("KzCheckpointGraph"), FUIAction(FExecuteAction::CreateStatic(&OpenGraph)),
+		FToolMenuEntry& Button = Section.AddEntry(FToolMenuEntry::InitToolBarButton(TEXT("KzCheckpointGraph"), FUIAction(FExecuteAction::CreateLambda([]() { KzCheckpointEditor::OpenGraph(FGuid()); })),
 			LOCTEXT("Checkpoints", "Checkpoints"), LOCTEXT("CheckpointsTooltip", "Opens the game's Checkpoint Graph."),
 			FSlateIcon(TEXT("KzGameplayEditorStyle"), TEXT("ClassIcon.KzCheckpointGraph"))));
 		Button.StyleNameOverride = "CalloutToolbar";
@@ -314,6 +301,18 @@ TMap<FGuid, TArray<FKzCheckpointPlacement>> KzCheckpointEditor::FindPlacements()
 		}
 	}
 	return Placements;
+}
+
+void KzCheckpointEditor::OpenGraph(const FGuid& NodeID)
+{
+	if (UKzCheckpointGraph* Graph = UKzCheckpointSettings::Get()->Graph.LoadSynchronous())
+	{
+		KzGraphEditor::OpenAtNode(Graph, NodeID);
+	}
+	else
+	{
+		Notify(LOCTEXT("NoGraph", "Pick the game's Checkpoint Graph in the menu next to the Checkpoints button of the toolbar."));
+	}
 }
 
 void KzCheckpointEditor::Register()

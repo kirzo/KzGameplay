@@ -25,4 +25,7 @@ namespace KzCheckpointEditor
 	 * actor without loading them, and from the map open, saved or not.
 	 */
 	TMap<FGuid, TArray<FKzCheckpointPlacement>> FindPlacements();
+
+	/** Opens the game's Checkpoint Graph on the node of NodeID, if it has one; with no graph picked, says where to pick it. */
+	void OpenGraph(const FGuid& NodeID);
 }
