@@ -97,10 +97,60 @@ void UKzEquipmentComponent::BeginPlay()
 	{
 		InitializeEquipment(DefaultLayout);
 
-		for (const UKzItemDefinition* Item : DefaultItems)
+		if (bHasSavedItems)
 		{
-			FKzItemInstance Unequipped;
-			EquipItemByDefinition(Item, Unequipped);
+			RestoreSavedItems();
+		}
+		else
+		{
+			for (const UKzItemDefinition* Item : DefaultItems)
+			{
+				FKzItemInstance Unequipped;
+				EquipItemByDefinition(Item, Unequipped);
+			}
+		}
+		UpdateSavedItems();
+	}
+}
+
+void UKzEquipmentComponent::UpdateSavedItems()
+{
+	SavedItems.Reset();
+	for (const FEquippedSlot& Slot : EquipmentList.Slots)
+	{
+		if (Slot.Instance.IsValid())
+		{
+			SavedItems.Add(Slot.SlotID, TSoftObjectPtr<UKzItemDefinition>(FSoftObjectPath(Slot.Instance.ItemDef)));
+		}
+	}
+	bHasSavedItems = true;
+}
+
+void UKzEquipmentComponent::RestoreSavedItems()
+{
+	const UKzEquipmentLayout* Layout = GetLayout();
+	TArray<TPair<FGameplayTag, const UKzItemDefinition*>> Items;
+	for (const TPair<FGameplayTag, TSoftObjectPtr<UKzItemDefinition>>& Pair : SavedItems)
+	{
+		if (const UKzItemDefinition* Item = Pair.Value.LoadSynchronous())
+		{
+			Items.Emplace(Pair.Key, Item);
+		}
+	}
+
+	auto IsPutAway = [Layout](const TPair<FGameplayTag, const UKzItemDefinition*>& Entry)
+	{
+		const UKzItemFragment_Equippable* Equippable = Entry.Value->FindFragmentByClass<UKzItemFragment_Equippable>();
+		return Equippable && Layout->ResolveSlotID(Equippable->TargetSlot) != Entry.Key;
+	};
+	Items.StableSort([&IsPutAway](const auto& A, const auto& B) { return IsPutAway(A) && !IsPutAway(B); });
+
+	for (const TPair<FGameplayTag, const UKzItemDefinition*>& Entry : Items)
+	{
+		FKzItemInstance Unequipped;
+		if (EquipItemByDefinition(Entry.Value, Unequipped) && IsPutAway(Entry))
+		{
+			StowItem(Entry.Value->FindFragmentByClass<UKzItemFragment_Equippable>()->TargetSlot);
 		}
 	}
 }
@@ -747,6 +797,7 @@ bool UKzEquipmentComponent::EquipItem(const FKzItemInstance& ItemToEquip, FKzIte
 	ShowItem(*Slot, Slot->Instance.ItemDef);
 	EquipmentList.MarkItemDirty(*Slot);
 	RefreshEquippedGrants();
+	UpdateSavedItems();
 
 	// Notify server listeners
 	OnItemEquipped.Broadcast(TargetSlot, ItemToEquip);
@@ -777,6 +828,28 @@ bool UKzEquipmentComponent::EquipItemFromWorld(UKzItemComponent* ItemComp, FKzIt
 }
 
 bool UKzEquipmentComponent::UnequipItem(FGameplayTag SlotID, FKzItemInstance& OutUnequippedItem)
+{
+	return RemoveItem(SlotID, OutUnequippedItem, true);
+}
+
+bool UKzEquipmentComponent::DestroyItem(FGameplayTag SlotID)
+{
+	FKzItemInstance Removed;
+	if (!RemoveItem(SlotID, Removed, false))
+	{
+		return false;
+	}
+
+	AActor* ItemActor = Removed.SpawnedActor;
+	const UKzItemComponent* ItemComp = ItemActor ? ItemActor->FindComponentByClass<UKzItemComponent>() : nullptr;
+	if (ItemActor && (!ItemComp || !ItemComp->IsHeld()))
+	{
+		ItemActor->Destroy();
+	}
+	return true;
+}
+
+bool UKzEquipmentComponent::RemoveItem(FGameplayTag SlotID, FKzItemInstance& OutUnequippedItem, bool bLetGo)
 {
 	const UKzEquipmentLayout* Layout = GetLayout();
 	if (!GetOwner()->HasAuthority() || !Layout)
@@ -813,7 +886,7 @@ bool UKzEquipmentComponent::UnequipItem(FGameplayTag SlotID, FKzItemInstance& Ou
 	// Still held by other slots, it stays with them. Let go by its last, it goes to the backpack or drops, unless it is being destroyed
 	AActor* ItemActor = OutUnequippedItem.SpawnedActor;
 	const UKzItemComponent* ItemComp = ItemActor ? ItemActor->FindComponentByClass<UKzItemComponent>() : nullptr;
-	if ((!ItemComp || !ItemComp->IsHeld()) && !(ItemActor && ItemActor->IsActorBeingDestroyed()))
+	if (bLetGo && (!ItemComp || !ItemComp->IsHeld()) && !(ItemActor && ItemActor->IsActorBeingDestroyed()))
 	{
 		bool bSentToInventory = false;
 
@@ -891,6 +964,7 @@ bool UKzEquipmentComponent::UnequipItem(FGameplayTag SlotID, FKzItemInstance& Ou
 	OnItemUnequippedAction.Run(this);
 
 	RefreshEquippedGrants();
+	UpdateSavedItems();
 	OnItemUnequipped.Broadcast(SlotID, OutUnequippedItem);
 	return true;
 }
@@ -969,6 +1043,7 @@ void UKzEquipmentComponent::MoveItem(FEquippedSlot& From, FEquippedSlot& To)
 	EquipmentList.MarkItemDirty(From);
 	EquipmentList.MarkItemDirty(To);
 	RefreshEquippedGrants();
+	UpdateSavedItems();
 
 	OnItemUnequipped.Broadcast(From.SlotID, To.Instance);
 	OnItemEquipped.Broadcast(To.SlotID, To.Instance);

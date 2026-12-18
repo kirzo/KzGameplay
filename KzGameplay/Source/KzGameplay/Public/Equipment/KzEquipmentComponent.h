@@ -142,7 +142,7 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Equipment")
 	TObjectPtr<const UKzEquipmentLayout> DefaultLayout;
 
-	/** Equipped on BeginPlay, each into its Equippable's slot. Needs a DefaultLayout. */
+	/** Equipped on BeginPlay, each into its Equippable's slot, unless a save gave it back what it had. Needs a DefaultLayout. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Equipment")
 	TArray<TObjectPtr<const UKzItemDefinition>> DefaultItems;
 
@@ -189,6 +189,14 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Equipment")
 	bool UnequipItem(UPARAM(meta = (Categories = "Equipment.Slot")) FGameplayTag SlotID, FKzItemInstance& OutUnequippedItem);
+
+	/**
+	 * Takes the item out of the slot and destroys it: it goes neither to the inventory nor to the ground. An item still held by other
+	 * slots stays with them.
+	 * @return True if there was an item to take out.
+	 */
+	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Equipment")
+	bool DestroyItem(UPARAM(meta = (Categories = "Equipment.Slot")) FGameplayTag SlotID);
 
 	/**
 	 * Puts the item in SlotID away in its Equippable's Stow Slot, still equipped: what SlotID granted goes away until it is drawn.
@@ -249,6 +257,22 @@ protected:
 
 	/** Sets the Attribute Parameters on the meshes of the items equipped, put away or not. */
 	void ShowAttributeParameters();
+
+	/** What each slot holds, put away or not, for a Kz Save Component that saves this component. Kept as the slots change. */
+	UPROPERTY(SaveGame)
+	TMap<FGameplayTag, TSoftObjectPtr<UKzItemDefinition>> SavedItems;
+
+	/** Whether Saved Items holds what it had: false until it first equips, so only a save sets it before BeginPlay. */
+	UPROPERTY(SaveGame)
+	bool bHasSavedItems = false;
+
+	void UpdateSavedItems();
+
+	/** Equips Saved Items, each back in its slot: those put away first, so the ones in use don't push them out. */
+	void RestoreSavedItems();
+
+	/** Unequip Item; without bLetGo the item goes neither to the inventory nor to the ground. */
+	bool RemoveItem(FGameplayTag SlotID, FKzItemInstance& OutUnequippedItem, bool bLetGo);
 
 	/** The layout the slots were built from, kept because slots carry rules and not just names. */
 	UPROPERTY(Transient)
