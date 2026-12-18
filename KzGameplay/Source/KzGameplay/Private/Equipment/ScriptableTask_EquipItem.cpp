@@ -14,6 +14,18 @@ void UScriptableTask_EquipItem::BeginTask()
 		{
 			if (const UKzItemDefinition* LoadedItemDef = ItemToEquip.LoadSynchronous())
 			{
+				const UKzItemFragment_Equippable* EquipFrag = LoadedItemDef->FindFragmentByClass<UKzItemFragment_Equippable>();
+				if (Replaced == EKzEquipReplaced::Destroy && EquipFrag)
+				{
+					for (const FGameplayTag& Slot : { EquipFrag->TargetSlot, EquipFrag->StowSlot })
+					{
+						if (Slot.IsValid())
+						{
+							EquipComp->DestroyItem(Slot);
+						}
+					}
+				}
+
 				FKzItemInstance DroppedItem;
 				EquipComp->EquipItemByDefinition(LoadedItemDef, DroppedItem);
 			}

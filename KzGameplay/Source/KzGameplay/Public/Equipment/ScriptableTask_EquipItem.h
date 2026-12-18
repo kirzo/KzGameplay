@@ -8,6 +8,17 @@
 
 class UKzItemDefinition;
 
+/** What happens to the items a new one takes the place of. */
+UENUM()
+enum class EKzEquipReplaced : uint8
+{
+	/** As unequipping: to the inventory, or to the ground. Only the one in its Target Slot goes. */
+	LetGo UMETA(DisplayName = "Let Go"),
+
+	/** Destroyed, the ones in its Target Slot and in its Stow Slot alike, so it has both to itself. */
+	Destroy
+};
+
 /**
  * Task that automatically equips an item on the target actor.
  * Fails silently if the actor does not have a UKzEquipmentComponent.
@@ -25,6 +36,9 @@ public:
 	/** The item definition to equip. */
 	UPROPERTY(EditAnywhere, Category = "Equipment")
 	TSoftObjectPtr<UKzItemDefinition> ItemToEquip;
+
+	UPROPERTY(EditAnywhere, Category = "Equipment")
+	EKzEquipReplaced Replaced = EKzEquipReplaced::LetGo;
 
 	/** If true, calling Reset() on this task will unequip the item that was equipped. */
 	UPROPERTY(EditAnywhere, Category = "Equipment")
