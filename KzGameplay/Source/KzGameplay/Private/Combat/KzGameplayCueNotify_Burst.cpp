@@ -4,6 +4,7 @@
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemGlobals.h"
 #include "Camera/KzCameraDirector.h"
+#include "Collision/KzSurfaceSettings.h"
 #include "Combat/KzCombatTags.h"
 #include "Combat/KzMeshShakeSubsystem.h"
 #include "Components/DecalComponent.h"
@@ -31,6 +32,7 @@ void UKzGameplayCueNotify_Burst::PlaySoundsByQuery(const FGameplayCueNotify_Spaw
 	const FGameplayCueParameters& Parameters = SpawnContext.CueParameters;
 	const UKzItemDefinition* Item = Cast<UKzItemDefinition>(Parameters.SourceObject.Get());
 	const AActor* Instigator = Parameters.Instigator.Get();
+	const FGameplayTag SurfaceTag = UKzSurfaceSettings::GetTag(Parameters.PhysicalMaterial.Get());
 
 	for (const FKzGameplayCueSoundByQuery& Entry : SoundsByQuery)
 	{
@@ -40,8 +42,11 @@ void UKzGameplayCueNotify_Burst::PlaySoundsByQuery(const FGameplayCueNotify_Spaw
 			continue;
 		}
 
+		FKzDatabaseQuery Query = Entry.Query;
+		Query.ContextTags.AddTag(SurfaceTag);
+
 		FGameplayCueNotify_SoundInfo Sound = Entry.Sound;
-		Sound.Sound = UKzItemFragment_Database::ResolveFor(Item, Instigator, Entry.Query, TSoftObjectPtr<USoundBase>(Entry.Sound.Sound.Get())).LoadSynchronous();
+		Sound.Sound = UKzItemFragment_Database::ResolveFor(Item, Instigator, Query, TSoftObjectPtr<USoundBase>(Entry.Sound.Sound.Get())).LoadSynchronous();
 		Sound.PlaySound(SpawnContext, SpawnResult);
 	}
 }

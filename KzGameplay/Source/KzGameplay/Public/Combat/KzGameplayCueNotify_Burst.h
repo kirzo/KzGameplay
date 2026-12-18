@@ -14,7 +14,10 @@ struct FKzGameplayCueSoundByQuery
 {
 	GENERATED_BODY()
 
-	/** What to ask, from tables of soft sound references: the Database fragment of the item the cue's Source Object names, then the instigator's database. */
+	/**
+	 * What to ask, from tables of soft sound references: the Database fragment of the item the cue's Source Object names, then the instigator's
+	 * database. The tag Kz Surfaces gives the surface hit joins its context.
+	 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Sound")
 	FKzDatabaseQuery Query;
 
