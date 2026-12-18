@@ -61,6 +61,9 @@ public:
 	virtual void Stop(float BlendOut) = 0;
 	bool IsPlaying() const { return bPlaying; }
 
+	/** Animation time per second it plays, to turn a notify's length into how long it lasts. */
+	virtual float GetPlayRate() const { return 1.0f; }
+
 	FKzOnAnimationNotify OnNotify;
 	FKzOnAnimationBlendOut OnBlendOut;
 	FKzOnAnimationEnded OnEnded;

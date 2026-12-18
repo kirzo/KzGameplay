@@ -321,7 +321,9 @@ void UKzComboInstance::OnNotify(const UKzAnimationNotifyState* Notify, bool bBeg
 	{
 		if (bBegin)
 		{
-			SetWarp(Notify, Duration);
+			// Counted down in the user's time, so a slower attack spreads its warp over all of the window
+			const float PlayRate = Play ? Play->GetPlayRate() : 1.0f;
+			SetWarp(Notify, PlayRate > UE_SMALL_NUMBER ? Duration / PlayRate : Duration);
 		}
 		else if (Warp == Notify)
 		{

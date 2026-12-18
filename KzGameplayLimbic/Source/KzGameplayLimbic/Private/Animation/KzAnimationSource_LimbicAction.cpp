@@ -30,6 +30,7 @@ namespace
 
 			PlayedMesh = &InMesh;
 			Slot = Source.Slot;
+			PlayRate = Source.PlayRate;
 			EventHandle = ULimbicSlotLibrary::OnSlotEvent().AddSP(StaticCastSharedRef<FKzLimbicActionPlay>(AsShared()), &FKzLimbicActionPlay::OnSlotEvent);
 			Begin(InMesh);
 			return true;
@@ -46,6 +47,8 @@ namespace
 				ULimbicSlotLibrary::StopLimbicSlotByHandle(Handle, InBlendOut);
 			}
 		}
+
+		virtual float GetPlayRate() const override { return PlayRate; }
 
 	protected:
 		virtual bool Owns(const FAnimNotifyEventReference& Reference) const override
@@ -80,6 +83,7 @@ namespace
 
 		TWeakObjectPtr<USkeletalMeshComponent> PlayedMesh;
 		FGameplayTag Slot;
+		float PlayRate = 1.0f;
 		int32 PlayId = INDEX_NONE;
 		FDelegateHandle EventHandle;
 	};

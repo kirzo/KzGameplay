@@ -55,6 +55,12 @@ namespace
 			}
 		}
 
+		virtual float GetPlayRate() const override
+		{
+			const FAnimMontageInstance* Instance = AnimInstance.IsValid() ? AnimInstance->GetMontageInstanceForID(InstanceID) : nullptr;
+			return Instance && Instance->Montage ? Instance->GetPlayRate() * Instance->Montage->RateScale : 1.0f;
+		}
+
 	protected:
 		virtual bool Owns(const FAnimNotifyEventReference& Reference) const override
 		{
