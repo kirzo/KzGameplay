@@ -183,7 +183,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Look Ahead")
 	EKzCameraLeadSource Source = EKzCameraLeadSource::MovementInput;
 
-	/** Any push counts as a full one: the lead is Max Lead the way the input points, whether the stick is pushed halfway or the pawn sprints. */
+	/** Any push past Dead Angle counts as a full one: the lead is Max Lead the way the input points without its Ignored Axes, whether the stick is pushed halfway, on a diagonal or the pawn sprints. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Look Ahead", meta = (EditCondition = "Source == EKzCameraLeadSource::MovementInput", EditConditionHides))
 	bool bDigitalInput = false;
 
@@ -194,6 +194,10 @@ public:
 	/** Axes of Space the source doesn't lead along. In Camera, X is the depth, Y across the screen and Z up it: with Z ignored, walking into a tilted view or jumping holds the lead. A camera from above leads up the screen without Z. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Look Ahead", meta = (Bitmask, BitmaskEnum = "/Script/KzLib.EKzAxis3D"))
 	int32 IgnoredAxes = static_cast<int32>(EKzAxis3D::X) | static_cast<int32>(EKzAxis3D::Z);
+
+	/** A push this close to the Ignored Axes counts as none and the lead stays, such as a stick held up with a little to the side. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Look Ahead", meta = (EditCondition = "IgnoredAxes != 0", EditConditionHides, ClampMin = "0", ClampMax = "89", Units = "Degrees"))
+	float DeadAngle = 20.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Look Ahead")
 	EKzCameraDeadZoneUnits Units = EKzCameraDeadZoneUnits::Centimeters;

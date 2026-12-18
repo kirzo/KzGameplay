@@ -489,6 +489,7 @@ FKzCameraPose UKzCameraModule_LookAhead::Evaluate_Implementation(const FKzCamera
 
 	// The focus stages run before the aim, so Camera is the view as last seen.
 	const FQuat Frame = Space == EKzCameraSpace::Camera ? Context.LastView.Rotation.Quaternion() : GetSpaceRotation(Context, Space);
+	const double FullSize = Velocity.Size();
 	FVector LocalVelocity = Frame.UnrotateVector(Velocity);
 	for (int32 Axis = 0; Axis < 3; ++Axis)
 	{
@@ -499,8 +500,12 @@ FKzCameraPose UKzCameraModule_LookAhead::Evaluate_Implementation(const FKzCamera
 	}
 	Velocity = Frame.RotateVector(LocalVelocity);
 
-	// Under 1 cm/s, or a hundredth of a direction.
-	const bool bIdle = Velocity.IsNearlyZero(bDigital ? 0.01 : 1.0);
+	// Under 1 cm/s, or a hundredth of a direction; or so little of the push left without the ignored axes that it is within Dead Angle of them.
+	const bool bIdle = Velocity.IsNearlyZero(bDigital ? 0.01 : 1.0) || Velocity.Size() < FullSize * FMath::Sin(FMath::DegreesToRadians(DeadAngle));
+	if (bDigital)
+	{
+		Velocity = Velocity.GetSafeNormal();
+	}
 	IdleTime = bIdle ? IdleTime + Context.DeltaTime : 0.0f;
 
 	if (!bInitialized || Context.bTeleport || MaxLead <= 0.0f)
