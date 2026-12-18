@@ -19,6 +19,7 @@ public class KzGameplayEditor : ModuleRules
 			new string[] {
 				"Core",
 				"KzLib",
+				"KzGraph",
 				"KzAI",
 				"KzLighting",
 				"CoreUObject",
@@ -46,7 +47,9 @@ public class KzGameplayEditor : ModuleRules
 				"MovieScene",
 				"MovieSceneTools",
 				"Sequencer",
-				"SequencerCore"
+				"SequencerCore",
+				"ToolMenus",
+				"SourceControl"
 			});
 	}
 }
