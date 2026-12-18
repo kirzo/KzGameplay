@@ -2,6 +2,11 @@
 
 #include "Facts/KzFactWatcherComponent.h"
 #include "Facts/KzFactSubsystem.h"
+#include "Save/KzSaveComponent.h"
+
+#include "Engine/World.h"
+#include "GameFramework/Actor.h"
+#include "TimerManager.h"
 
 UKzFactWatcherComponent::UKzFactWatcherComponent()
 {
@@ -17,7 +22,9 @@ void UKzFactWatcherComponent::BeginPlay()
 		Facts->OnFactChanged.AddDynamic(this, &ThisClass::HandleFactChanged);
 		Facts->OnFactsReloaded.AddDynamic(this, &ThisClass::Evaluate);
 	}
-	Evaluate();
+
+	// A frame later, every actor that began with it has: what the rules act on is ready, whatever order they began in.
+	GetWorld()->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateUObject(this, &ThisClass::FirstEvaluate));
 }
 
 void UKzFactWatcherComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -27,27 +34,52 @@ void UKzFactWatcherComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		Facts->OnFactChanged.RemoveDynamic(this, &ThisClass::HandleFactChanged);
 		Facts->OnFactsReloaded.RemoveDynamic(this, &ThisClass::Evaluate);
 	}
-	MetAction.Reset();
+	for (FKzFactRule& Rule : Rules)
+	{
+		Rule.MetAction.Reset();
+	}
 
 	Super::EndPlay(EndPlayReason);
 }
 
+void UKzFactWatcherComponent::FirstEvaluate()
+{
+	const UKzSaveComponent* Save = GetOwner()->FindComponentByClass<UKzSaveComponent>();
+	bChecked = true;
+	EvaluateRules(!(bSkipWhenRestored && Save && Save->bHasBeenRestored));
+}
+
 void UKzFactWatcherComponent::Evaluate()
 {
-	const bool bNowMet = FScriptableRequirement::EvaluateRequirement(this, Requirement);
-	if (bNowMet == bMet)
+	if (bChecked)
 	{
-		return;
+		EvaluateRules(true);
 	}
+}
 
-	bMet = bNowMet;
-	if (bMet)
+void UKzFactWatcherComponent::EvaluateRules(bool bRun)
+{
+	for (FKzFactRule& Rule : Rules)
 	{
-		MetAction.Run(this);
-	}
-	else
-	{
-		MetAction.Reset();
+		const bool bNowMet = FScriptableRequirement::EvaluateRequirement(this, Rule.Requirement);
+		if (bNowMet == Rule.bMet)
+		{
+			continue;
+		}
+
+		Rule.bMet = bNowMet;
+		if (!bRun)
+		{
+			continue;
+		}
+		if (bNowMet)
+		{
+			Rule.MetAction.Run(this);
+		}
+		else
+		{
+			Rule.MetAction.Reset();
+		}
 	}
 }
 
