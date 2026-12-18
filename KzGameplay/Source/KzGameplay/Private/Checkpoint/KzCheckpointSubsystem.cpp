@@ -2,6 +2,7 @@
 
 #include "Checkpoint/KzCheckpointSubsystem.h"
 #include "Checkpoint/KzCheckpoint.h"
+#include "Checkpoint/KzCheckpointGraph.h"
 #include "Checkpoint/KzCheckpointSettings.h"
 #include "Cinematics/KzCinematicSubsystem.h"
 #include "Facts/KzFactSubsystem.h"
@@ -26,18 +27,13 @@ DEFINE_LOG_CATEGORY(LogKzCheckpoint);
 
 namespace
 {
-	FString Describe(const AKzCheckpoint* Checkpoint)
-	{
-		return Checkpoint->Label.IsEmpty() ? Checkpoint->GetActorNameOrLabel() : Checkpoint->Label.ToString();
-	}
-
 	void ListCommand(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
 	{
 		const UKzCheckpointSubsystem* Subsystem = UKzCheckpointSubsystem::Get(World);
 		const TArray<AKzCheckpoint*> Checkpoints = UKzCheckpointSubsystem::GetCheckpoints(World);
 		for (int32 Index = 0; Index < Checkpoints.Num(); ++Index)
 		{
-			Ar.Logf(TEXT("%d: %s%s"), Index, *Describe(Checkpoints[Index]),
+			Ar.Logf(TEXT("%d: %s%s"), Index, *Checkpoints[Index]->Describe(),
 				Subsystem && Subsystem->IsCurrentCheckpoint(Checkpoints[Index]) ? TEXT(", current") : TEXT(""));
 		}
 		Ar.Logf(TEXT("%d checkpoints loaded."), Checkpoints.Num());
@@ -54,7 +50,7 @@ namespace
 
 		const FString Name = FString::Join(Args, TEXT(" "));
 		const TArray<AKzCheckpoint*> Checkpoints = UKzCheckpointSubsystem::GetCheckpoints(World);
-		AKzCheckpoint* const* Found = Checkpoints.FindByPredicate([&Name](const AKzCheckpoint* Checkpoint) { return Describe(Checkpoint) == Name; });
+		AKzCheckpoint* const* Found = Checkpoints.FindByPredicate([&Name](const AKzCheckpoint* Checkpoint) { return Checkpoint->Describe() == Name; });
 		if (!Found && Name.IsNumeric() && Checkpoints.IsValidIndex(FCString::Atoi(*Name)))
 		{
 			Found = &Checkpoints[FCString::Atoi(*Name)];
@@ -71,7 +67,7 @@ namespace
 	}
 
 	FAutoConsoleCommandWithWorldArgsAndOutputDevice ListConsoleCommand(TEXT("kz.Checkpoint.List"), TEXT("Lists the checkpoints loaded, with their index."), FConsoleCommandWithWorldArgsAndOutputDeviceDelegate::CreateStatic(&ListCommand));
-	FAutoConsoleCommandWithWorldArgsAndOutputDevice GoConsoleCommand(TEXT("kz.Checkpoint.Go"), TEXT("Starts a new game at a checkpoint loaded, with its Dev Facts. kz.Checkpoint.Go <label|index>"), FConsoleCommandWithWorldArgsAndOutputDeviceDelegate::CreateStatic(&GoCommand));
+	FAutoConsoleCommandWithWorldArgsAndOutputDevice GoConsoleCommand(TEXT("kz.Checkpoint.Go"), TEXT("Starts a new game at a checkpoint loaded, with the Facts of its checkpoint and of those before it. kz.Checkpoint.Go <label|index>"), FConsoleCommandWithWorldArgsAndOutputDeviceDelegate::CreateStatic(&GoCommand));
 }
 
 UKzCheckpointSubsystem* UKzCheckpointSubsystem::Get(const UObject* WorldContextObject)
@@ -115,7 +111,7 @@ FKzCheckpointSaveData UKzCheckpointSubsystem::MakeData(const AKzCheckpoint& Chec
 	Data.ID = Checkpoint.GetCheckpointID();
 	Data.Map = UKzSaveSubsystem::GetMapName(Checkpoint.GetWorld());
 	Data.Transform = Checkpoint.GetActorTransform();
-	Data.Label = Checkpoint.Label;
+	Data.Label = Checkpoint.GetPlaceName();
 	return Data;
 }
 
@@ -146,7 +142,7 @@ void UKzCheckpointSubsystem::SetCurrentCheckpoint(AKzCheckpoint* Checkpoint)
 	if (Checkpoint)
 	{
 		Current = MakeData(*Checkpoint);
-		UE_LOG(LogKzCheckpoint, Log, TEXT("Current checkpoint: %s."), *Describe(Checkpoint));
+		UE_LOG(LogKzCheckpoint, Log, TEXT("Current checkpoint: %s."), *Checkpoint->Describe());
 	}
 }
 
@@ -197,7 +193,7 @@ void UKzCheckpointSubsystem::ContinueGame(const FString& Slot)
 	});
 }
 
-void UKzCheckpointSubsystem::TravelToCheckpoint(AKzCheckpoint* Checkpoint, bool bApplyDevFacts)
+void UKzCheckpointSubsystem::TravelToCheckpoint(AKzCheckpoint* Checkpoint, bool bNewGame)
 {
 	if (!Checkpoint)
 	{
@@ -205,19 +201,25 @@ void UKzCheckpointSubsystem::TravelToCheckpoint(AKzCheckpoint* Checkpoint, bool 
 	}
 
 	const FKzCheckpointSaveData Target = MakeData(*Checkpoint);
-	const TWeakObjectPtr<const UKzFactPreset> DevFacts = bApplyDevFacts ? Checkpoint->DevFacts.Get() : nullptr;
-	Restart(FString::Printf(TEXT("Travel to %s"), *Describe(Checkpoint)), [this, Target, bApplyDevFacts, DevFacts](TFunction<void(bool)> Done)
+	FKzFactSet StoryFacts;
+	StoryFacts.Mode = EKzFactSetMode::Raise;
+	if (const UKzCheckpointGraph* Graph = bNewGame ? UKzCheckpointGraph::Get() : nullptr)
 	{
-		if (bApplyDevFacts)
+		Graph->GatherFacts(Target.ID, true, StoryFacts.Facts);
+	}
+
+	Restart(FString::Printf(TEXT("Travel to %s"), *Checkpoint->Describe()), [this, Target, bNewGame, StoryFacts](TFunction<void(bool)> Done)
+	{
+		if (bNewGame)
 		{
 			UWorld* World = GetGameInstance()->GetWorld();
 			if (UKzSaveSubsystem* Save = UKzSaveSubsystem::Get(World))
 			{
 				Save->NewGame();
 			}
-			if (UKzFactSubsystem* Facts = UKzFactSubsystem::Get(World); Facts && DevFacts.IsValid())
+			if (UKzFactSubsystem* Facts = UKzFactSubsystem::Get(World))
 			{
-				Facts->ApplyFactPreset(DevFacts.Get(), this);
+				Facts->ApplyFactSet(StoryFacts, this);
 			}
 		}
 		Current = Target;

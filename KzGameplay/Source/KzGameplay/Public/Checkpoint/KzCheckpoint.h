@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Checkpoint/KzCheckpointGraph.h"
 #include "GameFramework/Actor.h"
 #include "ScriptableConditions/ScriptableRequirement.h"
 #include "ScriptableTasks/ScriptableAction.h"
@@ -12,17 +13,17 @@ class APawn;
 class UArrowComponent;
 class UBillboardComponent;
 class UCapsuleComponent;
-class UKzFactPreset;
 class UKzSaveComponent;
 class UKzSensorComponent;
 struct FKzOverlapResult;
 
 /**
- * Where the player respawns: a character's capsule that settles on the ground as it is moved in the editor. It activates when the
- * player enters its sensor, tagged Sensor.Checkpoint, or with Activate: it becomes the current checkpoint, autosaves with its Label
- * and runs Activation Action. Restart From Checkpoint brings the player back here and runs Respawn Action, both with the player's
- * pawn as Player. It isn't a Player Start, so the GameMode doesn't pick it for a new game: its Choose Player Start asks the Kz
- * Checkpoint Subsystem.
+ * Where the player respawns: a character's capsule that settles on the ground as it is moved in the editor. It is one checkpoint of
+ * the game's Checkpoint Graph, which has its name, order and Facts; the actor has what needs the level. It activates when the player
+ * enters its sensor, tagged Sensor.Checkpoint, or with Activate: it raises the Facts of its checkpoint, becomes the current one,
+ * autosaves with its name and runs Activation Action. Restart From Checkpoint brings the player back here and runs Respawn Action,
+ * both with the player's pawn as Player. It isn't a Player Start, so the GameMode doesn't pick it for a new game: its Choose Player
+ * Start asks the Kz Checkpoint Subsystem.
  */
 UCLASS(HideCategories = (Input, Physics, Collision, LOD, Cooking, Replication, HLOD, Rendering))
 class KZGAMEPLAY_API AKzCheckpoint : public AActor
@@ -32,9 +33,9 @@ class KZGAMEPLAY_API AKzCheckpoint : public AActor
 public:
 	AKzCheckpoint();
 
-	/** The place's name, such as "Old Bridge": the saves made here take it as their label. */
+	/** Which checkpoint of the Checkpoint Graph of Project Settings -> Kz Checkpoints it is. One actor each. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Checkpoint")
-	FText Label;
+	FKzCheckpointNodeRef Checkpoint;
 
 	/** When it can activate, such as with no encounter going on. While it isn't met, the player inside activates it as soon as it is. */
 	UPROPERTY(EditAnywhere, Category = "Checkpoint")
@@ -60,10 +61,6 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Checkpoint")
 	FScriptableAction RespawnAction;
 
-	/** The story state of a development jump here: kz.Checkpoint.Go starts a new game with these facts. */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Checkpoint")
-	TObjectPtr<UKzFactPreset> DevFacts;
-
 	/** Moved in the editor, it settles on the ground under it. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Checkpoint")
 	bool bSnapToGround = true;
@@ -75,8 +72,18 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Checkpoint")
 	bool HasActivated() const { return bActivated; }
 
-	/** Stays the same between sessions. */
-	FGuid GetCheckpointID() const;
+	/** Its node in the Checkpoint Graph, which saves keep. */
+	FGuid GetCheckpointID() const { return Checkpoint.ID; }
+
+	/** Its node, null without one or when the graph doesn't have it. */
+	const FKzCheckpointNode* GetNode() const;
+
+	/** The name the saves made here take. */
+	UFUNCTION(BlueprintPure, Category = "Checkpoint")
+	FText GetPlaceName() const;
+
+	/** Its node's Label, or its own name without one: for logs and console commands. */
+	FString Describe() const;
 
 	void RunRespawnAction(APawn* Player);
 
@@ -90,6 +97,16 @@ public:
 
 #if WITH_EDITOR
 	virtual void PostEditMove(bool bFinished) override;
+
+	/** Its checkpoint, its map and its actor id, which the Checkpoint Graph's editor finds it by without loading the map. */
+	virtual void GetAssetRegistryTags(FAssetRegistryTagsContext Context) const override;
+
+	/** Map Check: without a checkpoint, with one the graph doesn't have, or with the same one as another actor. */
+	virtual void CheckForErrors() override;
+
+	static const FName CheckpointTag;
+	static const FName MapTag;
+	static const FName ActorTag;
 #endif
 
 protected:

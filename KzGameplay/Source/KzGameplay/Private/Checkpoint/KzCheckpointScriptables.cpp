@@ -26,7 +26,7 @@ void UScriptableTask_TravelToCheckpoint::BeginTask()
 {
 	if (UKzCheckpointSubsystem* Checkpoints = UKzCheckpointSubsystem::Get(this))
 	{
-		Checkpoints->TravelToCheckpoint(Checkpoint, bApplyDevFacts);
+		Checkpoints->TravelToCheckpoint(Checkpoint, bNewGame);
 	}
 	Finish();
 }
@@ -55,7 +55,7 @@ FText UScriptableTask_TravelToCheckpoint::GetDisplayTitle() const
 	{
 		Name = Checkpoint ? Checkpoint->GetActorLabel() : TEXT("None");
 	}
-	return FText::Format(bApplyDevFacts ? INVTEXT("Travel To Checkpoint {0} (Dev Facts)") : INVTEXT("Travel To Checkpoint {0}"), FText::FromString(Name));
+	return FText::Format(bNewGame ? INVTEXT("Travel To Checkpoint {0} (New Game)") : INVTEXT("Travel To Checkpoint {0}"), FText::FromString(Name));
 }
 
 FText UScriptableCondition_IsCurrentCheckpoint::GetDisplayTitle() const

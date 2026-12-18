@@ -80,9 +80,12 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Checkpoint")
 	void ContinueGame(const FString& Slot);
 
-	/** Takes the player to Checkpoint, which becomes the current one, keeping the game. With Apply Dev Facts, a development jump: a new game with the checkpoint's Dev Facts. */
+	/**
+	 * Takes the player to Checkpoint, which becomes the current one, keeping the game. With New Game, a development jump: a new game with
+	 * the Facts of its checkpoint and of every checkpoint before it in the Checkpoint Graph.
+	 */
 	UFUNCTION(BlueprintCallable, Category = "Checkpoint")
-	void TravelToCheckpoint(AKzCheckpoint* Checkpoint, bool bApplyDevFacts = false);
+	void TravelToCheckpoint(AKzCheckpoint* Checkpoint, bool bNewGame = false);
 
 	UFUNCTION(BlueprintPure, Category = "Checkpoint")
 	bool IsRestarting() const { return Step != EStep::None; }

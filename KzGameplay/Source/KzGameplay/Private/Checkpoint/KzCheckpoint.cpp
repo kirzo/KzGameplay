@@ -2,6 +2,7 @@
 
 #include "Checkpoint/KzCheckpoint.h"
 #include "Checkpoint/KzCheckpointSubsystem.h"
+#include "Facts/KzFactSubsystem.h"
 #include "Save/KzSaveComponent.h"
 #include "Save/KzSaveSubsystem.h"
 #include "Sensors/KzSensorComponent.h"
@@ -15,10 +16,19 @@
 #include "Components/CapsuleComponent.h"
 #include "Engine/CollisionProfile.h"
 #include "Engine/Texture2D.h"
+#include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
 #include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
+
+#if WITH_EDITOR
+#include "Logging/MessageLog.h"
+#include "Misc/UObjectToken.h"
+#include "UObject/AssetRegistryTagsContext.h"
+#endif
+
+#define LOCTEXT_NAMESPACE "KzCheckpoint"
 
 namespace
 {
@@ -79,9 +89,28 @@ AKzCheckpoint::AKzCheckpoint()
 #endif
 }
 
-FGuid AKzCheckpoint::GetCheckpointID() const
+#if WITH_EDITOR
+const FName AKzCheckpoint::CheckpointTag(TEXT("KzCheckpoint"));
+const FName AKzCheckpoint::MapTag(TEXT("KzCheckpointMap"));
+const FName AKzCheckpoint::ActorTag(TEXT("KzCheckpointActor"));
+#endif
+
+const FKzCheckpointNode* AKzCheckpoint::GetNode() const
 {
-	return SaveComponent->GetSaveID();
+	const UKzCheckpointGraph* Graph = UKzCheckpointGraph::Get();
+	return Graph ? Graph->FindCheckpoint(Checkpoint.ID) : nullptr;
+}
+
+FText AKzCheckpoint::GetPlaceName() const
+{
+	const FKzCheckpointNode* Node = GetNode();
+	return Node ? Node->GetPlaceName() : FText::FromString(GetActorNameOrLabel());
+}
+
+FString AKzCheckpoint::Describe() const
+{
+	const FKzCheckpointNode* Node = GetNode();
+	return Node && !Node->Label.IsEmpty() ? Node->Label : GetActorNameOrLabel();
 }
 
 bool AKzCheckpoint::Activate()
@@ -103,7 +132,15 @@ bool AKzCheckpoint::TryActivate(APawn* Player)
 		return false;
 	}
 
-	// Before the autosave, which keeps it.
+	// Before the autosave, which keeps them.
+	const UKzCheckpointGraph* Graph = UKzCheckpointGraph::Get();
+	if (UKzFactSubsystem* Facts = Graph ? UKzFactSubsystem::Get(this) : nullptr)
+	{
+		FKzFactSet Set;
+		Set.Mode = EKzFactSetMode::Raise;
+		Graph->GatherFacts(Checkpoint.ID, false, Set.Facts);
+		Facts->ApplyFactSet(Set, this);
+	}
 	bActivated = true;
 	GetWorldTimerManager().ClearTimer(RetryTimer);
 	if (bOnce)
@@ -117,7 +154,7 @@ bool AKzCheckpoint::TryActivate(APawn* Player)
 	}
 	if (UKzSaveSubsystem* Save = bSave ? UKzSaveSubsystem::Get(this) : nullptr)
 	{
-		Save->Autosave(Label);
+		Save->Autosave(GetPlaceName());
 	}
 	ActivationAction.Run(this, Context);
 	return true;
@@ -209,4 +246,50 @@ void AKzCheckpoint::PostEditMove(bool bFinished)
 
 	Super::PostEditMove(bFinished);
 }
+
+void AKzCheckpoint::GetAssetRegistryTags(FAssetRegistryTagsContext Context) const
+{
+	Super::GetAssetRegistryTags(Context);
+
+	if (Checkpoint.ID.IsValid())
+	{
+		const UWorld* World = GetTypedOuter<UWorld>();
+		Context.AddTag(FAssetRegistryTag(CheckpointTag, Checkpoint.ID.ToString(), FAssetRegistryTag::TT_Hidden));
+		Context.AddTag(FAssetRegistryTag(MapTag, World ? World->GetPackage()->GetName() : FString(), FAssetRegistryTag::TT_Hidden));
+		Context.AddTag(FAssetRegistryTag(ActorTag, GetActorGuid().ToString(), FAssetRegistryTag::TT_Hidden));
+	}
+}
+
+void AKzCheckpoint::CheckForErrors()
+{
+	Super::CheckForErrors();
+
+	FText Problem;
+	if (!Checkpoint.ID.IsValid())
+	{
+		Problem = LOCTEXT("NoCheckpoint", "has no checkpoint: pick its node in Checkpoint.");
+	}
+	else if (!GetNode())
+	{
+		Problem = LOCTEXT("MissingCheckpoint", "has a checkpoint the Checkpoint Graph doesn't have, or no graph is set in Project Settings -> Kz Checkpoints.");
+	}
+	else
+	{
+		for (TActorIterator<AKzCheckpoint> It(GetWorld()); It; ++It)
+		{
+			if (*It != this && It->Checkpoint.ID == Checkpoint.ID)
+			{
+				Problem = FText::Format(LOCTEXT("SameCheckpoint", "is the same checkpoint as {0}: one actor each."), FText::FromString(It->GetActorNameOrLabel()));
+				break;
+			}
+		}
+	}
+
+	if (!Problem.IsEmpty())
+	{
+		FMessageLog(TEXT("MapCheck")).Error()->AddToken(FUObjectToken::Create(this))->AddToken(FTextToken::Create(Problem));
+	}
+}
 #endif
+
+#undef LOCTEXT_NAMESPACE

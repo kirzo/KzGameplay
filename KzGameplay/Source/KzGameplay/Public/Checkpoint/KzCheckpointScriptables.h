@@ -42,7 +42,7 @@ protected:
 	virtual void BeginTask() override;
 };
 
-/** Takes the player to a checkpoint, keeping the game; with Apply Dev Facts, a new game with its Dev Facts. */
+/** Takes the player to a checkpoint, keeping the game; with New Game, a new game with the Facts of its checkpoint and of those before it. */
 UCLASS(DisplayName = "Travel To Checkpoint", meta = (TaskCategory = "Gameplay|Checkpoint"))
 class KZGAMEPLAY_API UScriptableTask_TravelToCheckpoint : public UScriptableTask
 {
@@ -53,7 +53,7 @@ public:
 	TObjectPtr<AKzCheckpoint> Checkpoint;
 
 	UPROPERTY(EditAnywhere, Category = "Checkpoint")
-	bool bApplyDevFacts = false;
+	bool bNewGame = false;
 
 	virtual bool IsStoppable() const override { return false; }
 
