@@ -8,6 +8,7 @@
 #include "KzItemFragment_Defense.generated.h"
 
 class UKzDefenseGraph;
+class UPhysicalMaterial;
 
 /**
  * An item its holder defends with, such as a shield: how it stops hits is its graph, which the project's defense graph asks at its Item Defense
@@ -22,6 +23,10 @@ class KZGAMEPLAY_API UKzItemFragment_Defense : public UKzItemFragment
 public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Defense")
 	TSoftObjectPtr<UKzDefenseGraph> Graph;
+
+	/** What a blow the item stops lands on, as its defense cue's surface: wood for a wooden shield. None sends the cue without one. */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Defense")
+	TObjectPtr<UPhysicalMaterial> PhysicalMaterial;
 
 	virtual void GetRequiredFragments(TArray<TSubclassOf<UKzItemFragment>>& OutRequired) const override;
 	virtual void GetEquippedTags(FGameplayTagContainer& OutTags) const override;

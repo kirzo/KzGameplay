@@ -16,6 +16,8 @@
 #include "GameFramework/PawnMovementComponent.h"
 #include "GameplayEffect.h"
 #include "Items/KzItemDefinition.h"
+#include "Items/Fragments/KzItemFragment_Defense.h"
+#include "PhysicalMaterials/PhysicalMaterial.h"
 #include "TimerManager.h"
 
 namespace
@@ -124,7 +126,12 @@ namespace
 			return;
 		}
 
+		// The surface is what stopped the blow: the item's material, or without an item the one the hit found
+		const UKzItemDefinition* Item = Hit.Defense.Item;
+		const UKzItemFragment_Defense* ItemDefense = Item ? Item->FindFragmentByClass<UKzItemFragment_Defense>() : nullptr;
+
 		FGameplayCueParameters Parameters;
+		Parameters.PhysicalMaterial = Item ? (ItemDefense ? ItemDefense->PhysicalMaterial.Get() : nullptr) : Hit.Hit.PhysMaterial.Get();
 		Parameters.Location = Hit.Hit.ImpactPoint;
 		Parameters.Normal = Hit.Hit.ImpactNormal;
 		Parameters.TargetAttachComponent = Hit.Defense.Component.Get();
