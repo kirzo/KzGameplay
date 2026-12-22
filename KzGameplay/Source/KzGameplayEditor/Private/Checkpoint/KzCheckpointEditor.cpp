@@ -246,12 +246,13 @@ namespace
 	{
 		FToolMenuOwnerScoped Owner(OwnerName);
 		UToolMenu* Menu = UToolMenus::Get()->ExtendMenu(ToolbarName);
-		FToolMenuSection& Section = Menu->FindOrAddSection(TEXT("KzCheckpoints"));
+		FToolMenuSection& Section = Menu->FindOrAddSection(TEXT("Kz"));
 
 		FToolMenuEntry& Button = Section.AddEntry(FToolMenuEntry::InitToolBarButton(TEXT("KzCheckpointGraph"), FUIAction(FExecuteAction::CreateLambda([]() { KzCheckpointEditor::OpenGraph(FGuid()); })),
 			LOCTEXT("Checkpoints", "Checkpoints"), LOCTEXT("CheckpointsTooltip", "Opens the game's Checkpoint Graph."),
 			FSlateIcon(TEXT("KzGameplayEditorStyle"), TEXT("ClassIcon.KzCheckpointGraph"))));
 		Button.StyleNameOverride = "CalloutToolbar";
+		Button.ToolBarData.LabelOverride = FText::GetEmpty();
 
 		FToolMenuEntry& Options = Section.AddEntry(FToolMenuEntry::InitComboButton(TEXT("KzCheckpointGraphOptions"), FUIAction(),
 			FOnGetContent::CreateStatic(&MakeGraphMenu), LOCTEXT("CheckpointsOptions", "Checkpoint Graph"),
@@ -311,7 +312,7 @@ void KzCheckpointEditor::OpenGraph(const FGuid& NodeID)
 	}
 	else
 	{
-		Notify(LOCTEXT("NoGraph", "Pick the game's Checkpoint Graph in the menu next to the Checkpoints button of the toolbar."));
+		Notify(LOCTEXT("NoGraph", "Pick the game's Checkpoint Graph in the menu next to its button in the toolbar."));
 	}
 }
 
