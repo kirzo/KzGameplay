@@ -38,14 +38,26 @@ EDataValidationResult UKzInputTrigger_YieldToInteraction::IsDataValid(FDataValid
 }
 #endif
 
+bool UKzInputTrigger_YieldToInteraction::IsPressForInteraction(const UEnhancedPlayerInput* PlayerInput, bool bEvenBlocked)
+{
+	const APlayerController* Controller = PlayerInput ? Cast<APlayerController>(PlayerInput->GetOuter()) : nullptr;
+	const UKzInteractorComponent* Interactor = Controller ? UKzSystemLibrary::FindComponentInActorOrController<UKzInteractorComponent>(Controller->GetPawn()) : nullptr;
+	return Interactor && (Interactor->IsInteractingContinuously() || (Interactor->GetCurrentFocus() && (bEvenBlocked || Interactor->IsFocusAvailable())));
+}
+
 ETriggerState UKzInputTrigger_YieldToInteraction::UpdateState_Implementation(const UEnhancedPlayerInput* PlayerInput, FInputActionValue ModifiedValue, float DeltaTime)
 {
 	const bool bActuated = IsActuated(ModifiedValue);
 	if (bActuated && !IsActuated(LastValue))
 	{
-		const APlayerController* Controller = PlayerInput ? Cast<APlayerController>(PlayerInput->GetOuter()) : nullptr;
-		const UKzInteractorComponent* Interactor = Controller ? UKzSystemLibrary::FindComponentInActorOrController<UKzInteractorComponent>(Controller->GetPawn()) : nullptr;
-		bPressYielded = Interactor && (Interactor->GetCurrentFocus() || Interactor->IsInteractingContinuously());
+		bPressYielded = IsPressForInteraction(PlayerInput, bYieldWhenBlocked);
 	}
 	return bActuated && !bPressYielded ? ETriggerState::Triggered : ETriggerState::None;
+}
+
+void UKzInputTrigger_YieldToInteraction::ReceiveTriggerReinstanced_Implementation(const UInputTrigger* OldTrigger)
+{
+	// Mappings rebuilt mid-press, as by a profile the interaction pushes: the press is still not ours
+	Super::ReceiveTriggerReinstanced_Implementation(OldTrigger);
+	bPressYielded = CastChecked<UKzInputTrigger_YieldToInteraction>(OldTrigger)->bPressYielded;
 }
