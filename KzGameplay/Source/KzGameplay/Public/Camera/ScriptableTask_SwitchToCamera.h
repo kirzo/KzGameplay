@@ -9,7 +9,8 @@
 
 /**
  * Task that shows a camera through the camera director, blending from the current view, such as an arena's camera.
- * A camera with a camera rig becomes the gameplay camera; one without is a fixed shot.
+ * A camera with a camera rig becomes the gameplay camera; one without is a fixed shot. With Revert On Reset it is held until then, over
+ * the camera zones around it.
  */
 UCLASS(DisplayName = "Switch To Camera", meta = (TaskCategory = "Gameplay|Camera"))
 class KZGAMEPLAY_API UScriptableTask_SwitchToCamera : public UScriptableTask
@@ -25,9 +26,13 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Camera")
 	FViewTargetTransitionParams Blend;
 
-	/** If true, calling Reset() on this task goes back to the gameplay camera there was, unless the view already left this camera. */
+	/** If true, the camera stays until Reset() is called on this task: then the view goes to the camera of the zone the player is in, or else the latest one. */
 	UPROPERTY(EditAnywhere, Category = "Camera")
 	bool bRevertOnReset = false;
+
+	/** Against the camera zones and the other cameras held. A zone takes the view only with a higher one; between two held, the highest wins, then the latest. */
+	UPROPERTY(EditAnywhere, Category = "Camera", meta = (EditCondition = "bRevertOnReset", EditConditionHides))
+	int32 Priority = 0;
 
 	virtual bool IsStoppable() const override { return false; }
 
@@ -36,9 +41,6 @@ protected:
 	virtual void ResetTask() override;
 
 private:
-	bool bSwitched = false;
-	TWeakObjectPtr<AActor> PreviousGameplayCamera;
-
 #if WITH_EDITOR
 	virtual FText GetDisplayTitle() const override;
 #endif

@@ -203,7 +203,7 @@ The `KzAI` module drives pawns through the same input, abilities and combos as p
 - **`UKzCameraRigComponent`**: drives the camera under it with **camera modules** (`UKzCameraModule`) run by stage: *Dead Zone*, *Look Ahead*, *Limits*, *Lag*, *Spline Offset*, *Follow*, *Arm*, *Pan*, *Position Offset*, *Look At*, *Rotation Limit*, *Rotation Offset*, *Field Of View* and *Depth Of Field*. A spline follower in Driven mode on the actor hangs the camera from a spline. It runs in the editor as a preview.
 - **`UKzCameraProfile`** (data asset): a preset of modules that a rig or a layer takes under its own.
 - **Layers**: **`AKzCameraVolume`** (blending in space or in time), **`AKzCameraMarker`** (crossing a point of the spline) and Blueprint (`PushLayer` / `PopLayer`) add modules on top; a module replaces the one of its kind below it.
-- **`UKzCameraDirector`**: chooses the camera the first local player sees and keeps rigs awake only while in view. **`AKzCameraZone`** picks the camera for whoever is inside, and the *Switch To Camera* task shows any camera with a blend. In the editor it previews through a KzLib Stand-In.
+- **`UKzCameraDirector`**: chooses the camera the first local player sees and keeps rigs awake only while in view. **`AKzCameraZone`** picks the camera for whoever is inside, and the *Switch To Camera* task shows any camera with a blend, or holds it over the zones, by priority, until it is reverted. In the editor it previews through a KzLib Stand-In.
 - **`AKzCameraLimit`**: a shape that keeps the focus of rigs with a *Limits* module out (`Block`) or in (`Confine`).
 - **Shared view**: with several local players on one screen and no split screen, the others see the first player's camera.
 

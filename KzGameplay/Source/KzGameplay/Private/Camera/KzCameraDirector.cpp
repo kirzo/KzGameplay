@@ -77,12 +77,11 @@ FString UKzCameraDirector::Describe(const UObject* Object)
 		}
 	}
 
-	if (const UActorComponent* Component = Cast<UActorComponent>(Object))
-	{
-		Object = Component->GetOwner();
-	}
-
 	const AActor* Actor = Cast<AActor>(Object);
+	if (!Actor && Object)
+	{
+		Actor = Object->GetTypedOuter<AActor>();
+	}
 	return Actor ? Actor->GetActorNameOrLabel() : GetNameSafe(Object);
 }
 
@@ -102,12 +101,121 @@ void UKzCameraDirector::RecordEvent(const UObject* Subject, const FString& Text)
 
 void UKzCameraDirector::SwitchTo(AActor* Camera, const FViewTargetTransitionParams& Blend, const UObject* Instigator)
 {
-	Show(Camera, Blend, Instigator ? Describe(Instigator) : FString(TEXT("C++")));
+	if (!Camera) return;
+
+	const FString Reason = Instigator ? Describe(Instigator) : FString(TEXT("C++"));
+	if (!Camera->FindComponentByClass<UKzCameraRigComponent>())
+	{
+		Show(Camera, Blend, Reason);
+		return;
+	}
+
+	SetBaseCamera(Camera, Reason);
+	if (!GetWinningHold())
+	{
+		ShowGameplay(Camera, Blend, Reason);
+	}
+	else if (!IsShowingGameplay())
+	{
+		// It would have ended the other shot: the camera held is the one to go to.
+		ReturnToGameplay(Blend, Instigator);
+	}
 }
 
 void UKzCameraDirector::ReturnToGameplay(const FViewTargetTransitionParams& Blend, const UObject* Instigator)
 {
-	Show(GameplayCamera.Get(), Blend, FString::Printf(TEXT("back to gameplay, by %s"), Instigator ? *Describe(Instigator) : TEXT("C++")));
+	ShowGameplay(GameplayCamera.Get(), Blend, FString::Printf(TEXT("back to gameplay, by %s"), Instigator ? *Describe(Instigator) : TEXT("C++")));
+}
+
+FString UKzCameraDirector::FHeldCamera::Describe() const
+{
+	return FString::Printf(TEXT("held by %s, priority %d"), *UKzCameraDirector::Describe(Source.Get()), Priority);
+}
+
+const UKzCameraDirector::FHeldCamera* UKzCameraDirector::GetWinningHold() const
+{
+	if (HeldCameras.IsEmpty()) return nullptr;
+
+	const FHeldCamera& Held = HeldCameras.Top();
+	const AKzCameraZone* Zone = CurrentZone.Get();
+	return Zone && Zone->Camera && Zone->Priority > Held.Priority ? nullptr : &Held;
+}
+
+TArray<FString> UKzCameraDirector::DescribeHeldCameras() const
+{
+	const FHeldCamera* Winner = GetWinningHold();
+	TArray<FString> Result;
+	HeldCameras.ForEachSorted([&Result, Winner](const FHeldCamera& Held, const TObjectKey<UObject>&, int32)
+	{
+		Result.Add(FString::Printf(TEXT("%s, %s%s"), *UKzCameraDirector::Describe(Held.Camera.Get()), *Held.Describe(), &Held == Winner ? TEXT("") : TEXT(", waiting")));
+	});
+	return Result;
+}
+
+void UKzCameraDirector::HoldCamera(UObject* Source, AActor* Camera, const FViewTargetTransitionParams& Blend, int32 Priority)
+{
+	if (!Source || !Camera) return;
+
+	const FHeldCamera Held{ Source, Camera, Blend, Priority };
+	HeldCameras.Push(Held, Source, Priority);
+
+	const FHeldCamera* Winner = GetWinningHold();
+	if (!Winner || Winner->Source != Held.Source)
+	{
+		RecordEvent(this, FString::Printf(TEXT("%s waits (%s)"), *Describe(Camera), *Held.Describe()));
+	}
+	UpdateGameplayCamera(Blend, Describe(Source));
+}
+
+void UKzCameraDirector::ReleaseCamera(UObject* Source, const FViewTargetTransitionParams& Blend)
+{
+	if (Source && HeldCameras.Remove(Source) > 0)
+	{
+		UpdateGameplayCamera(Blend, FString::Printf(TEXT("released by %s"), *Describe(Source)));
+	}
+}
+
+void UKzCameraDirector::SetBaseCamera(AActor* Camera, const FString& Reason)
+{
+	BaseCamera = Camera;
+	if (const FHeldCamera* Held = GetWinningHold())
+	{
+		RecordEvent(this, FString::Printf(TEXT("%s waits under %s (%s)"), *Describe(Camera), *Describe(Held->Camera.Get()), *Reason));
+	}
+}
+
+void UKzCameraDirector::UpdateGameplayCamera(const FViewTargetTransitionParams& Blend, const FString& Reason)
+{
+	const FHeldCamera* Held = GetWinningHold();
+	AActor* Camera = Held ? Held->Camera.Get() : BaseCamera.Get();
+	if (!Camera || Camera == GameplayCamera.Get()) return;
+
+	const FViewTargetTransitionParams CameraBlend = Held ? Held->Blend : Blend;
+	const FString CameraReason = Held ? Held->Describe() : Reason;
+
+	if (!GameplayCamera.IsValid() || IsShowingGameplay())
+	{
+		ShowGameplay(Camera, CameraBlend, CameraReason);
+		return;
+	}
+
+	// A cutscene or a fixed shot is in view: returning to gameplay will go to this camera.
+	if (!InterruptedCamera.IsValid())
+	{
+		InterruptedCamera = GameplayCamera;
+	}
+	InterruptedBlend = CameraBlend;
+	GameplayCamera = Camera;
+	RecordEvent(this, FString::Printf(TEXT("During another shot: back to gameplay goes to %s (%s)"), *Describe(Camera), *CameraReason));
+}
+
+void UKzCameraDirector::ShowGameplay(AActor* Camera, const FViewTargetTransitionParams& Blend, const FString& Reason, bool bPlayerJumped)
+{
+	if (!Camera) return;
+
+	GameplayCamera = Camera;
+	InterruptedCamera.Reset();
+	Show(Camera, Blend, Reason, bPlayerJumped);
 }
 
 void UKzCameraDirector::Show(AActor* Camera, const FViewTargetTransitionParams& Blend, const FString& Reason, bool bPlayerJumped)
@@ -126,7 +234,6 @@ void UKzCameraDirector::Show(AActor* Camera, const FViewTargetTransitionParams& 
 	// Awake and in place before the blend reads its view.
 	if (UKzCameraRigComponent* Rig = Camera->FindComponentByClass<UKzCameraRigComponent>())
 	{
-		GameplayCamera = Camera;
 		if (ShownRig == Rig)
 		{
 			ShownRig = nullptr;
@@ -158,14 +265,12 @@ void UKzCameraDirector::SelectCamera()
 	const AKzCameraZone* Zone = FindZone(this, Location);
 	CurrentZone = Zone;
 
-	if (Zone && Zone->Camera)
-	{
-		Show(Zone->Camera, FViewTargetTransitionParams(), FString::Printf(TEXT("the player is in %s"), *Describe(Zone)), true);
-	}
-	else
-	{
-		Show(FindNearestCamera(this, Location), FViewTargetTransitionParams(), TEXT("nearest to the player, in no zone"), true);
-	}
+	const bool bZoneCamera = Zone && Zone->Camera;
+	const FString Reason = bZoneCamera ? FString::Printf(TEXT("the player is in %s"), *Describe(Zone)) : FString(TEXT("nearest to the player, in no zone"));
+	SetBaseCamera(bZoneCamera ? Zone->Camera.Get() : FindNearestCamera(this, Location), Reason);
+
+	const FHeldCamera* Held = GetWinningHold();
+	ShowGameplay(Held ? Held->Camera.Get() : BaseCamera.Get(), FViewTargetTransitionParams(), Held ? Held->Describe() : Reason, true);
 }
 
 void UKzCameraDirector::Tick(float DeltaTime)
@@ -194,6 +299,18 @@ void UKzCameraDirector::Tick(float DeltaTime)
 	const bool bNewPlayer = Player != LastPlayer.Get();
 	const bool bJumped = bNewPlayer || (TeleportDistance > 0.0f && FVector::DistSquared(Location, LastPlayerLocation) > FMath::Square(TeleportDistance));
 
+	// Cameras held by something that went away without releasing them, or that went away themselves.
+	FViewTargetTransitionParams LostBlend;
+	const bool bLostHold = HeldCameras.RemoveAll([&LostBlend](const FHeldCamera& Held)
+	{
+		const bool bLost = !Held.Source.IsValid() || !Held.Camera.IsValid();
+		if (bLost)
+		{
+			LostBlend = Held.Blend;
+		}
+		return bLost;
+	}) > 0;
+
 	if (bJumped)
 	{
 		// Play start, a respawn or a teleport: cut to the camera for where the player is now.
@@ -206,30 +323,36 @@ void UKzCameraDirector::Tick(float DeltaTime)
 	}
 	else
 	{
-		// Entering a zone switches to its camera; leaving every zone keeps the current one. In game, the zone is where the middle of the
-		// players the camera in view follows is, so the group changes camera together.
+		if (bLostHold)
+		{
+			UpdateGameplayCamera(LostBlend, TEXT("whoever held the other is gone"));
+		}
+
+		// Entering a zone switches to its camera, unless another is held over it; leaving every zone keeps the current one. In game, the zone
+		// is where the middle of the players the camera in view follows is, so the group changes camera together.
 		const UKzCameraRigComponent* Rig = bGame && GameplayCamera.IsValid() ? GameplayCamera->FindComponentByClass<UKzCameraRigComponent>() : nullptr;
 		const AKzCameraZone* Zone = FindZone(this, Rig && Rig->IsAwake() && Rig->bTargetPlayerPawn ? Rig->GetTargetLocation() : Location);
-		if (Zone && Zone != CurrentZone.Get() && Zone->Camera && Zone->Camera != GameplayCamera.Get())
+		if (Zone != CurrentZone.Get())
 		{
-			if (!CameraManager || IsShowingGameplay(CameraManager))
+			CurrentZone = Zone;
+			if (Zone && Zone->Camera)
 			{
-				SwitchTo(Zone->Camera, Zone->Blend, Zone);
+				SetBaseCamera(Zone->Camera, Describe(Zone));
 			}
-			else
-			{
-				// A cutscene or a fixed shot is in view: returning to gameplay will go to the zone's camera.
-				GameplayCamera = Zone->Camera.Get();
-				RecordEvent(this, FString::Printf(TEXT("Entered %s during another shot: back to gameplay goes to %s"), *Describe(Zone), *Describe(Zone->Camera)));
-			}
+			UpdateGameplayCamera(Zone ? Zone->Blend : FViewTargetTransitionParams(), Describe(Zone));
 		}
-		CurrentZone = Zone;
 		LastPlayerLocation = Location;
 	}
 
 	if (CameraManager)
 	{
 		UpdateRigs(CameraManager);
+
+		// A sequence went back to the camera there was when it began: on to the one that took its place since.
+		if (InterruptedCamera.IsValid() && InterruptedCamera != GameplayCamera && CameraManager->GetViewTarget() == InterruptedCamera.Get())
+		{
+			ShowGameplay(GameplayCamera.Get(), InterruptedBlend, TEXT("changed during another shot"));
+		}
 	}
 	else
 	{
@@ -285,10 +408,10 @@ bool UKzCameraDirector::IsShowing(const AActor* Camera) const
 	return Camera && CameraManager && (CameraManager->GetViewTarget() == Camera || CameraManager->PendingViewTarget.Target == Camera);
 }
 
-bool UKzCameraDirector::IsShowingGameplay(const APlayerCameraManager* CameraManager) const
+bool UKzCameraDirector::IsShowingGameplay() const
 {
-	const AActor* Gameplay = GameplayCamera.Get();
-	return Gameplay && (CameraManager->GetViewTarget() == Gameplay || CameraManager->PendingViewTarget.Target == Gameplay);
+	// In the editor there is no player, and nothing but gameplay is ever shown.
+	return !GetPlayerController() || IsShowing(GameplayCamera.Get());
 }
 
 void UKzCameraDirector::UpdateRigs(const APlayerCameraManager* CameraManager) const

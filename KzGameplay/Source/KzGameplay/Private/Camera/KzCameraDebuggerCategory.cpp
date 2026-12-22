@@ -79,6 +79,16 @@ namespace
 		const AKzCameraZone* Zone = Director->GetCurrentZone();
 		CanvasContext.Printf(TEXT("{green}Gameplay camera {white}%s   {green}Zone {white}%s"), *Describe(Director->GetGameplayCamera()), Zone ? *Describe(Zone) : TEXT("none"));
 
+		const TArray<FString> HeldCameras = Director->DescribeHeldCameras();
+		for (const FString& Held : HeldCameras)
+		{
+			CanvasContext.Printf(TEXT("{green}Held {yellow}%s"), *Held);
+		}
+		if (!HeldCameras.IsEmpty())
+		{
+			CanvasContext.Printf(TEXT("{green}Under them {white}%s"), *Describe(Director->GetBaseCamera()));
+		}
+
 		TArray<FString> Awake;
 		if (UKzRegistrySubsystem* Registry = UKzRegistrySubsystem::Get(&World))
 		{

@@ -9,9 +9,14 @@ void UScriptableTask_SwitchToCamera::BeginTask()
 	UKzCameraDirector* Director = UKzCameraDirector::Get(this);
 	if (Director && IsValid(Camera))
 	{
-		PreviousGameplayCamera = Director->GetGameplayCamera();
-		Director->SwitchTo(Camera, Blend, this);
-		bSwitched = true;
+		if (bRevertOnReset)
+		{
+			Director->HoldCamera(this, Camera, Blend, Priority);
+		}
+		else
+		{
+			Director->SwitchTo(Camera, Blend, this);
+		}
 	}
 
 	Finish();
@@ -19,22 +24,9 @@ void UScriptableTask_SwitchToCamera::BeginTask()
 
 void UScriptableTask_SwitchToCamera::ResetTask()
 {
-	const bool bRevert = bRevertOnReset && bSwitched;
-	bSwitched = false;
-
-	UKzCameraDirector* Director = bRevert ? UKzCameraDirector::Get(this) : nullptr;
-	if (!Director || !Director->IsShowing(Camera))
+	if (UKzCameraDirector* Director = UKzCameraDirector::Get(this))
 	{
-		return;
-	}
-
-	if (AActor* Previous = PreviousGameplayCamera.Get(); Previous && Previous != Camera)
-	{
-		Director->SwitchTo(Previous, Blend, this);
-	}
-	else
-	{
-		Director->ReturnToGameplay(Blend, this);
+		Director->ReleaseCamera(this, Blend);
 	}
 }
 
