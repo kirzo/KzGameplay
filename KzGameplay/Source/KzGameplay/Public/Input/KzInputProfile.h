@@ -14,7 +14,7 @@ class UInputMappingContext;
 UENUM(BlueprintType)
 enum class EKzInputRouting : uint8
 {
-	/** Digital: Started/Completed drive GAS input tags, plus optional gameplay events. */
+	/** Digital: pressed into GAS as its triggers fire (at once without any, later with a Hold or a Tap) and released as they end, plus optional gameplay events. */
 	Ability,
 	/** Analog: value runs through the modifier stack and broadcasts on OnInputAxis across its lifecycle (Started/Triggered/Completed/Canceled), plus optional gameplay events. */
 	Analog
@@ -41,11 +41,11 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input")
 	EKzInputRouting Routing = EKzInputRouting::Ability;
 
-	/** Gameplay Event sent to the ASC when this action Starts. */
+	/** Gameplay Event sent to the ASC when this action is pressed, or starts if analog. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input|Events")
 	FGameplayTag OnStartedEvent;
 
-	/** Gameplay Event sent to the ASC when this action Completes or Cancels. */
+	/** Gameplay Event sent to the ASC when this action is released, or ends if analog. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Input|Events")
 	FGameplayTag OnCompletedEvent;
 };

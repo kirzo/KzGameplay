@@ -188,9 +188,11 @@ void UKzInputHandlerComponent::BindProfileLayer(APawn* Pawn, FActiveProfile& Lay
 
 		if (Action.Routing == EKzInputRouting::Ability)
 		{
-			Layer.BindHandles.Add(EnhancedInput->BindAction(Action.InputAction, ETriggerEvent::Started, this, &UKzInputHandlerComponent::Input_ActionPressed, Action.InputTag, Action.OnStartedEvent).GetHandle());
-			Layer.BindHandles.Add(EnhancedInput->BindAction(Action.InputAction, ETriggerEvent::Completed, this, &UKzInputHandlerComponent::Input_ActionReleased, Action.InputTag, Action.OnCompletedEvent).GetHandle());
-			Layer.BindHandles.Add(EnhancedInput->BindAction(Action.InputAction, ETriggerEvent::Canceled, this, &UKzInputHandlerComponent::Input_ActionReleased, Action.InputTag, Action.OnCompletedEvent).GetHandle());
+			// Started alone is not a press: a Hold or a Tap starts as the key goes down and fires later, or never
+			Layer.BindHandles.Add(EnhancedInput->BindAction(Action.InputAction, ETriggerEvent::Started, this, &UKzInputHandlerComponent::Input_ActionStarted, Action.InputTag).GetHandle());
+			Layer.BindHandles.Add(EnhancedInput->BindAction(Action.InputAction, ETriggerEvent::Triggered, this, &UKzInputHandlerComponent::Input_ActionTriggered, Action.InputTag, Action.OnStartedEvent).GetHandle());
+			Layer.BindHandles.Add(EnhancedInput->BindAction(Action.InputAction, ETriggerEvent::Completed, this, &UKzInputHandlerComponent::Input_ActionEnded, Action.InputTag, Action.OnCompletedEvent).GetHandle());
+			Layer.BindHandles.Add(EnhancedInput->BindAction(Action.InputAction, ETriggerEvent::Canceled, this, &UKzInputHandlerComponent::Input_ActionEnded, Action.InputTag, Action.OnCompletedEvent).GetHandle());
 		}
 		else
 		{
@@ -248,6 +250,27 @@ UEnhancedInputLocalPlayerSubsystem* UKzInputHandlerComponent::GetLocalPlayerInpu
 	// AI controllers have no local player, and therefore no keys: their bindings simply never fire
 	const APlayerController* PC = Cast<APlayerController>(Controller);
 	return PC ? ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PC->GetLocalPlayer()) : nullptr;
+}
+
+void UKzInputHandlerComponent::Input_ActionStarted(FGameplayTag InputTag)
+{
+	PendingPresses.Add(InputTag);
+}
+
+void UKzInputHandlerComponent::Input_ActionTriggered(FGameplayTag InputTag, FGameplayTag EventTag)
+{
+	if (PendingPresses.Remove(InputTag) > 0)
+	{
+		Input_ActionPressed(InputTag, EventTag);
+	}
+}
+
+void UKzInputHandlerComponent::Input_ActionEnded(FGameplayTag InputTag, FGameplayTag EventTag)
+{
+	if (PendingPresses.Remove(InputTag) == 0)
+	{
+		Input_ActionReleased(InputTag, EventTag);
+	}
 }
 
 void UKzInputHandlerComponent::Input_ActionPressed(FGameplayTag InputTag, FGameplayTag EventTag)

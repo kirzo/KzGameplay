@@ -84,6 +84,9 @@ private:
 	/** Analog inputs SetInputAxis is holding, so the first value starts them and zero completes them. */
 	TSet<FGameplayTag> HeldAxes;
 
+	/** Digital inputs whose key is down but whose triggers have not fired yet, such as a Hold still counting: not pressed so far. */
+	TSet<FGameplayTag> PendingPresses;
+
 public:
 	UKzInputHandlerComponent();
 
@@ -207,6 +210,15 @@ private:
 
 	/** The subsystem that owns the key mappings, or null for anything without a local player. */
 	class UEnhancedInputLocalPlayerSubsystem* GetLocalPlayerInput(const AController* Controller) const;
+
+	/** A digital action's key is down. Its triggers decide when, or whether, that is a press. */
+	void Input_ActionStarted(FGameplayTag InputTag);
+
+	/** Called every frame a digital action's triggers fire: the first one is the press. */
+	void Input_ActionTriggered(FGameplayTag InputTag, FGameplayTag EventTag);
+
+	/** A digital action is over: the release, unless its triggers never fired. */
+	void Input_ActionEnded(FGameplayTag InputTag, FGameplayTag EventTag);
 
 	/** Internal callback for when an input action is pressed. */
 	void Input_ActionPressed(FGameplayTag InputTag, FGameplayTag EventTag);
