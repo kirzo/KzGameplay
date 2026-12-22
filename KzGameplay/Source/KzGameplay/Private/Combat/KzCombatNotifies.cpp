@@ -635,12 +635,14 @@ void UKzAnimNotifyState_RotationWindow::NotifyTick(USkeletalMeshComponent* MeshC
 
 	// In animation time, like the Move Window
 	const FRotator Current = Owner->GetActorRotation();
-	Owner->SetActorRotation(FRotator(Current.Pitch, FMath::FixedTurn(Current.Yaw, Direction.Rotation().Yaw, TurnRate * FrameDeltaTime), Current.Roll));
+	const float Desired = Direction.Rotation().Yaw;
+	const float Yaw = TurnRate > 0.0f ? FMath::FixedTurn(Current.Yaw, Desired, TurnRate * FrameDeltaTime) : Desired;
+	Owner->SetActorRotation(FRotator(Current.Pitch, Yaw, Current.Roll));
 }
 
 FString UKzAnimNotifyState_RotationWindow::GetNotifyName_Implementation() const
 {
-	return FString::Printf(TEXT("Rotate %.0f"), TurnRate);
+	return FString::Printf(TEXT("%s %.0f"), Towards == EKzRotationTowards::Target ? TEXT("Rotate to Target") : TEXT("Rotate"), TurnRate);
 }
 
 UKzAnimNotifyState_SlowMotionWindow::UKzAnimNotifyState_SlowMotionWindow()
@@ -690,6 +692,12 @@ FString UKzAnimNotifyState_SlowMotionWindow::GetNotifyName_Implementation() cons
 {
 	return FString::Printf(TEXT("Slow Motion %.1f-%.1f"), TimeDilation.Min, TimeDilation.Max);
 }
+	// Towards the target, the combo playing the attack turns it
+	if (Towards != EKzRotationTowards::MoveInput)
+	{
+		return;
+	}
+
 
 UKzAnimNotifyState_InputBlockWindow::UKzAnimNotifyState_InputBlockWindow()
 {

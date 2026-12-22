@@ -16,6 +16,17 @@ namespace
 	/** The plays hearing each mesh's routed notifies. */
 	TMap<TWeakObjectPtr<USkeletalMeshComponent>, TArray<TWeakPtr<FKzAnimationPlay>>> Registry;
 
+	void GatherNotifies(const UAnimMontage& Montage, TArray<FKzAnimationNotifySpan>& OutNotifies)
+	{
+		for (const FAnimNotifyEvent& Event : Montage.Notifies)
+		{
+			if (const UKzAnimationNotifyState* Notify = Cast<UKzAnimationNotifyState>(Event.NotifyStateClass))
+			{
+				OutNotifies.Add({ Notify, Event.GetTriggerTime(), Event.GetEndTriggerTime() });
+			}
+		}
+	}
+
 	class FKzMontagePlay : public FKzAnimationPlay
 	{
 	public:
@@ -163,6 +174,7 @@ TSharedPtr<FKzAnimationPlay> UKzAnimationSource_MontageBase::Play(const FKzAnima
 	{
 		return nullptr;
 	}
+	GatherNotifies(*Montage, MontagePlay->Notifies);
 	return MontagePlay;
 }
 
@@ -174,13 +186,7 @@ float UKzAnimationSource_MontageBase::GetTimeline(const FKzAnimationContext& Con
 		return 0.0f;
 	}
 
-	for (const FAnimNotifyEvent& Event : Montage->Notifies)
-	{
-		if (const UKzAnimationNotifyState* Notify = Cast<UKzAnimationNotifyState>(Event.NotifyStateClass))
-		{
-			OutNotifies.Add({ Notify, Event.GetTriggerTime(), Event.GetEndTriggerTime() });
-		}
-	}
+	GatherNotifies(*Montage, OutNotifies);
 	return Montage->GetPlayLength();
 }
 

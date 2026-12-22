@@ -210,6 +210,12 @@ bool UKzComboInstance::PlayAttack(int32 NodeIndex, const FVector& Direction)
 	CloseComboWindows();
 	HitWindows = 0;
 	bOpenedHitWindow = false;
+	bTurnsInWindows = Play->Notifies.ContainsByPredicate([](const FKzAnimationNotifySpan& Span)
+	{
+		const UKzAnimNotifyState_RotationWindow* Window = Cast<UKzAnimNotifyState_RotationWindow>(Span.Notify);
+		return Window && Window->Towards == EKzRotationTowards::Target;
+	});
+	RotationWindow.Reset();
 	HitWindow.Reset();
 	KeptInput = FGameplayTag();
 	SetWarp(nullptr, 0.0f);
@@ -313,6 +319,19 @@ void UKzComboInstance::OnNotify(const UKzAnimationNotifyState* Notify, bool bBeg
 			{
 				CancelWindow->ReplayInput(Context.User);
 			}
+		}
+		return;
+	}
+
+	if (const UKzAnimNotifyState_RotationWindow* Rotation = Cast<UKzAnimNotifyState_RotationWindow>(Notify))
+	{
+		if (bBegin && Rotation->Towards == EKzRotationTowards::Target)
+		{
+			RotationWindow = Rotation;
+		}
+		else if (RotationWindow == Rotation)
+		{
+			RotationWindow.Reset();
 		}
 		return;
 	}
@@ -581,7 +600,9 @@ void UKzComboInstance::UpdateFacing(float DeltaTime)
 {
 	const FKzComboNode_Attack* Attack = GetAttack();
 	AActor* User = Context.User;
-	if (!Attack || !Attack->bFaceTarget || bOpenedHitWindow || !User)
+	const UKzAnimNotifyState_RotationWindow* Window = RotationWindow.Get();
+	const bool bTurns = bTurnsInWindows ? Window != nullptr : Attack && Attack->bFaceTarget && !bOpenedHitWindow;
+	if (!Attack || !User || !bTurns)
 	{
 		return;
 	}
@@ -595,7 +616,8 @@ void UKzComboInstance::UpdateFacing(float DeltaTime)
 
 	const FRotator Current = User->GetActorRotation();
 	const float Desired = Direction.Rotation().Yaw;
-	const float Yaw = Combo->TurnRate > 0.0f ? FMath::FixedTurn(Current.Yaw, Desired, Combo->TurnRate * DeltaTime) : Desired;
+	const float TurnRate = Window ? Window->TurnRate : Combo->TurnRate;
+	const float Yaw = TurnRate > 0.0f ? FMath::FixedTurn(Current.Yaw, Desired, TurnRate * DeltaTime) : Desired;
 	User->SetActorRotation(FRotator(Current.Pitch, Yaw, Current.Roll));
 }
 

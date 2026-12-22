@@ -12,6 +12,17 @@
 
 namespace
 {
+	void GatherNotifies(const ULimbicPuppeteer& Puppeteer, TArray<FKzAnimationNotifySpan>& OutNotifies)
+	{
+		for (const FLimbicNotifyState& Entry : Puppeteer.NotifyStates)
+		{
+			if (const UKzAnimationNotifyState* Notify = Cast<UKzAnimationNotifyState>(Entry.State))
+			{
+				OutNotifies.Add({ Notify, Entry.Time, Entry.Time + Entry.Length });
+			}
+		}
+	}
+
 	class FKzLimbicActionPlay : public FKzAnimationPlay
 	{
 	public:
@@ -102,6 +113,7 @@ TSharedPtr<FKzAnimationPlay> UKzAnimationSource_LimbicActionBase::Play(const FKz
 	{
 		return nullptr;
 	}
+	GatherNotifies(*Puppeteer, ActionPlay->Notifies);
 	return ActionPlay;
 }
 
@@ -113,13 +125,7 @@ float UKzAnimationSource_LimbicActionBase::GetTimeline(const FKzAnimationContext
 		return 0.0f;
 	}
 
-	for (const FLimbicNotifyState& Entry : Puppeteer->NotifyStates)
-	{
-		if (const UKzAnimationNotifyState* Notify = Cast<UKzAnimationNotifyState>(Entry.State))
-		{
-			OutNotifies.Add({ Notify, Entry.Time, Entry.Time + Entry.Length });
-		}
-	}
+	GatherNotifies(*Puppeteer, OutNotifies);
 	return Puppeteer->Duration;
 }
 

@@ -223,7 +223,10 @@ struct KZGAMEPLAY_API FKzComboNode_Attack : public FKzComboNode
 	UPROPERTY(EditAnywhere, Category = "Attack", meta = (EditCondition = "bOverrideObjectTypes", EditConditionHides))
 	TArray<TEnumAsByte<EObjectTypeQuery>> ObjectTypes;
 
-	/** Turns to the target, or to the direction pressed without one, until the first Hit Window opens. */
+	/**
+	 * Turns to the target, or to the direction pressed without one, until the first Hit Window opens. Rotation Windows towards the target in its
+	 * animation take its place, on or off.
+	 */
 	UPROPERTY(EditAnywhere, Category = "Attack")
 	bool bFaceTarget = true;
 

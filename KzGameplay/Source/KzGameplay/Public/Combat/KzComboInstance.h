@@ -15,6 +15,7 @@ class FKzAnimationPlay;
 class UKzAnimationNotifyState;
 class UKzAnimNotifyState_ComboWindow;
 class UKzAnimNotifyState_HitWindow;
+class UKzAnimNotifyState_RotationWindow;
 class UKzComboGraph;
 class UKzItemDefinition;
 class UKzSensorComponent;
@@ -194,7 +195,10 @@ private:
 	/** The best target the targeting sensor finds with the attack's shape turned to Direction, or the context's own. */
 	AActor* FindTarget(const FVector& Direction) const;
 
-	/** Turns the attacker towards the target, or the direction pressed, until the first Hit Window opens. */
+	/**
+	 * Turns the attacker towards the target, or the direction pressed, until the first Hit Window opens; an attack with Rotation Windows towards the
+	 * target, only in them.
+	 */
 	void UpdateFacing(float DeltaTime);
 
 	/** Closes in on the target while a Warp Window is open. */
@@ -247,6 +251,10 @@ private:
 	TArray<TWeakObjectPtr<const UKzAnimNotifyState_ComboWindow>> ComboWindows;
 	int32 HitWindows = 0;
 	int32 CancelWindows = 0;
+
+	/** The attack playing has Rotation Windows towards the target, and the one open, if any. */
+	bool bTurnsInWindows = false;
+	TWeakObjectPtr<const UKzAnimNotifyState_RotationWindow> RotationWindow;
 
 	/** The attack playing opened a Hit Window, which ends its turning. */
 	bool bOpenedHitWindow = false;

@@ -64,6 +64,9 @@ public:
 	/** Animation time per second it plays, to turn a notify's length into how long it lasts. */
 	virtual float GetPlayRate() const { return 1.0f; }
 
+	/** The routed notify states of what it plays, in animation time. */
+	TArray<FKzAnimationNotifySpan> Notifies;
+
 	FKzOnAnimationNotify OnNotify;
 	FKzOnAnimationBlendOut OnBlendOut;
 	FKzOnAnimationEnded OnEnded;

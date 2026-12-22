@@ -319,10 +319,21 @@ public:
 	virtual FString GetNotifyName_Implementation() const override;
 };
 
-/**
- * While it lasts, the mesh's owner turns towards where its move input points, even while Input.Move is blocked, such as to steer a dodge near its
- * end. The action's own facing comes before it; this only lets the animation hand some turning back. Works in any animation.
- */
+/** Where a Rotation Window turns the mesh's owner to. */
+UENUM(BlueprintType)
+enum class EKzRotationTowards : uint8
+{
+	/** Where its move input points, even while Input.Move is blocked, such as to steer a dodge near its end. Works in any animation. */
+	MoveInput,
+
+	/**
+	 * The target of its combo attack, or the direction pressed without one. An attack with any of these turns only while they last, instead of until
+	 * its first Hit Window, such as to commit to a direction before a charge.
+	 */
+	Target
+};
+
+/** While it lasts, the mesh's owner turns. */
 UCLASS(meta = (DisplayName = "Rotation Window"))
 class KZGAMEPLAY_API UKzAnimNotifyState_RotationWindow : public UKzAnimationNotifyState
 {
@@ -360,6 +371,10 @@ public:
 
 	virtual void NotifyTick(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, float FrameDeltaTime, const FAnimNotifyEventReference& EventReference) override;
 	virtual void NotifyEnd(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, const FAnimNotifyEventReference& EventReference) override;
+	UPROPERTY(EditAnywhere, Category = "Rotation Window")
+	EKzRotationTowards Towards = EKzRotationTowards::MoveInput;
+
+	/** How fast it turns; zero turns at once. */
 	virtual FString GetNotifyName_Implementation() const override;
 };
 
