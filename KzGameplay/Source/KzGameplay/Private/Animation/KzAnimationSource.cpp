@@ -14,7 +14,7 @@
 namespace
 {
 	/** The plays hearing each mesh's routed notifies. */
-	TMap<TWeakObjectPtr<USkeletalMeshComponent>, TArray<TWeakPtr<FKzAnimationPlay>>> Registry;
+	TMap<TWeakObjectPtr<USkeletalMeshComponent>, TArray<TWeakPtr<FKzAnimationPlay>>> PlaysByMesh;
 
 	void GatherNotifies(const UAnimMontage& Montage, TArray<FKzAnimationNotifySpan>& OutNotifies)
 	{
@@ -102,7 +102,7 @@ FKzAnimationPlay::~FKzAnimationPlay()
 
 void FKzAnimationPlay::RouteNotify(USkeletalMeshComponent* InMesh, const FAnimNotifyEventReference& Reference, const UKzAnimationNotifyState* Notify, bool bBegin, float Duration)
 {
-	const TArray<TWeakPtr<FKzAnimationPlay>>* Plays = Registry.Find(InMesh);
+	const TArray<TWeakPtr<FKzAnimationPlay>>* Plays = PlaysByMesh.Find(InMesh);
 	if (!Plays)
 	{
 		return;
@@ -124,7 +124,7 @@ void FKzAnimationPlay::Begin(USkeletalMeshComponent& InMesh)
 {
 	Mesh = &InMesh;
 	bPlaying = true;
-	Registry.FindOrAdd(Mesh).Add(AsShared());
+	PlaysByMesh.FindOrAdd(Mesh).Add(AsShared());
 }
 
 void FKzAnimationPlay::End(bool bInterrupted)
@@ -141,7 +141,7 @@ void FKzAnimationPlay::End(bool bInterrupted)
 
 void FKzAnimationPlay::Unregister()
 {
-	TArray<TWeakPtr<FKzAnimationPlay>>* Plays = Registry.Find(Mesh);
+	TArray<TWeakPtr<FKzAnimationPlay>>* Plays = PlaysByMesh.Find(Mesh);
 	if (!Plays)
 	{
 		return;
@@ -156,7 +156,7 @@ void FKzAnimationPlay::Unregister()
 
 	if (Plays->IsEmpty())
 	{
-		Registry.Remove(Mesh);
+		PlaysByMesh.Remove(Mesh);
 	}
 }
 
