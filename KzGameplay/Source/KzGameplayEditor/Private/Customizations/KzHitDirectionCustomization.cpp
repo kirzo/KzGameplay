@@ -133,7 +133,7 @@ TSharedRef<SWidget> FKzHitDirectionCustomization::MakeMenu()
 	Menu.EndSection();
 
 	Menu.BeginSection(NAME_None, LOCTEXT("Other", "Other"));
-	for (const EKzHitDirectionMode Mode : { EKzHitDirectionMode::HitboxMotion, EKzHitDirectionMode::Custom })
+	for (const EKzHitDirectionMode Mode : { EKzHitDirectionMode::HitboxMotion, EKzHitDirectionMode::Aside, EKzHitDirectionMode::Custom })
 	{
 		const UEnum* Enum = StaticEnum<EKzHitDirectionMode>();
 		Menu.AddMenuEntry(Enum->GetDisplayNameTextByValue(static_cast<int64>(Mode)), Enum->GetToolTipTextByIndex(Enum->GetIndexByValue(static_cast<int64>(Mode))),

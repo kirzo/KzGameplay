@@ -37,7 +37,13 @@ void FKzHitDirection::PostSerialize(const FArchive& Ar)
 	Preset_DEPRECATED = EKzHitDirectionPreset::None;
 }
 
-FVector FKzHitDirection::ToWorld(const FVector& Attacker, const FVector& Target, const FVector& Motion) const
+FVector FKzHitDirection::GetAside(const FVector& Path, const FVector& Offset)
+{
+	const FVector Right = FVector::CrossProduct(FVector::UpVector, Path.GetSafeNormal2D());
+	return FVector::DotProduct(Offset, Right) < 0.0 ? -Right : Right;
+}
+
+FVector FKzHitDirection::ToWorld(const FVector& Attacker, const FVector& Facing, const FVector& Target, const FVector& Motion) const
 {
 	FVector Forward = (Target - Attacker).GetSafeNormal2D();
 	if (Forward.IsNearlyZero())
@@ -48,6 +54,11 @@ FVector FKzHitDirection::ToWorld(const FVector& Attacker, const FVector& Target,
 	if (Mode == EKzHitDirectionMode::HitboxMotion)
 	{
 		return Motion.IsNearlyZero(1.0) ? Forward : Motion.GetSafeNormal();
+	}
+	if (Mode == EKzHitDirectionMode::Aside)
+	{
+		const FVector Aside = GetAside(Facing, Target - Attacker);
+		return Aside.IsNearlyZero() ? Forward : Aside;
 	}
 
 	const FVector* Preset = Mode == EKzHitDirectionMode::Preset ? FindPreset(PresetTag) : nullptr;

@@ -39,7 +39,10 @@ enum class EKzHitDirectionMode : uint8
 	HitboxMotion UMETA(DisplayName = "Hitbox Motion"),
 
 	/** Its own vector. */
-	Custom
+	Custom,
+
+	/** Out of the attacker's path: straight to the side of where it faces that the target is on, such as for a charge. */
+	Aside
 };
 
 /** Only to load hit directions saved before the presets moved to Project Settings, as the preset each had then. */
@@ -79,8 +82,11 @@ struct KZGAMEPLAY_API FKzHitDirection
 	/** The project's vector for a Hit Direction tag, or null if it has none. */
 	static const FVector* FindPreset(const FGameplayTag& Tag);
 
-	/** In the world, normalized, for a blow from Attacker on Target whose hitbox moved by Motion as it hit. */
-	FVector ToWorld(const FVector& Attacker, const FVector& Target, const FVector& Motion) const;
+	/** In the world, normalized, for a blow from Attacker, facing Facing, on Target, whose hitbox moved by Motion as it hit. */
+	FVector ToWorld(const FVector& Attacker, const FVector& Facing, const FVector& Target, const FVector& Motion) const;
+
+	/** Along the ground and straight out of Path, to the side Offset, from what comes along it, is on. Zero without a Path along the ground. */
+	static FVector GetAside(const FVector& Path, const FVector& Offset);
 
 	void PostSerialize(const FArchive& Ar);
 

@@ -461,7 +461,8 @@ void UKzComboInstance::SweepHitboxes()
 
 				FKzComboHit ComboHit = Template;
 				ComboHit.Hit = Hit;
-				ComboHit.Direction = Direction.ToWorld(Context.User ? Context.User->GetActorLocation() : Previous.GetLocation(), HitActor->GetActorLocation(), Current.GetLocation() - Previous.GetLocation());
+				const FVector Motion = Current.GetLocation() - Previous.GetLocation();
+				ComboHit.Direction = Direction.ToWorld(Context.User ? Context.User->GetActorLocation() : Previous.GetLocation(), Context.User ? Context.User->GetActorForwardVector() : Motion, HitActor->GetActorLocation(), Motion);
 				ComboHit.Result = UKzCombatLibrary::ResolveHit(Context.User, HitActor, ComboHit.AttackTags, ComboHit.GuardDamage, ComboHit.Defense);
 
 				// Ignored targets can still be hit if they stop being invulnerable while the window lasts.
