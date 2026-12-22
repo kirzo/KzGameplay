@@ -52,6 +52,7 @@ FKzGameplayEditorStyle::FKzGameplayEditorStyle()
 		{ TEXT("ScriptableTask_LinkAnimLayerByQuery"), TEXT("AnimLayer") },
 		{ TEXT("ScriptableTask_CinematicMode"), TEXT("ScriptableTask_CinematicMode") },
 		{ TEXT("ScriptableTask_LookAt"), TEXT("LookAt") },
+		{ TEXT("ScriptableTask_GoTo"), TEXT("ScriptableTask_GoTo") },
 		{ TEXT("ScriptableTask_SetLightingProfile"), TEXT("LightingProfile") },
 		{ TEXT("ScriptableTask_SwitchToCamera"), TEXT("CameraRig") },
 		{ TEXT("ScriptableTask_PlayCameraImpulse"), TEXT("ScriptableTask_PlayCameraImpulse") },
