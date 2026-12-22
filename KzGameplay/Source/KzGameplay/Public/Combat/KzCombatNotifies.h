@@ -141,6 +141,20 @@ public:
 	virtual FString GetNotifyName_Implementation() const override;
 };
 
+/** What a window that moves its owner does with the pawns in its way. Walls stop it all the same. */
+UENUM(BlueprintType)
+enum class EKzPawnsInTheWay : uint8
+{
+	/** They stop it, as walls do. */
+	Block,
+
+	/** It goes through them as if they weren't there. Hitboxes still find them. */
+	PassThrough,
+
+	/** It keeps going and moves each to the side of its path it is on, but for those passing through pawns themselves, as in a dodge. */
+	PushAside
+};
+
 /**
  * A window that moves the mesh's owner over its length, at the speed its Speed Curve gives along it, and with a Height lifts it off the ground along
  * its Height Curve: flying meanwhile, with Input.Move ignored, and falling from wherever it is left. In animation time, so a hit stop holds it in the air.
@@ -169,6 +183,17 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Movement")
 	FRuntimeFloatCurve HeightCurve;
 
+	/** What becomes of the pawns in its way, friends included. */
+	UPROPERTY(EditAnywhere, Category = "Movement")
+	EKzPawnsInTheWay PawnsInTheWay = EKzPawnsInTheWay::Block;
+
+	/**
+	 * How each pawn it pushes aside reacts, once per window. Only those a hit would land on: not friends, nor who is invulnerable or defends. None:
+	 * it is only moved.
+	 */
+	UPROPERTY(EditAnywhere, Category = "Movement", meta = (Categories = "Reaction", EditCondition = "PawnsInTheWay == EKzPawnsInTheWay::PushAside", EditConditionHides))
+	FGameplayTag PushReaction;
+
 	/** The share of the window's distance between From and To, fractions of the window. */
 	float GetShare(float From, float To) const;
 
@@ -178,8 +203,12 @@ public:
 	virtual void NotifyBegin(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, float TotalDuration, const FAnimNotifyEventReference& EventReference) override;
 	virtual void NotifyTick(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, float FrameDeltaTime, const FAnimNotifyEventReference& EventReference) override;
 	virtual void NotifyEnd(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, const FAnimNotifyEventReference& EventReference) override;
+	virtual FString GetNotifyName_Implementation() const override;
 
 protected:
+	/** Name, and Pawns In The Way unless they stop it. */
+	FString AddPawnsInTheWay(const FString& Name) const;
+
 	/** The share of the distance this tick covers, by how far into the window the mesh is, in animation time. */
 	float TickShare(const USkeletalMeshComponent* MeshComp, float FrameDeltaTime, float Duration) const;
 
@@ -342,6 +371,10 @@ class KZGAMEPLAY_API UKzAnimNotifyState_RotationWindow : public UKzAnimationNoti
 public:
 	UKzAnimNotifyState_RotationWindow();
 
+	UPROPERTY(EditAnywhere, Category = "Rotation Window")
+	EKzRotationTowards Towards = EKzRotationTowards::MoveInput;
+
+	/** How fast it turns; zero turns at once. */
 	UPROPERTY(EditAnywhere, Category = "Rotation Window", meta = (ClampMin = "0", Units = "DegreesPerSecond"))
 	float TurnRate = 180.0f;
 
@@ -371,10 +404,6 @@ public:
 
 	virtual void NotifyTick(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, float FrameDeltaTime, const FAnimNotifyEventReference& EventReference) override;
 	virtual void NotifyEnd(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, const FAnimNotifyEventReference& EventReference) override;
-	UPROPERTY(EditAnywhere, Category = "Rotation Window")
-	EKzRotationTowards Towards = EKzRotationTowards::MoveInput;
-
-	/** How fast it turns; zero turns at once. */
 	virtual FString GetNotifyName_Implementation() const override;
 };
 

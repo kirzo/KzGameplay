@@ -49,4 +49,10 @@ public:
 
 	/** Moves Actor by Delta through its movement component when it has one, sliding along what blocks it, as attacks close in or step forward. */
 	static void MoveBy(AActor& Actor, const FVector& Delta);
+
+	/**
+	 * Moves the pawns Mover overlaps, as it goes in Direction, to the side of its path each is on, just enough to let it by: those it would bump into,
+	 * so not who passes through pawns itself. Those not yet in InOutPushed join it, and get Reaction, if any, when a hit from Mover would land on them.
+	 */
+	static void PushAside(AActor& Mover, const FVector& Direction, FGameplayTag Reaction, TSet<TWeakObjectPtr<AActor>>& InOutPushed);
 };

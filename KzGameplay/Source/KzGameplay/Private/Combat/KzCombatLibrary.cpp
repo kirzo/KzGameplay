@@ -8,6 +8,7 @@
 #include "Combat/KzCombatTags.h"
 #include "Combat/KzDefenseGraph.h"
 #include "Combat/KzDefenseNodes.h"
+#include "Components/PrimitiveComponent.h"
 #include "Engine/OverlapResult.h"
 #include "Engine/World.h"
 #include "Factions/KzFactionLibrary.h"
@@ -204,6 +205,14 @@ namespace
 		{
 			Defend.TimeStop.TimeStop->Apply(Target, Attackers, Defend.TimeStop.GetDuration());
 		}
+	}
+
+	/** How far to the side something at Offset from what comes along Path has to move to be Reach away from it. */
+	double GetSidestep(const FVector& Path, const FVector& Offset, double Reach)
+	{
+		const double Along = FVector::DotProduct(Offset, Path.GetSafeNormal2D());
+		const double Side = FVector::DotProduct(Offset, FKzHitDirection::GetAside(Path, Offset));
+		return FMath::Max(FMath::Sqrt(FMath::Max(FMath::Square(Reach) - FMath::Square(Along), 0.0)) - Side, 0.0);
 	}
 
 	/** How far along the period of the effect that brings Guard back is, where its timer runs; 0 while none counts. */
@@ -406,5 +415,42 @@ void UKzCombatLibrary::MoveBy(AActor& Actor, const FVector& Delta)
 	else
 	{
 		Actor.AddActorWorldOffset(Delta, true);
+	}
+}
+
+void UKzCombatLibrary::PushAside(AActor& Mover, const FVector& Direction, FGameplayTag Reaction, TSet<TWeakObjectPtr<AActor>>& InOutPushed)
+{
+	const UPrimitiveComponent* Root = Cast<UPrimitiveComponent>(Mover.GetRootComponent());
+	const UWorld* World = Mover.GetWorld();
+	if (!Root || !World || Direction.GetSafeNormal2D().IsNearlyZero())
+	{
+		return;
+	}
+
+	const FCollisionQueryParams Params(SCENE_QUERY_STAT(KzPushAside), false, &Mover);
+	TArray<FOverlapResult> Overlaps;
+	World->OverlapMultiByObjectType(Overlaps, Root->GetComponentLocation(), Root->GetComponentQuat(), FCollisionObjectQueryParams(ECC_Pawn), Root->GetCollisionShape(), Params);
+	for (const FOverlapResult& Overlap : Overlaps)
+	{
+		APawn* Pawn = Cast<APawn>(Overlap.GetActor());
+		UPrimitiveComponent* Body = Overlap.GetComponent();
+		if (!Pawn || !Body || Body != Pawn->GetRootComponent() || Body->GetCollisionResponseToChannel(Root->GetCollisionObjectType()) != ECR_Block)
+		{
+			continue;
+		}
+
+		const FVector Offset = Pawn->GetActorLocation() - Mover.GetActorLocation();
+		const FVector Aside = FKzHitDirection::GetAside(Direction, Offset);
+		MoveBy(*Pawn, Aside * GetSidestep(Direction, Offset, Mover.GetSimpleCollisionRadius() + Pawn->GetSimpleCollisionRadius()));
+
+		bool bPushedBefore = false;
+		InOutPushed.Add(Pawn, &bPushedBefore);
+		FKzHitDefense Defense;
+		if (Reaction.IsValid() && !bPushedBefore && ResolveHit(&Mover, Pawn, FGameplayTagContainer(), 0.0f, Defense) == EKzHitResult::Hit)
+		{
+			FKzComboHit Push;
+			Push.Hit = FHitResult(Pawn, Body, Pawn->GetActorLocation(), -Aside);
+			SendReaction(Pawn, &Mover, Reaction, Push, Aside, 0.0f, nullptr);
+		}
 	}
 }

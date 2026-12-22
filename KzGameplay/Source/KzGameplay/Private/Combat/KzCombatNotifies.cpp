@@ -113,6 +113,56 @@ namespace
 		const UWorld* World = Owner ? Owner->GetWorld() : nullptr;
 		return World && World->IsGameWorld() ? Cast<UPrimitiveComponent>(Owner->GetRootComponent()) : nullptr;
 	}
+
+	void IgnoreChannel(UPrimitiveComponent& Root, ECollisionChannel Channel)
+	{
+		FKzIgnoredChannel& Entry = IgnoredChannels.FindOrAdd(&Root).FindOrAdd(Channel);
+		if (Entry.Windows++ == 0)
+		{
+			Entry.Response = Root.GetCollisionResponseToChannel(Channel);
+			Root.SetCollisionResponseToChannel(Channel, ECR_Ignore);
+		}
+	}
+
+	void RestoreChannel(UPrimitiveComponent& Root, ECollisionChannel Channel)
+	{
+		TMap<ECollisionChannel, FKzIgnoredChannel>* Ignored = IgnoredChannels.Find(&Root);
+		FKzIgnoredChannel* Entry = Ignored ? Ignored->Find(Channel) : nullptr;
+		if (!Entry || --Entry->Windows > 0)
+		{
+			return;
+		}
+
+		Root.SetCollisionResponseToChannel(Channel, Entry->Response);
+		Ignored->Remove(Channel);
+		if (Ignored->IsEmpty())
+		{
+			IgnoredChannels.Remove(&Root);
+		}
+	}
+
+	/** A window pushing pawns aside: where its owner was as it last did, and whom it has pushed. */
+	struct FKzPush
+	{
+		FVector Location = FVector::ZeroVector;
+		TSet<TWeakObjectPtr<AActor>> Pushed;
+	};
+
+	/** Shared, since the reaction of whom it pushes may open or close other windows meanwhile. */
+	TMap<FKzWindowKey, TSharedPtr<FKzPush>> Pushes;
+
+	/** By how far the owner has come since the last time, whatever moved it. */
+	void PushPawnsAside(AActor& Owner, FKzPush& Push, FGameplayTag Reaction)
+	{
+		// Shorter than this, it builds up until it says which way it goes
+		constexpr double MinTravel = 1.0;
+		const FVector Travel = Owner.GetActorLocation() - Push.Location;
+		if (Travel.SizeSquared2D() >= FMath::Square(MinTravel))
+		{
+			Push.Location = Owner.GetActorLocation();
+			UKzCombatLibrary::PushAside(Owner, Travel, Reaction, Push.Pushed);
+		}
+	}
 }
 
 UKzAnimNotifyState_HitWindow::UKzAnimNotifyState_HitWindow()
@@ -299,6 +349,17 @@ void UKzAnimNotifyState_Displacement::NotifyBegin(USkeletalMeshComponent* MeshCo
 	const FKzWindowKey Key(MeshComp, this);
 	WindowTimes.Add(Key, 0.0f);
 
+	if (UPrimitiveComponent* Root = PawnsInTheWay != EKzPawnsInTheWay::Block ? FindGameRoot(MeshComp) : nullptr)
+	{
+		IgnoreChannel(*Root, ECC_Pawn);
+		if (PawnsInTheWay == EKzPawnsInTheWay::PushAside)
+		{
+			const TSharedRef<FKzPush> Push = MakeShared<FKzPush>();
+			Push->Location = MeshComp->GetOwner()->GetActorLocation();
+			Pushes.Add(Key, Push);
+		}
+	}
+
 	// Only in game: a preview would lift its character out of view
 	AActor* Owner = MeshComp ? MeshComp->GetOwner() : nullptr;
 	const float Picked = FMath::FRandRange(HeightRange.Min, HeightRange.Max);
@@ -319,6 +380,11 @@ void UKzAnimNotifyState_Displacement::NotifyTick(USkeletalMeshComponent* MeshCom
 	Super::NotifyTick(MeshComp, Animation, FrameDeltaTime, EventReference);
 
 	const FKzWindowKey Key(MeshComp, this);
+	if (const TSharedPtr<FKzPush> Push = Pushes.FindRef(Key))
+	{
+		PushPawnsAside(*MeshComp->GetOwner(), *Push, PushReaction);
+	}
+
 	float& Elapsed = WindowTimes.FindOrAdd(Key);
 	Elapsed += FrameDeltaTime;
 
@@ -344,6 +410,16 @@ void UKzAnimNotifyState_Displacement::NotifyEnd(USkeletalMeshComponent* MeshComp
 	Super::NotifyEnd(MeshComp, Animation, EventReference);
 
 	const FKzWindowKey Key(MeshComp, this);
+	TSharedPtr<FKzPush> Push;
+	if (Pushes.RemoveAndCopyValue(Key, Push) && MeshComp->GetOwner())
+	{
+		PushPawnsAside(*MeshComp->GetOwner(), *Push, PushReaction);
+	}
+	if (UPrimitiveComponent* Root = PawnsInTheWay != EKzPawnsInTheWay::Block ? FindGameRoot(MeshComp) : nullptr)
+	{
+		RestoreChannel(*Root, ECC_Pawn);
+	}
+
 	float Elapsed = 0.0f;
 	WindowTimes.RemoveAndCopyValue(Key, Elapsed);
 	float Picked = 0.0f;
@@ -364,6 +440,16 @@ void UKzAnimNotifyState_Displacement::NotifyEnd(USkeletalMeshComponent* MeshComp
 		FallSpeed = (GetHeightAt(T) - GetHeightAt(T - Step)) / Step * Picked * GetHeightScale(*Character) / Duration;
 	}
 	SetDown(*Character, FallSpeed);
+}
+
+FString UKzAnimNotifyState_Displacement::GetNotifyName_Implementation() const
+{
+	return AddPawnsInTheWay(Super::GetNotifyName_Implementation());
+}
+
+FString UKzAnimNotifyState_Displacement::AddPawnsInTheWay(const FString& Name) const
+{
+	return PawnsInTheWay == EKzPawnsInTheWay::Block ? Name : Name + TEXT(", ") + UEnum::GetDisplayValueAsText(PawnsInTheWay).ToString();
 }
 
 UKzAnimNotifyState_WarpWindow::UKzAnimNotifyState_WarpWindow()
@@ -509,9 +595,9 @@ float UKzAnimNotifyState_KnockbackWindow::GetHeightScale(const AActor& Owner) co
 
 FString UKzAnimNotifyState_KnockbackWindow::GetNotifyName_Implementation() const
 {
-	return FMath::IsNearlyEqual(DistanceRange.Min, DistanceRange.Max)
+	return AddPawnsInTheWay(FMath::IsNearlyEqual(DistanceRange.Min, DistanceRange.Max)
 		? FString::Printf(TEXT("Knockback %.0f"), DistanceRange.Min)
-		: FString::Printf(TEXT("Knockback %.0f-%.0f"), DistanceRange.Min, DistanceRange.Max);
+		: FString::Printf(TEXT("Knockback %.0f-%.0f"), DistanceRange.Min, DistanceRange.Max));
 }
 
 UKzAnimNotifyState_MoveWindow::UKzAnimNotifyState_MoveWindow()
@@ -540,7 +626,7 @@ void UKzAnimNotifyState_MoveWindow::NotifyTick(USkeletalMeshComponent* MeshComp,
 
 FString UKzAnimNotifyState_MoveWindow::GetNotifyName_Implementation() const
 {
-	return FString::Printf(TEXT("Move %.0f"), Distance);
+	return AddPawnsInTheWay(FString::Printf(TEXT("Move %.0f"), Distance));
 }
 
 UKzAnimNotifyState_CollisionWindow::UKzAnimNotifyState_CollisionWindow()
@@ -561,15 +647,9 @@ void UKzAnimNotifyState_CollisionWindow::NotifyBegin(USkeletalMeshComponent* Mes
 		return;
 	}
 
-	TMap<ECollisionChannel, FKzIgnoredChannel>& Ignored = IgnoredChannels.FindOrAdd(Root);
 	for (const TEnumAsByte<ECollisionChannel> Channel : Channels)
 	{
-		FKzIgnoredChannel& Entry = Ignored.FindOrAdd(Channel.GetValue());
-		if (Entry.Windows++ == 0)
-		{
-			Entry.Response = Root->GetCollisionResponseToChannel(Channel);
-			Root->SetCollisionResponseToChannel(Channel, ECR_Ignore);
-		}
+		IgnoreChannel(*Root, Channel);
 	}
 }
 
@@ -578,24 +658,14 @@ void UKzAnimNotifyState_CollisionWindow::NotifyEnd(USkeletalMeshComponent* MeshC
 	Super::NotifyEnd(MeshComp, Animation, EventReference);
 
 	UPrimitiveComponent* Root = FindGameRoot(MeshComp);
-	TMap<ECollisionChannel, FKzIgnoredChannel>* Ignored = Root ? IgnoredChannels.Find(Root) : nullptr;
-	if (!Ignored)
+	if (!Root)
 	{
 		return;
 	}
 
 	for (const TEnumAsByte<ECollisionChannel> Channel : Channels)
 	{
-		FKzIgnoredChannel* Entry = Ignored->Find(Channel.GetValue());
-		if (Entry && --Entry->Windows == 0)
-		{
-			Root->SetCollisionResponseToChannel(Channel, Entry->Response);
-			Ignored->Remove(Channel.GetValue());
-		}
-	}
-	if (Ignored->IsEmpty())
-	{
-		IgnoredChannels.Remove(Root);
+		RestoreChannel(*Root, Channel);
 	}
 }
 
@@ -619,6 +689,12 @@ UKzAnimNotifyState_RotationWindow::UKzAnimNotifyState_RotationWindow()
 void UKzAnimNotifyState_RotationWindow::NotifyTick(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, float FrameDeltaTime, const FAnimNotifyEventReference& EventReference)
 {
 	Super::NotifyTick(MeshComp, Animation, FrameDeltaTime, EventReference);
+
+	// Towards the target, the combo playing the attack turns it
+	if (Towards != EKzRotationTowards::MoveInput)
+	{
+		return;
+	}
 
 	AActor* Owner = MeshComp ? MeshComp->GetOwner() : nullptr;
 	const UKzInputHandlerComponent* InputHandler = FindInputHandler(MeshComp);
@@ -692,12 +768,6 @@ FString UKzAnimNotifyState_SlowMotionWindow::GetNotifyName_Implementation() cons
 {
 	return FString::Printf(TEXT("Slow Motion %.1f-%.1f"), TimeDilation.Min, TimeDilation.Max);
 }
-	// Towards the target, the combo playing the attack turns it
-	if (Towards != EKzRotationTowards::MoveInput)
-	{
-		return;
-	}
-
 
 UKzAnimNotifyState_InputBlockWindow::UKzAnimNotifyState_InputBlockWindow()
 {
