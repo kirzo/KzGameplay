@@ -187,6 +187,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Input|Injection")
 	void SetInputAxis(FGameplayTag InputTag, FVector Value);
 
+	/**
+	 * Lets go of everything held, buttons and sticks, as if the player had: for when the pawn stops getting input, since their releases will
+	 * not arrive. A button still down has to be pressed again.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Input|Control")
+	void ReleaseHeldInputs();
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -228,6 +235,9 @@ private:
 
 	/** Internal execution of release, bypassing ignore checks. Used to force releases when input gets blocked. */
 	void ExecuteActionReleased(FGameplayTag InputTag, FGameplayTag EventTag);
+
+	/** Releases an input whatever its key does, and zeroes it if analog. */
+	void ForceRelease(FGameplayTag InputTag);
 
 	/** Internal callback to handle analog values with custom payload. */
 	void Input_Axis(const FInputActionValue& Value, FGameplayTag InputTag, ETriggerEvent TriggerEvent);

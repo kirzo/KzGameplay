@@ -418,19 +418,31 @@ void UKzInputHandlerComponent::PushInputIgnore(FGameplayTag InputTag, FName Sour
 
 	if (!bWasIgnored && bIsNowIgnored)
 	{
-		// Find the configured Completed event to properly tell GAS that the action ended
-		FGameplayTag EventTagToRelease;
-		if (const FKzInputAction* ActionConfig = FindActionConfig(InputTag))
-		{
-			EventTagToRelease = ActionConfig->OnCompletedEvent;
-		}
-
-		// Force the release
-		ExecuteActionReleased(InputTag, EventTagToRelease);
-
-		// Zero out the analog axes
-		OnInputAxis.Broadcast(InputTag, FInputActionValue(), ETriggerEvent::Canceled);
+		ForceRelease(InputTag);
 	}
+}
+
+void UKzInputHandlerComponent::ForceRelease(FGameplayTag InputTag)
+{
+	const FKzInputAction* ActionConfig = FindActionConfig(InputTag);
+	ExecuteActionReleased(InputTag, ActionConfig ? ActionConfig->OnCompletedEvent : FGameplayTag());
+	OnInputAxis.Broadcast(InputTag, FInputActionValue(), ETriggerEvent::Canceled);
+}
+
+void UKzInputHandlerComponent::ReleaseHeldInputs()
+{
+	if (const UKzAbilitySystemComponent* KzASC = Cast<UKzAbilitySystemComponent>(UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(GetOwner())))
+	{
+		// A copy: each release takes its tag out
+		for (const FGameplayTag& InputTag : KzASC->GetPressedInputTags().Array())
+		{
+			ForceRelease(InputTag);
+		}
+	}
+
+	RawInputs.Reset();
+	ProcessedInputs.Reset();
+	IntendedInputs.Reset();
 }
 
 void UKzInputHandlerComponent::RemoveInputIgnore(FGameplayTag InputTag, FName SourceID)

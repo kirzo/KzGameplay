@@ -58,6 +58,16 @@ void AKzCharacter::GetOwnedGameplayTags(FGameplayTagContainer& TagContainer) con
 	AbilitySystemComponent->GetOwnedGameplayTags(TagContainer);
 }
 
+void AKzCharacter::DisableInput(APlayerController* PlayerController)
+{
+	Super::DisableInput(PlayerController);
+
+	if (!InputEnabled())
+	{
+		InputHandlerComponent->ReleaseHeldInputs();
+	}
+}
+
 void AKzCharacter::BeginPlay()
 {
 	// Before Super: what BeginPlay pushes is not taken as the base, and its tags are heard

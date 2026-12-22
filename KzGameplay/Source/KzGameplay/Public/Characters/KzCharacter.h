@@ -81,6 +81,9 @@ public:
 	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
 	virtual void GetOwnedGameplayTags(FGameplayTagContainer& TagContainer) const override;
 
+	/** Lets go of what the player holds, whose release would not arrive: a sprint held into a cinematic would go on after it. */
+	virtual void DisableInput(APlayerController* PlayerController) override;
+
 	/** The highest-priority source sets the max walk speed; on a tie, the last one pushed. Pushing a source again replaces it. */
 	UFUNCTION(BlueprintCallable, Category = "Movement")
 	void PushMaxWalkSpeed(FName SourceID, const FKzWalkSpeed& WalkSpeed);

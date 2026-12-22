@@ -36,6 +36,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Abilities|Input")
 	bool IsInputTagPressed(FGameplayTag InputTag) const { return PressedInputTags.Contains(InputTag); }
 
+	/** Every input being held right now. */
+	const TSet<FGameplayTag>& GetPressedInputTags() const { return PressedInputTags; }
+
 	/** Routes a pressed input tag to the relevant abilities. */
 	UFUNCTION(BlueprintCallable, Category = "GAS|Input")
 	void AbilityInputTagPressed(const FGameplayTag& InputTag);
