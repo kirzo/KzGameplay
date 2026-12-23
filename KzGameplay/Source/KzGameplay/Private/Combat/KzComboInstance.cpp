@@ -500,8 +500,9 @@ AActor* UKzComboInstance::FindTarget(const FVector& Direction) const
 	const AActor* User = Context.User;
 	UKzSensorComponent* TargetSensor = Sensor.Get();
 	const FKzComboNode_Attack* Attack = GetAttack();
+	AActor* Given = Attack && Attack->bUseTarget ? Context.Target.Get() : nullptr;
 	FKzTargetingSearch Search;
-	const bool bSearched = !Context.Target && User && TargetSensor && Attack && SearchTargets(*TargetSensor, *Attack, Combo->TargetScoring, *User, Direction, Search);
+	const bool bSearched = !Given && User && TargetSensor && Attack && SearchTargets(*TargetSensor, *Attack, Combo->TargetScoring, *User, Direction, Search);
 
 #if WITH_GAMEPLAY_DEBUGGER
 	if (User)
@@ -511,14 +512,14 @@ AActor* UKzComboInstance::FindTarget(const FVector& Direction) const
 		Record.bSearched = bSearched;
 		Record.Combo = Combo.Get();
 		Record.Node = Node;
-		Record.GivenTarget = Context.Target.Get();
+		Record.GivenTarget = Given;
 		Record.Time = User->GetWorld() ? User->GetWorld()->GetTimeSeconds() : 0.0;
 	}
 #endif
 
-	if (Context.Target)
+	if (Given)
 	{
-		return Context.Target;
+		return Given;
 	}
 	return Search.Candidates.IsValidIndex(Search.Best) ? Search.Candidates[Search.Best].Actor.Get() : nullptr;
 }
@@ -584,7 +585,7 @@ EKzAttackDebugPhase UKzComboInstance::GetAttackDebugPhase() const
 
 bool UKzComboInstance::GetTargetingShape(const FKzComboNode_Attack& Attack, const UKzSensorComponent* Sensor, const FTransform& UserTransform, const FVector& Direction, FKzShapeInstance& OutShape, FTransform& OutTransform)
 {
-	if (!Attack.bOverrideTargetShape && !Sensor)
+	if (!Attack.bUseTarget || (!Attack.bOverrideTargetShape && !Sensor))
 	{
 		return false;
 	}

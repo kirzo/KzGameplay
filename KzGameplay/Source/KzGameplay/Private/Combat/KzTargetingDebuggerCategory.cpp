@@ -138,9 +138,10 @@ void FKzTargetingDebuggerCategory::DrawData(APlayerController* OwnerPC, FGamepla
 	}
 
 	const UKzComboGraph* Graph = Combo.Get();
+	const FKzComboNode_Attack* Attack = FindAttack(Graph, Node);
 	if (Graph)
 	{
-		CanvasContext.Printf(TEXT("Combo {yellow}%s{white}, attack {yellow}%s"), *Graph->GetName(), *GetAttackName(FindAttack(Graph, Node), Node));
+		CanvasContext.Printf(TEXT("Combo {yellow}%s{white}, attack {yellow}%s"), *Graph->GetName(), *GetAttackName(Attack, Node));
 	}
 	else
 	{
@@ -151,6 +152,11 @@ void FKzTargetingDebuggerCategory::DrawData(APlayerController* OwnerPC, FGamepla
 		CanvasContext.Printf(TEXT("%.1f s ago"), Age);
 	}
 
+	if (Attack && !Attack->bUseTarget)
+	{
+		CanvasContext.Printf(TEXT("{yellow}No search: this attack uses no target."));
+		return;
+	}
 	if (const AActor* Given = GivenTarget.Get())
 	{
 		CanvasContext.Printf(TEXT("{cyan}Target given by whoever drives the combo: {white}%s"), *Given->GetName());

@@ -158,7 +158,7 @@ public:
 
 	/**
 	 * Where an attack looks for targets: its own shape or else the sensor's, at the sensor's offset from the user and turned with it to Direction,
-	 * the direction pressed. False with neither.
+	 * the direction pressed. False with neither, or when it uses no target.
 	 */
 	static bool GetTargetingShape(const FKzComboNode_Attack& Attack, const UKzSensorComponent* Sensor, const FTransform& UserTransform, const FVector& Direction, FKzShapeInstance& OutShape, FTransform& OutTransform);
 

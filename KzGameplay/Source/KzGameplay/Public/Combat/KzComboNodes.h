@@ -230,12 +230,19 @@ struct KZGAMEPLAY_API FKzComboNode_Attack : public FKzComboNode
 	UPROPERTY(EditAnywhere, Category = "Attack")
 	bool bFaceTarget = true;
 
-	/** Looks for targets in its own shape instead of the one of the user's Sensor.Targeting sensor, whose filters still apply. */
+	/**
+	 * Looks for a target, to turn and warp to. Without it, goes straight ahead, or where a player presses, and its Warp Windows go their
+	 * Fallback Distance.
+	 */
 	UPROPERTY(EditAnywhere, Category = "Targeting")
+	bool bUseTarget = true;
+
+	/** Looks for targets in its own shape instead of the one of the user's Sensor.Targeting sensor, whose filters still apply. */
+	UPROPERTY(EditAnywhere, Category = "Targeting", meta = (EditCondition = "bUseTarget", EditConditionHides))
 	bool bOverrideTargetShape = false;
 
 	/** Where it looks for targets, such as farther for a lunge or all around for a spin: on the user, turned to the direction pressed. */
-	UPROPERTY(EditAnywhere, Category = "Targeting", meta = (EditCondition = "bOverrideTargetShape", EditConditionHides))
+	UPROPERTY(EditAnywhere, Category = "Targeting", meta = (EditCondition = "bUseTarget && bOverrideTargetShape", EditConditionHides))
 	FKzShapeInstance TargetShape = FKzShapeInstance::Make<FKzWedge>();
 
 	/** How time stops when it hits, the attacker being the Instigator and those it hits the Receivers. */
