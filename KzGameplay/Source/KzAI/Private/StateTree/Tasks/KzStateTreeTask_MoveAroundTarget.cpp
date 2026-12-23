@@ -18,7 +18,7 @@ namespace
 	/** How long it may be stuck before the move ends. */
 	constexpr float StuckDuration = 0.3f;
 
-	/** How far ahead of the pawn the navmesh's edge ends the move. */
+	/** How far ahead of the pawn the edge of the navmesh or of its combat's area ends the move. */
 	constexpr double EdgeLookAhead = 60.0;
 
 	/** How far off its distance a pawn moving around the target steers back at full. */
@@ -28,6 +28,9 @@ namespace
 	constexpr float FloorClearance = 10.0f;
 
 	constexpr int32 ArcSegments = 4;
+
+	/** How far apart the points of a move it looks for room at are. */
+	constexpr double RoomStep = 50.0;
 
 	FVector GetOutward(const FVector& Center, const FVector& From)
 	{
@@ -123,7 +126,8 @@ EStateTreeRunStatus FKzStateTreeTask_ChooseMoveAroundTarget::EnterState(FStateTr
 	// How far it can go towards and away from the target and stay in its area: without an engagement, short of bumping into the target
 	double MaxForward = Radius - AgentRadius * 2.0;
 	double MaxBackward = TNumericLimits<double>::Max();
-	if (const UKzEngagementComponent* Engagement = Target->FindComponentByClass<UKzEngagementComponent>(); Engagement && !Engagement->GetSettings().Areas.IsEmpty())
+	const UKzEngagementComponent* Engagement = Target->FindComponentByClass<UKzEngagementComponent>();
+	if (Engagement && !Engagement->GetSettings().Areas.IsEmpty())
 	{
 		const FKzEngagementSettings& Settings = Engagement->GetSettings();
 		const int32 Area = Engagement->GetAreaAt(From);
@@ -144,7 +148,7 @@ EStateTreeRunStatus FKzStateTreeTask_ChooseMoveAroundTarget::EnterState(FStateTr
 		float Weight;
 		double MaxDistance;
 	};
-	const FOption Options[] = {
+	FOption Options[] = {
 		{ EKzMoveAroundDirection::Clockwise, InstanceData.SidewaysWeight * 0.5f, InstanceData.MaxDistanceSideways },
 		{ EKzMoveAroundDirection::Counterclockwise, InstanceData.SidewaysWeight * 0.5f, InstanceData.MaxDistanceSideways },
 		{ EKzMoveAroundDirection::Forward, InstanceData.ForwardWeight, FMath::Min<double>(InstanceData.MaxDistanceFrontal, MaxForward) },
@@ -153,9 +157,22 @@ EStateTreeRunStatus FKzStateTreeTask_ChooseMoveAroundTarget::EnterState(FStateTr
 
 	TArray<FOption, TInlineAllocator<4>> Valid;
 	float TotalWeight = 0.0f;
-	for (const FOption& Option : Options)
+	for (FOption& Option : Options)
 	{
 		if (Option.Weight <= 0.0f || Option.MaxDistance < InstanceData.MinDistance)
+		{
+			continue;
+		}
+
+		// As far as it can stand
+		for (double Distance = InstanceData.MinDistance; Engagement && Distance <= Option.MaxDistance; Distance += RoomStep)
+		{
+			if (!Engagement->CanStandAt(Pawn, GetLocationAfter(Center, From, Option.Direction, Distance)))
+			{
+				Option.MaxDistance = Distance - RoomStep;
+			}
+		}
+		if (Option.MaxDistance < InstanceData.MinDistance)
 		{
 			continue;
 		}
@@ -264,8 +281,13 @@ EStateTreeRunStatus FKzStateTreeTask_MoveAroundTarget::Tick(FStateTreeExecutionC
 
 	const FVector Input = GetMoveInput(InstanceData.Target->GetActorLocation(), Location, InstanceData.Direction, InstanceData.Radius);
 	const FVector Feet = Pawn->GetNavAgentLocation();
+	const FVector Ahead = Feet + Input * EdgeLookAhead;
 	FVector HitLocation;
-	if (UNavigationSystemV1::NavigationRaycast(Pawn->GetWorld(), Feet, Feet + Input * EdgeLookAhead, HitLocation, nullptr, Pawn->GetController()))
+	if (UNavigationSystemV1::NavigationRaycast(Pawn->GetWorld(), Feet, Ahead, HitLocation, nullptr, Pawn->GetController()))
+	{
+		return EStateTreeRunStatus::Succeeded;
+	}
+	if (Engagement && Engagement->IsOutsideCombatArea(Pawn, Ahead) && !Engagement->IsOutsideCombatArea(Pawn, Feet))
 	{
 		return EStateTreeRunStatus::Succeeded;
 	}

@@ -28,6 +28,9 @@ bool FKzStateTreeCondition_Engagement::TestCondition(FStateTreeExecutionContext&
 	case EKzEngagementCheck::WrongPlace:
 		bResult = Engagement->IsInWrongPlace(InstanceData.Actor);
 		break;
+	case EKzEngagementCheck::OutsideCombatArea:
+		bResult = Engagement->IsOutsideCombatArea(InstanceData.Actor, InstanceData.Actor->GetActorLocation());
+		break;
 	}
 	return bResult ^ bInvert;
 }

@@ -72,7 +72,8 @@ struct FKzStateTreeTask_ChooseMoveAroundTargetInstanceData
  * Chooses which way a pawn moves relative to its target, and how far: towards it, away from it, or around it either way. A direction is left
  * out when the first Min Distance of it is blocked, by another pawn, the level or the navmesh's edge, or when it can't go that far and stay in
  * the area of the target's engagement it is in: forwards ends where the forbidden area or the area inside begins. Of the rest, one by weight,
- * at a random distance up to its maximum. Fails when none is left. For a Move Around Target after it in the same state.
+ * at a random distance up to its maximum, or to where it could no longer stand: the navmesh's edge or that of its combat's area. Fails when
+ * none is left. For a Move Around Target after it in the same state.
  */
 USTRUCT(meta = (DisplayName = "Choose Move Around Target", Category = "KzAI|Movement"))
 struct KZAI_API FKzStateTreeTask_ChooseMoveAroundTarget : public FStateTreeTaskCommonBase
@@ -123,9 +124,10 @@ struct FKzStateTreeTask_MoveAroundTargetInstanceData
 
 /**
  * Moves a pawn relative to its target through its Move input, as a player would: around it in an arc that keeps its distance, or straight
- * towards or away from it, following the target as it moves. Succeeds once it has covered Distance, or when it gets stuck, reaches the
- * navmesh's edge or steps into the forbidden area of the target's engagement. Its end counts as the pawn's place in that engagement from the
- * start; stopped short, where it stands becomes its place. It doesn't turn the pawn: a focus on the target and a strafe keep it facing it.
+ * towards or away from it, following the target as it moves. Succeeds once it has covered Distance, or when it gets stuck, reaches the edge of
+ * the navmesh or of its combat's area, or steps into the forbidden area of the target's engagement. Its end counts as the pawn's place in
+ * that engagement from the start; stopped short, where it stands becomes its place. It doesn't turn the pawn: a focus on the target and a
+ * strafe keep it facing it.
  */
 USTRUCT(meta = (DisplayName = "Move Around Target", Category = "KzAI|Movement"))
 struct KZAI_API FKzStateTreeTask_MoveAroundTarget : public FStateTreeTaskCommonBase

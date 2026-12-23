@@ -12,14 +12,17 @@ enum class EKzEngagementCheck : uint8
 	/** Too close to the target, or in an area's Gap. */
 	InForbiddenArea,
 
-	/** Should move: in the forbidden area, a Gap or outside every area, in an area it doesn't prefer while one it prefers has room, or making room for others. */
+	/** Should move: in the forbidden area, a Gap or outside every area or its combat's, in an area it doesn't prefer while one it prefers has room, or making room for others. */
 	OutOfPlace,
 
 	/** Has never found nor claimed a place, such as just after engaging. */
 	NoPlace,
 
 	/** Its place is in the wrong area or sector, as for Out Of Place, wherever the pawn stands. */
-	WrongPlace
+	WrongPlace,
+
+	/** The pawn stands outside the area of its combat, such as its encounter's Combat Area. False without one. */
+	OutsideCombatArea
 };
 
 USTRUCT()
