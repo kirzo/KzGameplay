@@ -141,6 +141,7 @@ bool UKzEngagementComponent::FindPlace(AActor* Attacker)
 		Engager->Place = Choice.Sector != INDEX_NONE ? PickPoint(*Engager, Choice.Area, Choice.Sector, From) : GetNearestSpot(*Engager, From);
 	}
 	Engager->bTravelling = true;
+	Engager->PlaceCenter = GetCenter();
 
 	const UWorld* World = GetWorld();
 	Engager->NextReconsiderTime = (World ? World->GetTimeSeconds() : 0.0) + ReconsiderInterval;
@@ -156,6 +157,16 @@ bool UKzEngagementComponent::UpdatePlace(AActor* Attacker, FVector& OutLocation)
 		return false;
 	}
 
+	// It goes with the owner, but stays where it is while the attacker couldn't stand there
+	const FVector Center = GetCenter();
+	const FVector Moved = (Center - Engager->PlaceCenter) * FVector(1.0, 1.0, 0.0);
+	FVector Followed;
+	if (!Moved.IsNearlyZero() && CanStandAt(Attacker, Engager->Place.GetValue() + Moved, &Followed))
+	{
+		Engager->Place = Followed;
+	}
+	Engager->PlaceCenter = Center;
+
 	const UWorld* World = GetWorld();
 	const double Now = World ? World->GetTimeSeconds() : 0.0;
 	if (Now >= Engager->NextReconsiderTime)
@@ -164,7 +175,7 @@ bool UKzEngagementComponent::UpdatePlace(AActor* Attacker, FVector& OutLocation)
 		Reconsider(*Engager);
 	}
 
-	// A spot on the ground: the owner may have moved it close to an edge since
+	// Left behind or picked again, it may be too close to an edge
 	Engager->Place = KeepPlace(*Engager, Engager->Place.GetValue());
 	OutLocation = GetPathPoint(*Attacker, Engager->Place.GetValue());
 	return true;
@@ -196,6 +207,7 @@ bool UKzEngagementComponent::ClaimPlace(AActor* Attacker, const FVector& Locatio
 
 	Engager->Place = KeepPlace(*Engager, Location);
 	Engager->bTravelling = true;
+	Engager->PlaceCenter = GetCenter();
 	UpdateTick();
 	return true;
 }
@@ -867,6 +879,7 @@ void UKzEngagementComponent::Reconsider(FEngager& Engager)
 		if (Swapped < Current - SwapMargin)
 		{
 			Swap(Engager.Place, Other.Place);
+			Swap(Engager.PlaceCenter, Other.PlaceCenter);
 			return;
 		}
 	}

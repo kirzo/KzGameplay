@@ -48,15 +48,15 @@ public:
 	 * Sets the attacker on its way to its place. It keeps the one it has while that is still right for it; else it picks one: in the area it
 	 * prefers or, if full, the next one out with room; in the sector at its bearing or one beside it, the one with room that weighs least how far it is against how full it and the ones beside it are (Spread); farther around only
 	 * when those are closed. With every sector closed, it goes to the nearest spot of its combat's area. The place is its own from then on: it counts there, and those there that
-	 * have to make room for it start being out of place. It is a spot on the ground: it doesn't follow the target, so one the target leaves
-	 * in the wrong area or sector is picked again from where the attacker is then. False if it isn't engaged or there are no areas.
+	 * have to make room for it start being out of place. Once there it is a spot on the ground: it doesn't follow the target, so one the target
+	 * leaves in the wrong area or sector is picked again from where the attacker is then. False if it isn't engaged or there are no areas.
 	 */
 	bool FindPlace(AActor* Attacker);
 
 	/**
 	 * Where the attacker should head now for its place: straight to it, or a point ahead around the target when the straight way passes too
 	 * close to it. Every so often it also takes a clearly better place, or swaps places with another on its way when both trips get shorter.
-	 * The place is kept inside its area as the owner moves. False without a place.
+	 * The place goes with the owner as it moves, as far as the attacker can stand, and is kept inside its area. False without a place.
 	 */
 	bool UpdatePlace(AActor* Attacker, FVector& OutLocation);
 
@@ -118,8 +118,11 @@ private:
 		float Weight = 0.0f;
 		FGameplayTag PreferredArea;
 
-		/** Its place, if it has one: a spot on the ground, which stays behind when the owner moves. It counts there, on its way or settled at it. */
+		/** Its place, if it has one: it goes with the owner on the way to it, and stays on the ground once there. It counts there either way. */
 		TOptional<FVector> Place;
+
+		/** Where the owner was when its place last went with it. */
+		FVector PlaceCenter = FVector::ZeroVector;
 
 		/** On its way to its place. Settled ones are the ones asked to make room. */
 		bool bTravelling = false;
