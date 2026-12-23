@@ -74,10 +74,10 @@ struct KZAI_API FKzEngagementSettings
 	float SectorOffset = 0.0f;
 
 	/**
-	 * How much attackers even out around the target. An attacker only takes the sector at its bearing or one beside it, or the nearest where it
-	 * can stand, so nobody crosses the ring: those in the way move on a sector instead, towards where there is more room. 0 only moves them
-	 * out of sectors holding too much, 1 keeps them moving until they are evenly spread all the way around. Inside its sector, the more it is,
-	 * the nearer the middle an attacker stands instead of taking its shortest way in.
+	 * How much attackers even out around the target. An attacker only takes the sector at its bearing or one beside it, two to each
+	 * side while the target moves, or the nearest where it can stand, so nobody crosses the ring: those in the way move on a sector instead,
+	 * towards where there is more room. 0 only moves them out of sectors holding too much, 1 keeps them moving until they are evenly spread
+	 * all the way around. Inside its sector, the more it is, the nearer the middle an attacker stands instead of taking its shortest way in.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Engagement", meta = (ClampMin = "0", ClampMax = "1"))
 	float Spread = 1.0f;

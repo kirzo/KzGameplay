@@ -46,7 +46,8 @@ public:
 
 	/**
 	 * Sets the attacker on its way to its place. It keeps the one it has while that is still right for it; else it picks one: in the area it
-	 * prefers or, if full, the next one out with room; in the sector at its bearing or one beside it, the one with room that weighs least how far it is against how full it and the ones beside it are (Spread); farther around only
+	 * prefers or, if full, the next one out with room; in the sector at its bearing or one beside it (two to each side while the target
+	 * moves), the one with room that weighs least how far it is against how full it and the ones beside it are (Spread); farther around only
 	 * when those are closed. With every sector closed, it goes to the nearest spot of its combat's area. The place is its own from then on: it counts there, and those there that
 	 * have to make room for it start being out of place. Once there it is a spot on the ground: it doesn't follow the target, so one the target
 	 * leaves in the wrong area or sector is picked again from where the attacker is then. False if it isn't engaged or there are no areas.
@@ -155,7 +156,7 @@ private:
 	float GetSectorCost(const FEngager& Engager, int32 Area, int32 Sector, const FVector& From) const;
 
 	/**
-	 * Of the sector of an area at From's bearing and the ones beside it, the cheapest open one with
+	 * Of the sector of an area at From's bearing and the ones beside it, two to each side while the owner moves, the cheapest open one with
 	 * room for the engager, or the cheapest open one if none has room. While all are closed, those farther around, two by two. No sector if
 	 * the whole area is.
 	 */

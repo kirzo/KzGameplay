@@ -37,6 +37,9 @@ namespace
 	/** How far from its place an attacker still counts as being at it: more than where a move stops short of its goal. */
 	constexpr double PlaceTolerance = 150.0;
 
+	/** From this speed on, the owner is moving and attackers can go farther around it. */
+	constexpr double MovingSpeed = 50.0;
+
 	/** How much freer another point has to be to give up a place someone stands on. */
 	constexpr double ClearanceMargin = 30.0;
 
@@ -320,7 +323,7 @@ bool UKzEngagementComponent::IsWrongPlace(const FEngager& Engager, const FVector
 		return false;
 	}
 
-	// A sector beside its own is better: any better one when it has to make room, one with room otherwise
+	// Another sector in reach is better: any better one when it has to make room, one with room otherwise
 	const int32 Sector = GetSectorAt(Area, Place);
 	const FSectorChoice Best = ChooseSector(Engager, Area, Place);
 	if (Best.Sector == Sector || Best.Sector == INDEX_NONE)
@@ -665,8 +668,9 @@ UKzEngagementComponent::FSectorChoice UKzEngagementComponent::ChooseSector(const
 	const int32 Nearest = FMath::Min(FMath::FloorToInt32(GetBearing(Area, From) * Count / 360.0f), Count - 1);
 
 	// Only the sector at its bearing and the ones beside it: nobody crosses the ring for a place, those in the way make room instead.
-	// Farther around only while it can't stand in any of them
-	for (int32 Step = 0; Step <= Count / 2 && (Step <= 1 || Best.Sector == INDEX_NONE); ++Step)
+	// Two to each side while the owner moves, as those chasing it would all stay behind. Farther around only while it can't stand in any of them
+	const int32 Reach = GetOwner() && GetOwner()->GetVelocity().SizeSquared2D() > FMath::Square(MovingSpeed) ? 2 : 1;
+	for (int32 Step = 0; Step <= Count / 2 && (Step <= Reach || Best.Sector == INDEX_NONE); ++Step)
 	{
 		for (const int32 Side : { -1, 1 })
 		{
