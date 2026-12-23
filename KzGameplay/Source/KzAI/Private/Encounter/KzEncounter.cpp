@@ -2,6 +2,7 @@
 
 #include "Encounter/KzEncounter.h"
 #include "Encounter/KzEncounterComponent.h"
+#include "Components/KzSplineAreaComponent.h"
 #include "Math/Geometry/Shapes/KzBox.h"
 #include "Save/KzSaveComponent.h"
 #include "Sensors/KzSensorComponent.h"
@@ -25,6 +26,11 @@ AKzEncounter::AKzEncounter()
 	SensorComponent->ScanInterval = 0.25f;
 	SensorComponent->ShapeColor = FColor(245, 165, 36);
 	SensorComponent->bAutoActivate = false;
+
+	// Only shows with Use Combat Area
+	CombatAreaComponent = CreateDefaultSubobject<UKzSplineAreaComponent>(TEXT("CombatAreaComponent"));
+	CombatAreaComponent->SetupAttachment(EncounterComponent);
+	EncounterComponent->CombatArea = CombatAreaComponent->GetFName();
 
 	SaveComponent = CreateDefaultSubobject<UKzSaveComponent>(TEXT("SaveComponent"));
 	SaveComponent->SaveTarget = EKzSaveTarget::ActorAndComponents;
@@ -52,4 +58,8 @@ void AKzEncounter::OnConstruction(const FTransform& Transform)
 	Super::OnConstruction(Transform);
 
 	SensorComponent->SetVisibility(EncounterComponent->bStartOnSensor);
+
+	// A selected spline is drawn by its Draw Debug, even when it isn't visible
+	CombatAreaComponent->SetVisibility(EncounterComponent->bUseCombatArea);
+	CombatAreaComponent->SetDrawDebug(EncounterComponent->bUseCombatArea);
 }

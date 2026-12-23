@@ -7,6 +7,7 @@
 #include "Combat/KzCombatSettings.h"
 #include "Combat/KzCombatSubsystem.h"
 #include "Combat/KzCombatTags.h"
+#include "Components/KzSplineAreaComponent.h"
 #include "Engagement/KzEngagementComponent.h"
 #include "Kismet/KzSystemLibrary.h"
 #include "KzAITags.h"
@@ -178,6 +179,12 @@ void UKzEncounterComponent::Start(AActor* InTarget)
 
 	if (Combat)
 	{
+		if (bUseCombatArea)
+		{
+			UKzSplineAreaComponent* Area = CombatArea.GetComponent<UKzSplineAreaComponent>(this);
+			UE_CLOG(!Area, LogKzEncounter, Warning, TEXT("%s uses a combat area but its Combat Area is not a Kz Spline Area."), *GetNameSafe(GetOwner()));
+			Combat->SetCombatArea(Area);
+		}
 		Combat->Start();
 		for (UKzCombatant* Combatant : Combat->GetCombatants())
 		{
@@ -230,6 +237,7 @@ void UKzEncounterComponent::End()
 
 	if (Combat)
 	{
+		Combat->SetCombatArea(nullptr);
 		Combat->End();
 	}
 	RestoreEngagements();

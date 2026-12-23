@@ -6,6 +6,7 @@
 #include "Components/SceneComponent.h"
 #include "Engine/TimerHandle.h"
 #include "Abilities/GameplayAbilityTypes.h"
+#include "Components/KzComponentReference.h"
 #include "GameplayTagContainer.h"
 #include "ScriptableConditions/ScriptableRequirement.h"
 #include "ScriptableTasks/ScriptableAction.h"
@@ -96,6 +97,17 @@ public:
 	/** Where its enemies place themselves around their targets while it lasts. None leaves the targets' own. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Combat")
 	TObjectPtr<UKzEngagementConfig> EngagementConfig;
+
+	/**
+	 * While it lasts, its enemies come into its Combat Area and place themselves inside, whatever room their targets have past it.
+	 * It only bounds where they place themselves: Limits are what keeps anyone in.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Combat")
+	bool bUseCombatArea = false;
+
+	/** Another actor's lets several encounters share one. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Combat", meta = (AllowedClasses = "/Script/KzLib.KzSplineAreaComponent", EditCondition = "bUseCombatArea", EditConditionHides))
+	FKzComponentReference CombatArea;
 
 	/** The enemies already there before it starts: placed in the level, or spawn points whose Auto Spawn counts as its own. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemies")
