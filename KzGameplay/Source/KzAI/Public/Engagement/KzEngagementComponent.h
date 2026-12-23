@@ -3,15 +3,21 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "AI/Navigation/NavigationTypes.h"
 #include "Components/ActorComponent.h"
 #include "GameplayTagContainer.h"
 #include "Engagement/KzEngagementConfig.h"
 #include "KzEngagementComponent.generated.h"
 
+class ANavigationData;
+class UKzSplineAreaComponent;
+
 /**
  * Where attackers place themselves around its owner: a forbidden area too close to it, then areas that fit so many attackers, each split in
  * sectors that hold so much weight. Passive: it only works when attackers ask, so every character can carry one and be surrounded, whoever drives it.
  * Attackers engage it with their weight and the area they prefer. A place one heads for counts as its own from the moment it sets off.
+ * Places are only where an attacker can stand: on the navmesh its owner can walk to, and inside the area of the attacker's combat if it has
+ * one. A sector with nowhere to stand is closed.
  */
 UCLASS(ClassGroup = (KzAI), meta = (BlueprintSpawnableComponent))
 class KZAI_API UKzEngagementComponent : public UActorComponent
@@ -40,10 +46,10 @@ public:
 
 	/**
 	 * Sets the attacker on its way to its place. It keeps the one it has while that is still right for it; else it picks one: in the area it
-	 * prefers or, if full, the next one out with room; in the sector at its bearing or one beside it, the one with room that weighs least
-	 * how far it is against how full it and the ones beside it are (Spread). The place is its own from then on: it counts there, and those
-	 * there that have to make room for it start being out of place. It is a spot on the ground: it doesn't follow the target, so one the
-	 * target leaves in the wrong area or sector is picked again from where the attacker is then. False if it isn't engaged or there are no areas.
+	 * prefers or, if full, the next one out with room; in the sector at its bearing or one beside it, the one with room that weighs least how far it is against how full it and the ones beside it are (Spread); farther around only
+	 * when those are closed. With every sector closed, it goes to the nearest spot of its combat's area. The place is its own from then on: it counts there, and those there that
+	 * have to make room for it start being out of place. It is a spot on the ground: it doesn't follow the target, so one the target leaves
+	 * in the wrong area or sector is picked again from where the attacker is then. False if it isn't engaged or there are no areas.
 	 */
 	bool FindPlace(AActor* Attacker);
 
@@ -56,7 +62,8 @@ public:
 
 	/**
 	 * The attacker is no longer on its way. Close enough to its place, it keeps it and counts there, wherever exactly it stopped, so counts
-	 * don't flicker at the edges of areas and sectors. Stopped short, such as by a hit, where it stands becomes its place, kept inside an area.
+	 * don't flicker at the edges of areas and sectors. Stopped short, such as by a hit, where it stands becomes its place, kept inside an
+	 * area; outside its combat's area, it is a wrong one.
 	 */
 	void ReleasePlace(AActor* Attacker);
 
@@ -72,11 +79,17 @@ public:
 	/** In the forbidden area or an area's Gap. */
 	bool IsInForbiddenArea(const AActor* Attacker) const;
 
+	/** Whether a location is outside the area of the attacker's combat. False without one. */
+	bool IsOutsideCombatArea(const AActor* Attacker, const FVector& Location) const;
+
+	/** Whether the attacker can stand at a location: inside its combat's area, and on the navmesh the owner can walk to. OutSpot is the location on it. */
+	bool CanStandAt(const AActor* Attacker, const FVector& Location, FVector* OutSpot = nullptr) const;
+
 	/**
-	 * Whether the attacker should move: it has no place, is away from it, such as pushed by a hit, or in the forbidden area; or its place is no
-	 * longer right for it, such as when the target moved: in an area it doesn't prefer while a closer one it prefers has room, among those that have to make
-	 * room in an area or sector holding too much (the settled ones that are not exempt, nearest to where there is room first), or beside a
-	 * sector that is clearly better for it, by Spread.
+	 * Whether the attacker should move: it has no place, is away from it, such as pushed by a hit, in the forbidden area or outside its
+	 * combat's area; or its place is no longer right for it, such as when the target moved: where it can't stand, in an area it doesn't prefer
+	 * while a closer one it prefers has room, among those that have to make room in an area or sector holding too much (the settled ones that
+	 * are not exempt, nearest to where there is room first), or beside a sector that is clearly better for it, by Spread.
 	 */
 	bool IsOutOfPlace(const AActor* Attacker) const;
 
@@ -132,17 +145,33 @@ private:
 	/** Where an engager counts: its place, else where it is. */
 	FVector GetCountedLocation(const FEngager& Engager) const;
 
-	/** Whether a place is no longer right for the engager: the wrong area, or a sector it has to leave or would clearly do better beside. */
+	/** Whether a place is no longer right for the engager: it can't stand there, the wrong area, or a sector it has to leave or would clearly do better beside. */
 	bool IsWrongPlace(const FEngager& Engager, const FVector& Place) const;
 
 	/** How far a sector is from From's bearing against how much the area would hold around it with the engager, the nearer around the more, by Spread. */
 	float GetSectorCost(const FEngager& Engager, int32 Area, int32 Sector, const FVector& From) const;
 
-	/** Of the sector of an area at From's bearing and the ones beside it, the cheapest with room for the engager, or the cheapest if none has room. */
+	/**
+	 * Of the sector of an area at From's bearing and the ones beside it, the cheapest open one with
+	 * room for the engager, or the cheapest open one if none has room. While all are closed, those farther around, two by two. No sector if
+	 * the whole area is.
+	 */
 	FSectorChoice ChooseSector(const FEngager& Engager, int32 Area, const FVector& From) const;
 
-	/** A point in a sector: the bearing from From kept inside it, at a random distance in the area, away from the others. */
+	/** A point in an open sector where the engager can stand: the bearing from From kept inside it, at a random distance in the area, away from the others. */
 	FVector PickPoint(const FEngager& Engager, int32 Area, int32 Sector, const FVector& From) const;
+
+	/** Where the engager can stand in a sector, the nearest to its middle of a few spots all over it. False if the sector is closed. */
+	bool FindSpot(const FEngager& Engager, int32 Area, int32 Sector, FVector& OutSpot) const;
+
+	/** Where it goes with every sector closed: inside its combat's area, the nearest to where it is. */
+	FVector GetNearestSpot(const FEngager& Engager, const FVector& From) const;
+
+	/** The area of the attacker's combat, such as its encounter's. */
+	const UKzSplineAreaComponent* GetCombatArea(const AActor* Attacker) const;
+
+	/** The polygons of the navmesh the owner can walk to around it, a little old at most. None while it isn't on the navmesh. */
+	const TSet<NavNodeRef>& GetReachable(const ANavigationData& NavData) const;
 
 	/** How far a place keeps from the edges of an area: half the separation, and more than a move to it stops short, so it ends up inside. */
 	float GetRadiusMargin(const FEngager& Engager, int32 Area) const;
@@ -150,14 +179,17 @@ private:
 	/** A location moved into the nearest area, clear of its edges by Get Radius Margin. Past the last area it stays as it is. */
 	FVector KeepInArea(const FEngager& Engager, const FVector& Location) const;
 
+	/** A place moved as Keep In Area does; as it is when the engager couldn't stand there. */
+	FVector KeepPlace(const FEngager& Engager, const FVector& Place) const;
+
 	/** How far a point is from the nearest other engager: from its place and, for one that is settled, from where it stands too. */
 	double GetClearance(const FEngager& Engager, const FVector& Point) const;
 
 	/** Swaps places with another on its way when both trips get shorter, else takes a clearly better place. */
 	void Reconsider(FEngager& Engager);
 
-	/** Straight to the place, or a point ahead around the owner when the straight way passes too close to it. */
-	FVector GetPathPoint(const FVector& From, const FVector& Place) const;
+	/** Straight to the place, or a point ahead around the owner when the straight way passes too close to it and there is room to go around. */
+	FVector GetPathPoint(const AActor& Attacker, const FVector& Place) const;
 
 	float GetSectorLoad(int32 Area, int32 Sector, const FEngager* Ignore) const;
 	int32 GetAreaCount(int32 Area, const FEngager* Ignore) const;
@@ -166,7 +198,7 @@ private:
 
 	int32 GetPreferredArea(const FEngager& Engager) const;
 
-	/** The area an engager should be in: its preferred one or the next one out with room, else the last. */
+	/** The area an engager should be in, of those with an open sector: its preferred one or the next one out with room, else the last. None if all are closed. */
 	int32 ChooseArea(const FEngager& Engager) const;
 
 	/** Whether the engager is one of those that have to leave an area with more attackers than it fits: the farthest out first. */
@@ -183,6 +215,9 @@ private:
 
 	FVector GetCenter() const;
 
+	/** The area of the attackers' combat and the closed sectors, for the debug view. */
+	void DrawCombatArea() const;
+
 	/** Keeps the debug view ticking only while it is on and someone is engaged. */
 	void UpdateTick();
 
@@ -190,6 +225,11 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UKzEngagementConfig> OverrideConfig;
+
+	/** What Get Reachable found last. */
+	mutable TSet<NavNodeRef> Reachable;
+	mutable TWeakObjectPtr<const ANavigationData> ReachableNavData;
+	mutable double ReachableTime = 0.0;
 
 	bool bWarnedNoConfig = false;
 };

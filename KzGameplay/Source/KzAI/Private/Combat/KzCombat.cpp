@@ -5,6 +5,7 @@
 #include "AbilitySystemGlobals.h"
 #include "Combat/KzCombatConfig.h"
 #include "Combat/KzCombatTags.h"
+#include "Components/KzSplineAreaComponent.h"
 #include "Components/StateTreeComponent.h"
 #include "Engagement/KzEngagementComponent.h"
 #include "Engine/World.h"
@@ -368,6 +369,16 @@ void UKzCombat::End()
 	}
 	bActive = false;
 	Dispatcher->Stop();
+}
+
+void UKzCombat::SetCombatArea(UKzSplineAreaComponent* NewCombatArea)
+{
+	CombatArea = NewCombatArea;
+}
+
+const UKzSplineAreaComponent* UKzCombat::GetCombatArea() const
+{
+	return CombatArea.Get();
 }
 
 void UKzCombat::AddActiveFacts(int32 Count) const

@@ -190,7 +190,7 @@ The `KzAI` module drives pawns through the same input, abilities and combos as p
 - **`UKzPathFollowingComponent`**: follows paths through the pawn's `Move` input, so input blocks, walk speeds and acceleration apply to AIs too.
 - **Steering**: `UKzSteeringComponent` evaluates layers of steering behaviors by priority (*Seek*, *Flee*, *Arrive*, *Wander Area*, *Flocking*, *Collision Avoidance*, *Obstacle Avoidance (Environment)*, *Follow Spline*), from inline lists or a `UKzSteeringProfile`; `UKzSteeringLibrary` has the forces and `AKzSteeringCharacter` is a lightweight agent.
 - **Attack tickets**: the **`UKzCombatSubsystem`** groups attackers in combats (`UKzCombat`, `UKzCombatant`) that share a pool of tickets and hand out attacks as their **`UKzCombatConfig`** says. An **`UKzAttackSet`** lists the attacks a kind of enemy can be given, with their ticket cost, cooldowns, the engagement areas they are made from and the inputs that make them; the tree takes them with *Has Attack* and *Take Attack*.
-- **Engagement**: **`UKzEngagementComponent`** places attackers around its owner in rings split into sectors, from an **`UKzEngagementConfig`**. It is passive, so every character can carry one and be surrounded, whoever drives it.
+- **Engagement**: **`UKzEngagementComponent`** places attackers around its owner in rings split into sectors, from an **`UKzEngagementConfig`**. Places are only where an attacker can stand: on navmesh its owner can walk to and inside the attacker's combat area, if any. It is passive, so every character can carry one and be surrounded, whoever drives it.
 
 ### Encounters & Spawning
 

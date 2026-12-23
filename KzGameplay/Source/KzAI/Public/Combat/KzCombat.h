@@ -14,6 +14,7 @@ class UAbilitySystemComponent;
 class UKzCombat;
 class UKzCombatant;
 class UKzCombatConfig;
+class UKzSplineAreaComponent;
 
 DECLARE_MULTICAST_DELEGATE_OneParam(FKzCombatantSignature, UKzCombatant*);
 
@@ -146,6 +147,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "KzAI|Combat")
 	bool IsActive() const { return bActive; }
 
+	/** Where it is fought, such as an encounter's Combat Area: its combatants place themselves inside. None has no bounds. */
+	void SetCombatArea(UKzSplineAreaComponent* NewCombatArea);
+	const UKzSplineAreaComponent* GetCombatArea() const;
+
 	/** Adds the pawn with its attacks against its target, or updates them if it is in already. */
 	UKzCombatant* Join(APawn* Pawn, AActor* Target, UKzAttackSet* Attacks);
 
@@ -175,6 +180,8 @@ private:
 
 	UPROPERTY()
 	TArray<TObjectPtr<UKzCombatant>> Combatants;
+
+	TWeakObjectPtr<UKzSplineAreaComponent> CombatArea;
 
 	bool bAutoStart = false;
 	bool bActive = false;

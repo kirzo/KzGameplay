@@ -1,7 +1,10 @@
 // Copyright 2026 kirzo
 
 #include "Engagement/KzEngagementComponent.h"
+#include "Combat/KzCombat.h"
+#include "Combat/KzCombatSubsystem.h"
 #include "Combat/KzCombatTags.h"
+#include "Components/KzSplineAreaComponent.h"
 #include "AIController.h"
 #include "DrawDebugHelpers.h"
 #include "GameFramework/Controller.h"
@@ -10,10 +13,12 @@
 #include "HAL/IConsoleManager.h"
 #include "Navigation/PathFollowingComponent.h"
 #include "NavigationData.h"
+#include "NavigationSystem.h"
+#include "NavMesh/RecastNavMesh.h"
 
 namespace
 {
-	TAutoConsoleVariable<bool> CVarDrawEngagement(TEXT("kz.Engagement.Draw"), false, TEXT("Draws the engagement areas of characters with attackers engaged: what each sector holds, red when crowded, and where each attacker heads."));
+	TAutoConsoleVariable<bool> CVarDrawEngagement(TEXT("kz.Engagement.Draw"), false, TEXT("Draws the engagement areas of characters with attackers engaged: what each sector holds, red when crowded and crossed out when closed, the area of their combat, and where each attacker heads."));
 
 	constexpr int32 CircleSegments = 64;
 
@@ -38,6 +43,18 @@ namespace
 	/** How far short of a place, beyond its own radius, a move to it may stop: a Move To's Acceptable Radius and the tenth of the radius path following adds. */
 	constexpr float ArrivalSlack = 20.0f;
 
+	/** How far to the side and in height a spot looks for the navmesh. */
+	const FVector SpotExtent(20.0, 20.0, 400.0);
+
+	/** How old what the owner can walk to may be. */
+	constexpr double ReachableInterval = 0.25;
+
+	/** How much farther than its last area the owner can walk to a spot. */
+	constexpr double ReachableDetour = 2.0;
+
+	/** The farthest apart the bearings of the spots tried in a sector are. */
+	constexpr float SpotAngle = 20.0f;
+
 	double GetYawDegrees(const FVector& Offset)
 	{
 		return FMath::RadiansToDegrees(FMath::Atan2(Offset.Y, Offset.X));
@@ -45,6 +62,7 @@ namespace
 
 	const FLinearColor ForbiddenColor(1.0f, 0.2f, 0.2f);
 	const FLinearColor CrowdedColor(1.0f, 0.1f, 0.1f);
+	const FLinearColor CombatAreaColor(0.2f, 0.8f, 1.0f);
 
 	FLinearColor GetAreaColor(int32 Area)
 	{
@@ -120,7 +138,7 @@ bool UKzEngagementComponent::FindPlace(AActor* Attacker)
 		Engager->Place.Reset();
 
 		const FSectorChoice Choice = ChooseSector(*Engager, ChooseArea(*Engager), From);
-		Engager->Place = PickPoint(*Engager, Choice.Area, Choice.Sector, From);
+		Engager->Place = Choice.Sector != INDEX_NONE ? PickPoint(*Engager, Choice.Area, Choice.Sector, From) : GetNearestSpot(*Engager, From);
 	}
 	Engager->bTravelling = true;
 
@@ -147,8 +165,8 @@ bool UKzEngagementComponent::UpdatePlace(AActor* Attacker, FVector& OutLocation)
 	}
 
 	// A spot on the ground: the owner may have moved it close to an edge since
-	Engager->Place = KeepInArea(*Engager, Engager->Place.GetValue());
-	OutLocation = GetPathPoint(Attacker->GetActorLocation(), Engager->Place.GetValue());
+	Engager->Place = KeepPlace(*Engager, Engager->Place.GetValue());
+	OutLocation = GetPathPoint(*Attacker, Engager->Place.GetValue());
 	return true;
 }
 
@@ -164,7 +182,7 @@ void UKzEngagementComponent::ReleasePlace(AActor* Attacker)
 	Engager->bTravelling = false;
 	if (!Engager->Place.IsSet() || FVector::Dist2D(Attacker->GetActorLocation(), Engager->Place.GetValue()) > PlaceTolerance)
 	{
-		Engager->Place = KeepInArea(*Engager, Attacker->GetActorLocation());
+		Engager->Place = KeepPlace(*Engager, Attacker->GetActorLocation());
 	}
 }
 
@@ -176,7 +194,7 @@ bool UKzEngagementComponent::ClaimPlace(AActor* Attacker, const FVector& Locatio
 		return false;
 	}
 
-	Engager->Place = KeepInArea(*Engager, Location);
+	Engager->Place = KeepPlace(*Engager, Location);
 	Engager->bTravelling = true;
 	UpdateTick();
 	return true;
@@ -199,6 +217,51 @@ bool UKzEngagementComponent::IsInForbiddenArea(const AActor* Attacker) const
 	return Attacker && GetAreaAt(Attacker->GetActorLocation()) == INDEX_NONE;
 }
 
+bool UKzEngagementComponent::IsOutsideCombatArea(const AActor* Attacker, const FVector& Location) const
+{
+	const UKzSplineAreaComponent* CombatArea = GetCombatArea(Attacker);
+	return CombatArea && !CombatArea->IsPointInside(Location);
+}
+
+bool UKzEngagementComponent::CanStandAt(const AActor* Attacker, const FVector& Location, FVector* OutSpot) const
+{
+	if (!Attacker)
+	{
+		return false;
+	}
+
+	FNavLocation Spot(Location);
+	const INavAgentInterface* Agent = Cast<INavAgentInterface>(Attacker);
+	const UNavigationSystemV1* Navigation = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
+	const ANavigationData* NavData = Agent && Navigation ? Navigation->GetNavDataForProps(Agent->GetNavAgentPropertiesRef()) : nullptr;
+	if (NavData)
+	{
+		if (!Navigation->ProjectPointToNavigation(Location, Spot, SpotExtent, NavData))
+		{
+			return false;
+		}
+
+		const TSet<NavNodeRef>& Polygons = GetReachable(*NavData);
+		if (!Polygons.IsEmpty() && !Polygons.Contains(Spot.NodeRef))
+		{
+			return false;
+		}
+	}
+
+	// Far enough in that a move to it that stops short ends inside too
+	const UKzSplineAreaComponent* CombatArea = GetCombatArea(Attacker);
+	if (CombatArea && !CombatArea->IsPointInside(Spot.Location, Attacker->GetSimpleCollisionRadius() + ArrivalSlack))
+	{
+		return false;
+	}
+
+	if (OutSpot)
+	{
+		*OutSpot = Spot.Location;
+	}
+	return true;
+}
+
 bool UKzEngagementComponent::IsOutOfPlace(const AActor* Attacker) const
 {
 	const FEngager* Engager = FindEngager(Attacker);
@@ -207,8 +270,8 @@ bool UKzEngagementComponent::IsOutOfPlace(const AActor* Attacker) const
 		return false;
 	}
 
-	// Without a place, away from it, such as pushed by a hit, or in the forbidden area or a Gap
-	if (!Engager->Place.IsSet() || IsInForbiddenArea(Attacker))
+	// Without a place, away from it, such as pushed by a hit, in the forbidden area or a Gap, or outside its combat's area
+	if (!Engager->Place.IsSet() || IsInForbiddenArea(Attacker) || IsOutsideCombatArea(Attacker, Attacker->GetActorLocation()))
 	{
 		return true;
 	}
@@ -220,25 +283,23 @@ bool UKzEngagementComponent::IsOutOfPlace(const AActor* Attacker) const
 bool UKzEngagementComponent::IsWrongPlace(const FEngager& Engager, const FVector& Place) const
 {
 	const int32 Area = GetAreaAt(Place);
-	if (!GetSettings().Areas.IsValidIndex(Area))
+	if (!GetSettings().Areas.IsValidIndex(Area) || !CanStandAt(Engager.Actor.Get(), Place))
 	{
 		return true;
 	}
 
+	// Closer in than it prefers, farther out than one it prefers with room, or one too many here
 	const int32 Preferred = GetPreferredArea(Engager);
-	if (Area < Preferred)
+	const int32 BestArea = ChooseArea(Engager);
+	if (Area < Preferred && BestArea > Area)
 	{
 		return true;
 	}
-	for (int32 Closer = Preferred; Closer < Area; ++Closer)
+	if (BestArea >= Preferred && BestArea < Area && HasRoom(BestArea, &Engager))
 	{
-		if (HasRoom(Closer, &Engager))
-		{
-			return true;
-		}
+		return true;
 	}
-
-	if (IsAreaLeaver(Engager, Area))
+	if (BestArea != INDEX_NONE && BestArea != Area && IsAreaLeaver(Engager, Area))
 	{
 		return true;
 	}
@@ -250,7 +311,7 @@ bool UKzEngagementComponent::IsWrongPlace(const FEngager& Engager, const FVector
 	// A sector beside its own is better: any better one when it has to make room, one with room otherwise
 	const int32 Sector = GetSectorAt(Area, Place);
 	const FSectorChoice Best = ChooseSector(Engager, Area, Place);
-	if (Best.Sector == Sector)
+	if (Best.Sector == Sector || Best.Sector == INDEX_NONE)
 	{
 		return false;
 	}
@@ -439,6 +500,8 @@ void UKzEngagementComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 		DrawDebugString(World, Location, Text, nullptr, Color.ToFColor(true), 0.0f, true);
 	});
 
+	DrawCombatArea();
+
 	for (const FEngager& Engager : Engagers)
 	{
 		if (!Counts(Engager))
@@ -454,7 +517,7 @@ void UKzEngagementComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 			DrawDebugSphere(World, Place, 20.0f, 8, Engager.bTravelling ? FColor::White : FColor::Silver);
 			if (Engager.bTravelling)
 			{
-				DrawDebugLine(World, From, GetPathPoint(From, Place), FColor::White, false, -1.0f, 0, 1.0f);
+				DrawDebugLine(World, From, GetPathPoint(*Engager.Actor, Place), FColor::White, false, -1.0f, 0, 1.0f);
 			}
 		}
 
@@ -477,6 +540,46 @@ void UKzEngagementComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 		if (Path.IsValid() && Path->IsValid())
 		{
 			DrawDebugLine(World, From, Path->GetEndLocation(), FColor::Orange, false, -1.0f, 0, 3.0f);
+		}
+	}
+}
+
+void UKzEngagementComponent::DrawCombatArea() const
+{
+	const FEngager* Engager = Engagers.FindByPredicate([this](const FEngager& Each) { return Counts(Each); });
+	const AActor* Owner = GetOwner();
+	if (!Engager || !Owner)
+	{
+		return;
+	}
+
+	const UWorld* World = GetWorld();
+	if (const UKzSplineAreaComponent* CombatArea = GetCombatArea(Engager->Actor.Get()))
+	{
+		const TArray<FVector>& Polygon = CombatArea->GetPolygon();
+		for (int32 Index = 0, Previous = Polygon.Num() - 1; Index < Polygon.Num(); Previous = Index++)
+		{
+			DrawDebugLine(World, Polygon[Previous], Polygon[Index], CombatAreaColor.ToFColor(true), false, -1.0f, 0, 4.0f);
+		}
+	}
+
+	// A cross over each closed sector
+	const FVector ToGround(0.0, 0.0, -Owner->GetSimpleCollisionHalfHeight());
+	for (int32 Area = 0; Area < GetSettings().Areas.Num(); ++Area)
+	{
+		const float Inner = GetSettings().GetInnerRadius(Area);
+		const float Outer = GetSettings().GetOuterRadius(Area);
+		const int32 Count = GetSettings().Areas[Area].GetSectorCount();
+		for (int32 Sector = 0; Sector < Count; ++Sector)
+		{
+			FVector Spot;
+			if (!FindSpot(*Engager, Area, Sector, Spot))
+			{
+				const float Start = 360.0f * Sector / Count;
+				const float End = 360.0f * (Sector + 1) / Count;
+				DrawDebugLine(World, GetLocationAt(Area, Start, Inner) + ToGround, GetLocationAt(Area, End, Outer) + ToGround, ForbiddenColor.ToFColor(true), false, -1.0f, 0, 2.0f);
+				DrawDebugLine(World, GetLocationAt(Area, End, Inner) + ToGround, GetLocationAt(Area, Start, Outer) + ToGround, ForbiddenColor.ToFColor(true), false, -1.0f, 0, 2.0f);
+			}
 		}
 	}
 }
@@ -540,27 +643,42 @@ UKzEngagementComponent::FSectorChoice UKzEngagementComponent::ChooseSector(const
 {
 	FSectorChoice Best;
 	Best.Area = Area;
+	if (!GetSettings().Areas.IsValidIndex(Area))
+	{
+		return Best;
+	}
 
 	const FKzEngagementArea& AreaSettings = GetSettings().Areas[Area];
 	const int32 Count = AreaSettings.GetSectorCount();
 	const int32 Nearest = FMath::Min(FMath::FloorToInt32(GetBearing(Area, From) * Count / 360.0f), Count - 1);
 
-	// Only the sector at its bearing and the ones beside it: nobody crosses the ring for a place, those in the way make room instead
-	for (const int32 Offset : { 0, -1, 1 })
+	// Only the sector at its bearing and the ones beside it: nobody crosses the ring for a place, those in the way make room instead.
+	// Farther around only while it can't stand in any of them
+	for (int32 Step = 0; Step <= Count / 2 && (Step <= 1 || Best.Sector == INDEX_NONE); ++Step)
 	{
-		if ((Offset != 0 && Count == 1) || (Offset == 1 && Count == 2))
+		for (const int32 Side : { -1, 1 })
 		{
-			continue;
-		}
+			// The same sector either way
+			if (Side == 1 && (Step == 0 || Step * 2 == Count))
+			{
+				continue;
+			}
 
-		const int32 Sector = (Nearest + Offset + Count) % Count;
-		const bool bRoom = GetSectorLoad(Area, Sector, &Engager) + Engager.Weight <= AreaSettings.GetSectorWeight(Sector);
-		const float Cost = GetSectorCost(Engager, Area, Sector, From);
-		if (Best.Sector == INDEX_NONE || (bRoom && !Best.bHasRoom) || (bRoom == Best.bHasRoom && Cost < Best.Cost))
-		{
-			Best.Sector = Sector;
-			Best.Cost = Cost;
-			Best.bHasRoom = bRoom;
+			const int32 Sector = (Nearest + Step * Side + Count) % Count;
+			FVector Spot;
+			if (!FindSpot(Engager, Area, Sector, Spot))
+			{
+				continue;
+			}
+
+			const bool bRoom = GetSectorLoad(Area, Sector, &Engager) + Engager.Weight <= AreaSettings.GetSectorWeight(Sector);
+			const float Cost = GetSectorCost(Engager, Area, Sector, From);
+			if (Best.Sector == INDEX_NONE || (bRoom && !Best.bHasRoom) || (bRoom == Best.bHasRoom && Cost < Best.Cost))
+			{
+				Best.Sector = Sector;
+				Best.Cost = Cost;
+				Best.bHasRoom = bRoom;
+			}
 		}
 	}
 	return Best;
@@ -580,22 +698,93 @@ FVector UKzEngagementComponent::PickPoint(const FEngager& Engager, int32 Area, i
 	const float Centring = AreaSettings.GetSectorCount() > 1 ? FMath::Clamp(GetSettings().Spread, 0.0f, 1.0f) : 0.0f;
 	const float Delta = FMath::Lerp(Nearest, FMath::FRandRange(-HalfSpan, HalfSpan) / 3.0f, Centring);
 
-	// At a random distance in the area; around it in the sector while too close to the others
-	FVector Best = GetLocationAt(Area, Middle + Delta, FMath::FRandRange(Inner + RadiusMargin, Inner + AreaSettings.Width - RadiusMargin));
-	double BestClearance = GetClearance(Engager, Best);
-	for (int32 Try = 1; Try <= 8 && BestClearance < GetSettings().MinSeparation; ++Try)
+	// At a random distance in the area; around it in the sector while it can't stand there or is too close to the others
+	FVector Best = GetLocationAt(Area, Middle, Inner + AreaSettings.Width * 0.5f);
+	double BestClearance = -1.0;
+	for (int32 Try = 0; Try <= 8 && BestClearance < GetSettings().MinSeparation; ++Try)
 	{
 		// Alternating sides, farther each time
 		const float Offset = (Try + 1) / 2 * HalfSpan * 0.5f * (Try % 2 ? 1.0f : -1.0f);
-		const FVector Point = GetLocationAt(Area, Middle + FMath::Clamp(Delta + Offset, -HalfSpan, HalfSpan), FMath::FRandRange(Inner + RadiusMargin, Inner + AreaSettings.Width - RadiusMargin));
-		const double Clearance = GetClearance(Engager, Point);
-		if (Clearance > BestClearance)
+		FVector Point = GetLocationAt(Area, Middle + FMath::Clamp(Delta + Offset, -HalfSpan, HalfSpan), FMath::FRandRange(Inner + RadiusMargin, Inner + AreaSettings.Width - RadiusMargin));
+		if (CanStandAt(Engager.Actor.Get(), Point, &Point))
 		{
-			Best = Point;
-			BestClearance = Clearance;
+			const double Clearance = GetClearance(Engager, Point);
+			if (Clearance > BestClearance)
+			{
+				Best = Point;
+				BestClearance = Clearance;
+			}
 		}
 	}
+
+	// Most of the sector is closed: the spot that keeps it open
+	if (BestClearance < 0.0)
+	{
+		FindSpot(Engager, Area, Sector, Best);
+	}
 	return Best;
+}
+
+bool UKzEngagementComponent::FindSpot(const FEngager& Engager, int32 Area, int32 Sector, FVector& OutSpot) const
+{
+	const float SectorAngle = 360.0f / GetSettings().Areas[Area].GetSectorCount();
+	const float Margin = GetRadiusMargin(Engager, Area);
+	const float Inner = GetSettings().GetInnerRadius(Area) + Margin;
+	const float Outer = GetSettings().GetOuterRadius(Area) - Margin;
+
+	// Its middle, then farther to each side, kept as clear of its edges as the points picked in it
+	const float HalfSpan = SectorAngle * 0.4f;
+	const int32 Sides = FMath::CeilToInt32(HalfSpan / SpotAngle);
+	for (int32 Index = 0; Index <= Sides * 2; ++Index)
+	{
+		const float Offset = (Index + 1) / 2 * HalfSpan / Sides * (Index % 2 ? 1.0f : -1.0f);
+		for (const float Depth : { 0.5f, 0.0f, 1.0f })
+		{
+			if (CanStandAt(Engager.Actor.Get(), GetLocationAt(Area, (Sector + 0.5f) * SectorAngle + Offset, FMath::Lerp(Inner, Outer, Depth)), &OutSpot))
+			{
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+FVector UKzEngagementComponent::GetNearestSpot(const FEngager& Engager, const FVector& From) const
+{
+	const AActor* Attacker = Engager.Actor.Get();
+	const UKzSplineAreaComponent* CombatArea = GetCombatArea(Attacker);
+	FVector Spot = CombatArea ? CombatArea->GetClosestPointOnArea(From, true, Attacker->GetSimpleCollisionRadius() + ArrivalSlack * 2.0f) : From;
+	CanStandAt(Attacker, Spot, &Spot);
+	return Spot;
+}
+
+const UKzSplineAreaComponent* UKzEngagementComponent::GetCombatArea(const AActor* Attacker) const
+{
+	APawn* Pawn = const_cast<APawn*>(Cast<APawn>(Attacker));
+	UKzCombatSubsystem* Subsystem = Pawn ? UKzCombatSubsystem::Get(this) : nullptr;
+	const UKzCombat* Combat = Subsystem ? Subsystem->GetCombatFor(Pawn) : nullptr;
+	return Combat ? Combat->GetCombatArea() : nullptr;
+}
+
+const TSet<NavNodeRef>& UKzEngagementComponent::GetReachable(const ANavigationData& NavData) const
+{
+	const UWorld* World = GetWorld();
+	const double Now = World ? World->GetTimeSeconds() : 0.0;
+	if (ReachableNavData.Get() != &NavData || Now - ReachableTime > ReachableInterval)
+	{
+		ReachableNavData = &NavData;
+		ReachableTime = Now;
+		Reachable.Reset();
+
+		const ARecastNavMesh* NavMesh = Cast<ARecastNavMesh>(&NavData);
+		const double Radius = GetSettings().Areas.IsEmpty() ? 0.0 : GetSettings().GetOuterRadius(GetSettings().Areas.Num() - 1);
+		TArray<NavNodeRef> Polygons;
+		if (NavMesh && Radius > 0.0 && NavMesh->GetPolysWithinPathingDistance(GetCenter(), Radius * ReachableDetour, Polygons))
+		{
+			Reachable.Append(Polygons);
+		}
+	}
+	return Reachable;
 }
 
 float UKzEngagementComponent::GetRadiusMargin(const FEngager& Engager, int32 Area) const
@@ -629,6 +818,12 @@ FVector UKzEngagementComponent::KeepInArea(const FEngager& Engager, const FVecto
 		}
 	}
 	return Location + (Location - GetCenter()).GetSafeNormal2D() * (Kept - Distance);
+}
+
+FVector UKzEngagementComponent::KeepPlace(const FEngager& Engager, const FVector& Place) const
+{
+	FVector Kept;
+	return CanStandAt(Engager.Actor.Get(), KeepInArea(Engager, Place), &Kept) ? Kept : Place;
 }
 
 double UKzEngagementComponent::GetClearance(const FEngager& Engager, const FVector& Point) const
@@ -676,17 +871,24 @@ void UKzEngagementComponent::Reconsider(FEngager& Engager)
 		}
 	}
 
-	// A place the target left behind, a sector clearly cheaper than the one it heads for, or room in an area it prefers more
+	// A place the target left behind or where it can no longer stand, a sector clearly cheaper than the one it heads for, or room in an area it prefers more
 	const FVector Place = Engager.Place.GetValue();
 	const int32 PlaceArea = GetAreaAt(Place);
 	const int32 PlaceSector = GetSectorAt(PlaceArea, Place);
+	const bool bValidPlace = GetSettings().Areas.IsValidIndex(PlaceArea) && CanStandAt(Engager.Actor.Get(), Place);
 	Engager.Place.Reset();
 
 	const FSectorChoice Best = ChooseSector(Engager, ChooseArea(Engager), From);
-	const bool bValidPlace = GetSettings().Areas.IsValidIndex(PlaceArea);
+	if (Best.Sector == INDEX_NONE)
+	{
+		Engager.Place = bValidPlace ? Place : GetNearestSpot(Engager, From);
+		return;
+	}
+
 	const float CurrentCost = bValidPlace ? GetSectorCost(Engager, PlaceArea, PlaceSector, From) : TNumericLimits<float>::Max();
 	const bool bSame = Best.Area == PlaceArea && Best.Sector == PlaceSector;
-	if (!bSame && (!bValidPlace || Best.Area < PlaceArea || Best.Cost < CurrentCost - SwitchMargin))
+	const bool bBetterArea = Best.Area < PlaceArea && HasRoom(Best.Area, &Engager);
+	if (!bValidPlace || (!bSame && (bBetterArea || Best.Cost < CurrentCost - SwitchMargin)))
 	{
 		Engager.Place = PickPoint(Engager, Best.Area, Best.Sector, From);
 	}
@@ -696,7 +898,7 @@ void UKzEngagementComponent::Reconsider(FEngager& Engager)
 
 		// Someone stands on its place, such as one that settled there after it chose: another point of the same sector, if clearly freer
 		const double Clearance = GetClearance(Engager, Place);
-		if (bValidPlace && Clearance < GetSettings().MinSeparation * 0.75)
+		if (Clearance < GetSettings().MinSeparation * 0.75)
 		{
 			const FVector Point = PickPoint(Engager, PlaceArea, PlaceSector, From);
 			if (GetClearance(Engager, Point) > Clearance + ClearanceMargin)
@@ -707,8 +909,9 @@ void UKzEngagementComponent::Reconsider(FEngager& Engager)
 	}
 }
 
-FVector UKzEngagementComponent::GetPathPoint(const FVector& From, const FVector& Place) const
+FVector UKzEngagementComponent::GetPathPoint(const AActor& Attacker, const FVector& Place) const
 {
+	const FVector From = Attacker.GetActorLocation();
 	const FVector Center = GetCenter();
 	const FVector ToFrom = (From - Center) * FVector(1.0, 1.0, 0.0);
 	const FVector ToPlace = (Place - Center) * FVector(1.0, 1.0, 0.0);
@@ -732,8 +935,17 @@ FVector UKzEngagementComponent::GetPathPoint(const FVector& From, const FVector&
 	const double Radius = FMath::Max(MinRadius, FMath::Lerp(FromRadius, ToPlace.Size(), StepAngle / FMath::Abs(Delta)));
 	const FVector Outward = ToFrom.GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
 	const FVector Tangent = FVector(-Outward.Y, Outward.X, 0.0) * FMath::Sign(Delta);
-	const FVector Point = Center + Outward * Radius + Tangent * ArcStep;
-	return FVector(Point.X, Point.Y, Place.Z);
+	for (const double Distance : { Radius, MinRadius })
+	{
+		FVector Point;
+		if (CanStandAt(&Attacker, Center + Outward * Distance + Tangent * ArcStep, &Point))
+		{
+			return Point;
+		}
+	}
+
+	// No room to go around it: whatever way the path finds
+	return Place;
 }
 
 float UKzEngagementComponent::GetSectorLoad(int32 Area, int32 Sector, const FEngager* Ignore) const
@@ -795,14 +1007,42 @@ int32 UKzEngagementComponent::GetPreferredArea(const FEngager& Engager) const
 
 int32 UKzEngagementComponent::ChooseArea(const FEngager& Engager) const
 {
-	for (int32 Area = GetPreferredArea(Engager); Area < GetSettings().Areas.Num(); ++Area)
+	auto IsOpen = [this, &Engager](int32 Area)
 	{
-		if (HasRoom(Area, &Engager))
+		FVector Spot;
+		for (int32 Sector = 0; Sector < GetSettings().Areas[Area].GetSectorCount(); ++Sector)
 		{
-			return Area;
+			if (FindSpot(Engager, Area, Sector, Spot))
+			{
+				return true;
+			}
+		}
+		return false;
+	};
+
+	const int32 Preferred = GetPreferredArea(Engager);
+	int32 Last = INDEX_NONE;
+	for (int32 Area = Preferred; Area < GetSettings().Areas.Num(); ++Area)
+	{
+		if (IsOpen(Area))
+		{
+			if (HasRoom(Area, &Engager))
+			{
+				return Area;
+			}
+			Last = Area;
 		}
 	}
-	return GetSettings().Areas.Num() - 1;
+
+	// Closer in than it prefers only when it can't stand any farther
+	for (int32 Area = Preferred - 1; Area >= 0 && Last == INDEX_NONE; --Area)
+	{
+		if (IsOpen(Area))
+		{
+			Last = Area;
+		}
+	}
+	return Last;
 }
 
 bool UKzEngagementComponent::IsAreaLeaver(const FEngager& Engager, int32 Area) const
