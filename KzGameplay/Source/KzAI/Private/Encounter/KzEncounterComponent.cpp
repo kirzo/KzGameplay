@@ -667,7 +667,12 @@ void UKzEncounterComponent::HandleDeadTag(const FGameplayTag Tag, int32 Count, T
 
 void UKzEncounterComponent::HandleSensed(const FKzOverlapResult& OverlapInfo)
 {
-	Start(OverlapInfo.Actor.Get());
+	// Its own enemies walk by it too
+	const APawn* Pawn = Cast<APawn>(OverlapInfo.Actor.Get());
+	if (Pawn && Pawn->IsPlayerControlled())
+	{
+		Start(OverlapInfo.Actor.Get());
+	}
 }
 
 void UKzEncounterComponent::HandleInitialSpawned(AActor* Actor)

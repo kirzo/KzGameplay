@@ -76,7 +76,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FKzEncounterEndedSignature);
 
 /**
  * A fight in one place: enemies already there and waves that come through spawn points, fighting in a combat of their own.
- * It starts when its Sensor.Encounter sensor senses something, when one of its enemies engages, or from Blueprint, and ends once every
+ * It starts when its Sensor.Encounter sensor senses the player, when one of its enemies engages, or from Blueprint, and ends once every
  * enemy is defeated, when End When is met, or from Blueprint. Its Limits are only on while it is active, or another with them. An enemy
  * is defeated once it has State.Dead or is destroyed. With a Kz Save Component on its actor, as the Encounter actor has, one that
  * ended stays so in the saved game: it doesn't start again, and its Initial enemies don't come back. LogKzEncounter tells what it
@@ -125,7 +125,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Enemies")
 	bool bHoldInitial = false;
 
-	/** Starts when its owner's Sensor.Encounter sensor senses something, such as the player walking in. That sensor turns off then. */
+	/** Starts when its owner's Sensor.Encounter sensor senses a pawn that a player controls, such as on walking in. That sensor turns off then. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Start")
 	bool bStartOnSensor = false;
 
