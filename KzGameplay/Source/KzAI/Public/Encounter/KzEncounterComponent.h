@@ -76,11 +76,11 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FKzEncounterEndedSignature);
 
 /**
  * A fight in one place: enemies already there and waves that come through spawn points, fighting in a combat of their own.
- * It starts when its Sensor.Encounter sensor senses the player, when one of its enemies engages, or from Blueprint, and ends once every
- * enemy is defeated, when End When is met, or from Blueprint. Its Limits are only on while it is active, or another with them. An enemy
- * is defeated once it has State.Dead or is destroyed. With a Kz Save Component on its actor, as the Encounter actor has, one that
- * ended stays so in the saved game: it doesn't start again, and its Initial enemies don't come back. LogKzEncounter tells what it
- * does; kz.Encounter.Draw shows its state over it.
+ * It starts when its Sensor.Encounter sensor senses the player, when one of its enemies engages, or from a Start Encounter task or
+ * Blueprint, and ends once every enemy is defeated, when End When is met, or from Blueprint. Its Limits are only on while it is active,
+ * or another with them. An enemy is defeated once it has State.Dead or is destroyed. With a Kz Save Component on its actor, as the
+ * Encounter actor has, one that ended stays so in the saved game: it doesn't start again, and its Initial enemies don't come back.
+ * LogKzEncounter tells what it does; kz.Encounter.Draw shows its state over it.
  */
 UCLASS(ClassGroup = (KzAI), meta = (BlueprintSpawnableComponent))
 class KZAI_API UKzEncounterComponent : public USceneComponent
@@ -264,6 +264,9 @@ private:
 	FTimerHandle UpdateTimer;
 	FTimerHandle EndTimer;
 	bool bUpdateRequested = false;
+
+	/** Started before it began play, such as by an actor that did first: it starts once it does. */
+	bool bStartRequested = false;
 
 	TWeakObjectPtr<UKzSensorComponent> StartSensor;
 

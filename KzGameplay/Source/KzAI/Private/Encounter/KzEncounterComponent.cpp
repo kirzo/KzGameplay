@@ -137,6 +137,11 @@ void UKzEncounterComponent::BeginPlay()
 			UE_LOG(LogKzEncounter, Warning, TEXT("%s starts on a sensor tagged Sensor.Encounter but has none."), *GetNameSafe(GetOwner()));
 		}
 	}
+
+	if (bStartRequested)
+	{
+		Start(Target.Get());
+	}
 }
 
 void UKzEncounterComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -160,6 +165,12 @@ void UKzEncounterComponent::Start(AActor* InTarget)
 {
 	if (State != EKzEncounterState::Waiting)
 	{
+		return;
+	}
+	if (!HasBegunPlay())
+	{
+		bStartRequested = true;
+		Target = InTarget;
 		return;
 	}
 
