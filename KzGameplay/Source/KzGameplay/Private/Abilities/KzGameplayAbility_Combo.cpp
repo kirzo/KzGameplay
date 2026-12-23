@@ -71,7 +71,7 @@ void UKzGameplayAbility_Combo::ActivateAbility(const FGameplayAbilitySpecHandle 
 	}
 
 	SetCancelBlocked(CancelableBy, true);
-	Instance = UKzComboInstance::StartCombo(Combo, Context, Input, GetMoveInput());
+	Instance = UKzComboInstance::StartCombo(Combo, Context, Input, GetAttackDirection());
 	if (!Instance)
 	{
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
@@ -106,8 +106,14 @@ void UKzGameplayAbility_Combo::OnInputPressed(FGameplayTag Input)
 {
 	if (Instance)
 	{
-		Instance->Press(Input, GetMoveInput());
+		Instance->Press(Input, GetAttackDirection());
 	}
+}
+
+FVector UKzGameplayAbility_Combo::GetAttackDirection() const
+{
+	const APawn* Pawn = Cast<APawn>(GetAvatarActorFromActorInfo());
+	return Pawn && Pawn->IsPlayerControlled() ? GetMoveInput() : FVector::ZeroVector;
 }
 
 void UKzGameplayAbility_Combo::OnComboHit(const FKzComboHit& Hit)

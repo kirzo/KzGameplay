@@ -24,12 +24,17 @@ namespace
 		return Graph && Node >= 0 && Node < Graph->GetData().NumNodes() ? Graph->GetData().GetNode<FKzComboNode_Attack>(Node) : nullptr;
 	}
 
-	/** Where an attack would look now, as the combo ability reads it: the stick, what last reached the movement, or ahead. */
+	/** Where an attack would look now, as the combo ability reads it: the stick, what last reached the movement, or ahead, as an AI's always does. */
 	FVector GetAimDirection(const AActor& Actor)
 	{
+		const APawn* Pawn = Cast<APawn>(&Actor);
+		if (Pawn && !Pawn->IsPlayerControlled())
+		{
+			return Actor.GetActorForwardVector().GetSafeNormal2D();
+		}
+
 		const UKzInputHandlerComponent* InputHandler = Actor.FindComponentByClass<UKzInputHandlerComponent>();
 		FVector Direction = InputHandler ? InputHandler->GetIntendedInput(KzTags::Input::Move) : FVector::ZeroVector;
-		const APawn* Pawn = Cast<APawn>(&Actor);
 		if (Direction.IsNearlyZero() && Pawn)
 		{
 			Direction = Pawn->GetLastMovementInputVector();

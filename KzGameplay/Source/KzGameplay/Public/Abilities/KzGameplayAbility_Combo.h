@@ -46,6 +46,9 @@ private:
 	/** The avatar's tags as it pressed, before activating cancelled anything, which the first attack's branches read. */
 	FGameplayTagContainer StartTags;
 
+	/** Where the next attack aims: where a player's stick points. Zero, where it faces, for an AI, whose move input is only where it walks. */
+	FVector GetAttackDirection() const;
+
 	UFUNCTION()
 	void OnInputPressed(FGameplayTag Input);
 

@@ -115,7 +115,7 @@ class KZGAMEPLAY_API UKzComboInstance : public UObject, public FTickableGameObje
 	GENERATED_BODY()
 
 public:
-	/** Starts the combo with the input that started it, playing the attack the Entry leads to for it. Direction is where the input points, for picking the target. Null when it leads nowhere. */
+	/** Starts the combo with the input that started it, playing the attack the Entry leads to for it. Direction is where the input points, for picking the target; zero takes where the user faces. Null when it leads nowhere. */
 	UFUNCTION(BlueprintCallable, Category = "Combo")
 	static UKzComboInstance* StartCombo(UKzComboGraph* Combo, const FKzComboContext& Context, FGameplayTag Input, FVector Direction);
 
