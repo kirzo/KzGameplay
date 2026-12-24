@@ -8,4 +8,5 @@ UKzCombatConfig::UKzCombatConfig()
 	BlockedTags.AddTag(KzTags::Combat::State_Attacking);
 	BlockedTags.AddTag(KzTags::Combat::State_Reacting);
 	BlockedTags.AddTag(KzTags::Combat::State_Dead);
+	TargetBlockedTags.AddTag(KzTags::Combat::State_Reacting);
 }

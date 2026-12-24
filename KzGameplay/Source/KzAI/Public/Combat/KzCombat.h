@@ -43,8 +43,8 @@ public:
 	bool TakeAttack(FKzAttackDefinition& OutAttack);
 
 	/**
-	 * The attack is over. Started and not cut short by a hit, it cools down for its Cooldown and its tickets for theirs; cut short, for its
-	 * Cancelled Cooldown. Never started, such as when it couldn't get close, its tickets go back free and are handed out again at once.
+	 * The attack is over. Started and not cut short by a hit, it cools down for its Cooldown and its tickets for theirs; cut short, even
+	 * before it started, for its Cancelled Cooldown. If it just couldn't get close, its tickets are handed out again at once.
 	 */
 	void FinishAttack();
 
@@ -84,6 +84,7 @@ private:
 	FArea GetArea() const;
 	bool CanMake(const FGameplayTag& Attack, const FKzAttackDefinition& Definition, const FArea& Area) const;
 	bool IsReady() const;
+	bool IsTargetOpen() const;
 	void OnTagChanged(const FGameplayTag Tag, int32 Count);
 	void StopWatching();
 	double GetTime() const;
@@ -105,8 +106,10 @@ private:
 	/** Its tree took the attack. */
 	bool bTaken = false;
 
-	/** It started attacking, and then a hit cut it short. */
+	/** It started attacking. */
 	bool bStarted = false;
+
+	/** A hit cut it short, on its way or once started. */
 	bool bInterrupted = false;
 
 	/** Offers nothing, while its own given-back tickets are handed out again. */

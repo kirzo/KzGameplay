@@ -43,4 +43,8 @@ public:
 	/** An attacker with any of these can't be given an attack, such as one already attacking, reacting to a hit or dead. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attackers")
 	FGameplayTagContainer BlockedTags;
+
+	/** Nobody is given an attack against a target with any of these, such as one reacting to a hit. Attacks already given go on. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attackers")
+	FGameplayTagContainer TargetBlockedTags;
 };

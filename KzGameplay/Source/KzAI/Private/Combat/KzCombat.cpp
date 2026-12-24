@@ -58,7 +58,7 @@ void UKzCombatant::FinishAttack()
 		AbilitySystem->RemoveLooseGameplayTag(KzTags::AI::State_AttackGranted);
 	}
 
-	const bool bWasStarted = bStarted;
+	const bool bUnused = !bStarted && !bInterrupted && IsReady();
 	GrantedAttack = FGameplayTag();
 	bTaken = false;
 	bStarted = false;
@@ -72,9 +72,9 @@ void UKzCombatant::FinishAttack()
 	}
 
 	// Unused tickets go to someone else right away, not back to this one
-	Pool->Release(Tickets, bWasStarted);
+	Pool->Release(Tickets, !bUnused);
 	UKzCombat* Combat = GetCombat();
-	if (!bWasStarted && Definition && Combat && Combat->GetDispatcher())
+	if (bUnused && Definition && Combat && Combat->GetDispatcher())
 	{
 		TGuardValue<bool> StandDown(bStandingDown, true);
 		Combat->GetDispatcher()->DispatchNow(Definition->TicketType);
@@ -114,7 +114,7 @@ bool UKzCombatant::GrantAttack(FGameplayTag Attack, const FKzTicketHandle& InTic
 
 void UKzCombatant::GetAvailableAttacks(TArray<FGameplayTag>& OutAttacks) const
 {
-	if (!AttackSet || !IsReady())
+	if (!AttackSet || !IsReady() || !IsTargetOpen())
 	{
 		return;
 	}
@@ -168,7 +168,7 @@ UWorld* UKzCombatant::GetWorld() const
 
 void UKzCombatant::GetTicketOptions_Implementation(FGameplayTag Type, TArray<FKzTicketOption>& Options)
 {
-	if (bStandingDown || GrantedAttack.IsValid() || !AttackSet || !IsReady())
+	if (bStandingDown || GrantedAttack.IsValid() || !AttackSet || !IsReady() || !IsTargetOpen())
 	{
 		return;
 	}
@@ -271,6 +271,14 @@ bool UKzCombatant::IsReady() const
 	return Pawn.IsValid() && !(Config && Tags && Tags->HasAnyMatchingGameplayTags(Config->BlockedTags));
 }
 
+bool UKzCombatant::IsTargetOpen() const
+{
+	const UKzCombat* Combat = GetCombat();
+	const UKzCombatConfig* Config = Combat ? Combat->GetConfig() : nullptr;
+	const IGameplayTagAssetInterface* Tags = Cast<IGameplayTagAssetInterface>(Target.Get());
+	return !(Config && Tags && Tags->HasAnyMatchingGameplayTags(Config->TargetBlockedTags));
+}
+
 void UKzCombatant::OnTagChanged(const FGameplayTag Tag, int32 Count)
 {
 	if (Count <= 0)
@@ -281,8 +289,9 @@ void UKzCombatant::OnTagChanged(const FGameplayTag Tag, int32 Count)
 	if (Tag == KzTags::Combat::State_Attacking)
 	{
 		bStarted = true;
+		bInterrupted = false;
 	}
-	else if (Tag == KzTags::Combat::State_Reacting && bStarted)
+	else if (Tag == KzTags::Combat::State_Reacting)
 	{
 		bInterrupted = true;
 	}
