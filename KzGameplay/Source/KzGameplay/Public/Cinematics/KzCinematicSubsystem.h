@@ -21,7 +21,8 @@ struct KZGAMEPLAY_API FKzCinematicSettings
 
 	/**
 	 * Hides the player's pawn and every actor attached to it, such as its equipment, pauses their animation, so its notify sounds
-	 * (breathing, footsteps) stop, pauses their sounds and turns their collision off.
+	 * (breathing, footsteps) stop, pauses their sounds and turns their collision off. Not while a sequence has the pawn itself as one of
+	 * its characters.
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Cinematic")
 	bool bHidePlayer = false;

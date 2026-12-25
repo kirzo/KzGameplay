@@ -15,7 +15,8 @@ class UKzStateTreeComponent;
 /**
  * Base AI Controller for the KzAI framework. Runs a StateTree: usually the one the pawn's On Possessed By AI action gives it with
  * Run StateTree, so how a character behaves travels with the character, or else one set on the controller itself.
- * While it drives a pawn, its Sensor.Perception sensor scans and the tree hears what enters and leaves it.
+ * While it drives a pawn, its Sensor.Perception sensor scans and the tree hears what enters and leaves it. It waits while a sequence has the
+ * pawn as one of its characters (State.Acting), and goes on where it was.
  */
 UCLASS()
 class KZAI_API AKzAIController : public AAIController
@@ -45,6 +46,9 @@ private:
 	UFUNCTION()
 	void HandlePawnGameplayEvent(const FGameplayTag& Tag, FGameplayEventData EventData);
 
+	/** Pauses the StateTree and the move under way while the pawn acts in a sequence. */
+	void HandleActingChanged(const FGameplayTag Tag, int32 NewCount);
+
 	/** Hands the perception sensor's entries and exits to the StateTree as AI.Sense.Begin and AI.Sense.End. */
 	UFUNCTION()
 	void HandleSenseBegin(const FKzOverlapResult& OverlapInfo);
@@ -55,6 +59,8 @@ private:
 	TWeakObjectPtr<UKzAbilitySystemComponent> PawnAbilitySystem;
 
 	TWeakObjectPtr<UKzSensorComponent> PerceptionSensor;
+
+	bool bPausedByActing = false;
 
 	/** Whether this controller turned the perception sensor on, so it turns it off on leaving the pawn. */
 	bool bActivatedPerception = false;

@@ -4,6 +4,7 @@
 #include "StateTree/KzStateTreeComponent.h"
 #include "Navigation/KzPathFollowingComponent.h"
 #include "Abilities/KzAbilitySystemComponent.h"
+#include "Characters/KzCharacterTags.h"
 #include "Factions/KzFactionComponent.h"
 #include "Sensors/KzSensorTags.h"
 #include "Kismet/KzSystemLibrary.h"
@@ -46,6 +47,12 @@ void AKzAIController::OnPossess(APawn* InPawn)
 	{
 		StateTreeComponent->StartLogic();
 	}
+
+	if (PawnAbilitySystem.IsValid())
+	{
+		PawnAbilitySystem->RegisterGameplayTagEvent(KzTags::Character::State_Acting, EGameplayTagEventType::NewOrRemoved).AddUObject(this, &ThisClass::HandleActingChanged);
+		HandleActingChanged(KzTags::Character::State_Acting, PawnAbilitySystem->GetTagCount(KzTags::Character::State_Acting));
+	}
 }
 
 void AKzAIController::OnUnPossess()
@@ -53,6 +60,8 @@ void AKzAIController::OnUnPossess()
 	if (PawnAbilitySystem.IsValid())
 	{
 		PawnAbilitySystem->OnGameplayEvent.RemoveDynamic(this, &ThisClass::HandlePawnGameplayEvent);
+		PawnAbilitySystem->RegisterGameplayTagEvent(KzTags::Character::State_Acting, EGameplayTagEventType::NewOrRemoved).RemoveAll(this);
+		HandleActingChanged(KzTags::Character::State_Acting, 0);
 	}
 	PawnAbilitySystem.Reset();
 
@@ -69,6 +78,28 @@ void AKzAIController::OnUnPossess()
 	bActivatedPerception = false;
 
 	Super::OnUnPossess();
+}
+
+void AKzAIController::HandleActingChanged(const FGameplayTag Tag, int32 NewCount)
+{
+	const bool bActing = NewCount > 0;
+	if (bActing == bPausedByActing)
+	{
+		return;
+	}
+
+	bPausedByActing = bActing;
+	UPathFollowingComponent* Path = GetPathFollowingComponent();
+	if (bActing)
+	{
+		StateTreeComponent->PauseLogic(TEXT("Acting in a sequence"));
+		Path->PauseMove(FAIRequestID::CurrentRequest, EPathFollowingVelocityMode::Reset);
+	}
+	else
+	{
+		StateTreeComponent->ResumeLogic(TEXT("Acting in a sequence"));
+		Path->ResumeMove(FAIRequestID::CurrentRequest);
+	}
 }
 
 void AKzAIController::HandlePawnGameplayEvent(const FGameplayTag& Tag, FGameplayEventData EventData)

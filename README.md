@@ -222,6 +222,7 @@ The `KzLighting` module lights a level from data and blends looks on top.
 
 - **`UKzCinematicSubsystem`**: what a cinematic or a conversation takes away from a player while it lasts (`FKzCinematicSettings`): *Hide Player* (the pawn and everything attached, with their animation, sounds and collision), *Block Input* (gameplay input only, UI keeps working) and *Hidden UI Layers*. Requests come by source and add up; when the last one goes, everything is back as it was.
 - **`UKzCinematicModeSettings`** (**Project Settings → Plugins → Kz Cinematic Mode**): *Facts While Active*, held while a player is in cinematic mode.
+- **Characters in a sequence**: an `AKzCharacter` bound as *Kz Character* (KzLib) acts in the scene with what it wears and carries (`State.Acting`). Its player and its AI let go of it, its abilities still work, its movement is off only while a Transform track places it, and it stays where the scene leaves it. *Takes Hits* lets combat hurt it meanwhile.
 - **Cinematic Mode task**: holds the mode while it runs, such as an interactable's *While Action*.
 
 ### Facts

@@ -5,9 +5,11 @@
 
 #include "Abilities/KzAbilitySystemComponent.h"
 #include "Abilities/KzCombatSet.h"
+#include "Abilities/KzGameplayAbility_Interaction.h"
 #include "Abilities/KzHealthSet.h"
 #include "Animation/KzAnimationSource.h"
 #include "Capabilities/KzCapabilityComponent.h"
+#include "Cinematics/KzCinematicSubsystem.h"
 #include "Combat/KzCombatTags.h"
 #include "Input/KzInputHandlerComponent.h"
 #include "Input/KzInputTags.h"
@@ -16,7 +18,7 @@
 #include "Animation/AnimInstance.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
-#include "GameFramework/Controller.h"
+#include "GameFramework/PlayerController.h"
 #include "InputActionValue.h"
 #include "InputTriggers.h"
 
@@ -66,6 +68,83 @@ void AKzCharacter::DisableInput(APlayerController* PlayerController)
 	{
 		InputHandlerComponent->ReleaseHeldInputs();
 	}
+}
+
+bool AKzCharacter::IsActing() const
+{
+	return AbilitySystemComponent->HasMatchingGameplayTag(KzTags::Character::State_Acting);
+}
+
+void AKzCharacter::BeginActing(bool bTakesHits)
+{
+	if (!IsActing())
+	{
+		AbilitySystemComponent->AddLooseGameplayTag(KzTags::Character::State_Acting);
+
+		// What it was doing ends, but for what it always has on, and an interaction, which may be what plays the sequence
+		TArray<FGameplayAbilitySpecHandle> Cut;
+		for (const FGameplayAbilitySpec& Spec : AbilitySystemComponent->GetActivatableAbilities())
+		{
+			const UKzGameplayAbility* Ability = Cast<UKzGameplayAbility>(Spec.Ability);
+			if (Spec.IsActive() && !(Ability && (Ability->bActivateAbilityOnGranted || Ability->IsA<UKzGameplayAbility_Interaction>())))
+			{
+				Cut.Add(Spec.Handle);
+			}
+		}
+		for (const FGameplayAbilitySpecHandle& Handle : Cut)
+		{
+			AbilitySystemComponent->CancelAbilityHandle(Handle);
+		}
+		InputHandlerComponent->ReleaseHeldInputs();
+		ConsumeMovementInputVector();
+		GetCharacterMovement()->StopMovementImmediately();
+
+		// Cinematic mode takes the player's input, and gives it back once no one else has it either
+		ActingPlayer = Cast<APlayerController>(GetController());
+		UKzCinematicSubsystem::PushCinematicMode(ActingPlayer.Get(), this, FKzCinematicSettings());
+	}
+	SetSparedByActing(!bTakesHits);
+}
+
+void AKzCharacter::SetSparedByActing(bool bSpared)
+{
+	if (bSpared != bSparedByActing)
+	{
+		bSparedByActing = bSpared;
+		bSpared ? AbilitySystemComponent->AddLooseGameplayTag(KzTags::Combat::State_Invulnerable) : AbilitySystemComponent->RemoveLooseGameplayTag(KzTags::Combat::State_Invulnerable);
+	}
+}
+
+void AKzCharacter::SetPlacedBySequence(bool bPlaced)
+{
+	UCharacterMovementComponent* Movement = GetCharacterMovement();
+	if (bPlaced)
+	{
+		Movement->StopMovementImmediately();
+		Movement->DisableMovement();
+	}
+	else if (IsDead())
+	{
+		SettleBody();
+	}
+	else
+	{
+		Movement->SetDefaultMovementMode();
+	}
+}
+
+void AKzCharacter::EndActing()
+{
+	if (!IsActing())
+	{
+		return;
+	}
+
+	InputHandlerComponent->ReleaseHeldInputs();
+	SetSparedByActing(false);
+	AbilitySystemComponent->RemoveLooseGameplayTag(KzTags::Character::State_Acting);
+	UKzCinematicSubsystem::RemoveCinematicMode(ActingPlayer.Get(), this);
+	ActingPlayer.Reset();
 }
 
 void AKzCharacter::BeginPlay()
@@ -145,6 +224,7 @@ void AKzCharacter::Landed(const FHitResult& Hit)
 
 void AKzCharacter::OnReleasedToPool_Implementation()
 {
+	EndActing();
 	if (DeathPlay)
 	{
 		DeathPlay->Stop(0.0f);

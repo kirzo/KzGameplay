@@ -1,6 +1,7 @@
 // Copyright 2026 kirzo
 
 #include "Cinematics/KzCinematicSubsystem.h"
+#include "Characters/KzCharacter.h"
 #include "Cinematics/KzCinematicModeSettings.h"
 #include "Facts/KzFactSubsystem.h"
 #include "Components/AudioComponent.h"
@@ -81,6 +82,9 @@ void UKzCinematicSubsystem::Refresh(APlayerController* Player, FPlayerMode& Mode
 	}
 
 	APawn* Pawn = Player->GetPawn();
+	// In a sequence as itself, and not as a copy, it is seen
+	const AKzCharacter* Character = Cast<AKzCharacter>(Pawn);
+	Wanted.bHidePlayer &= !(Character && Character->IsActing());
 	if (Wanted.bHidePlayer != Mode.Applied.bHidePlayer)
 	{
 		Wanted.bHidePlayer ? HidePlayer(Mode, Pawn) : ShowPlayer(Mode);

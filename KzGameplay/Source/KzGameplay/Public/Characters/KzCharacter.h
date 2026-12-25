@@ -7,6 +7,7 @@
 #include "AbilitySystemInterface.h"
 #include "AttributeSet.h"
 #include "GameplayTagAssetInterface.h"
+#include "KzCinematicActor.h"
 #include "Containers/KzPriorityStack.h"
 #include "Pooling/KzActorPoolSubsystem.h"
 #include "Curves/CurveFloat.h"
@@ -67,11 +68,14 @@ struct FKzWalkSpeed
  *
  * It dies when its Death Attribute drops to 0, or when Die is called. A game without death leaves the attribute empty and never calls it.
  *
+ * A sequence can take it, through a Kz Character binding: it cuts what it was doing, whoever controls it stops doing so, and it has State.Acting
+ * until the sequence lets it go. Its abilities work meanwhile, so the sequence can press its inputs.
+ *
  * Back in an actor pool it stops its abilities and montages, loses its active effects and comes back to life: a subclass applies the effects
  * of its BeginPlay again in On Released To Pool.
  */
 UCLASS(Abstract)
-class KZGAMEPLAY_API AKzCharacter : public ACharacter, public IAbilitySystemInterface, public IGameplayTagAssetInterface, public IKzPoolable
+class KZGAMEPLAY_API AKzCharacter : public ACharacter, public IAbilitySystemInterface, public IGameplayTagAssetInterface, public IKzPoolable, public IKzCinematicActor
 {
 	GENERATED_BODY()
 
@@ -83,6 +87,14 @@ public:
 
 	/** Lets go of what the player holds, whose release would not arrive: a sprint held into a cinematic would go on after it. */
 	virtual void DisableInput(APlayerController* PlayerController) override;
+
+	virtual void BeginActing(bool bTakesHits) override;
+	virtual void SetPlacedBySequence(bool bPlaced) override;
+	virtual void EndActing() override;
+
+	/** Whether a sequence has it as one of its characters. */
+	UFUNCTION(BlueprintPure, Category = "Cinematic")
+	bool IsActing() const;
 
 	/** The highest-priority source sets the max walk speed; on a tie, the last one pushed. Pushing a source again replaces it. */
 	UFUNCTION(BlueprintCallable, Category = "Movement")
@@ -226,6 +238,14 @@ private:
 	void RunPossessionActions();
 
 	void ResetPossessionActions();
+
+	/** The player it was taken from while it acts. */
+	TWeakObjectPtr<APlayerController> ActingPlayer;
+
+	bool bSparedByActing = false;
+
+	/** State.Invulnerable while it acts, unless its binding takes hits. */
+	void SetSparedByActing(bool bSpared);
 
 	TSharedPtr<FKzAnimationPlay> DeathPlay;
 

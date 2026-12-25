@@ -8,6 +8,7 @@ namespace KzTags::Character
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Capability_Jump, "Capability.Jump", "Can jump: grants UKzGameplayAbility_Jump.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(Capability_Strafe, "Capability.Strafe", "Can strafe: grants UKzGameplayAbility_Strafe.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Strafing, "State.Strafing", "Faces its control rotation instead of its movement.");
+	UE_DEFINE_GAMEPLAY_TAG_COMMENT(State_Acting, "State.Acting", "A sequence has it as one of its characters, and neither its player nor its AI controls it.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Footstep, "GameplayCue.Footstep", "A foot touching the ground, from the Footstep notify: sound, particles and footprint by surface.");
 	UE_DEFINE_GAMEPLAY_TAG_COMMENT(GameplayCue_Breath, "GameplayCue.Breath", "A breath going out, from the Breathing component: vapor at the mouth, with the effort as magnitude.");
 }

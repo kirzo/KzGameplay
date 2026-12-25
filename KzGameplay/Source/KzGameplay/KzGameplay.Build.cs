@@ -19,6 +19,7 @@ public class KzGameplay : ModuleRules
 				"GameplayTasks",
 				"KzLib",
 				"KzGraph",
+				"KzCinematics",
 				"ScriptableFramework",
 				"DeveloperSettings",
 				"InputCore",
