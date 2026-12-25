@@ -16,7 +16,7 @@ class KZGAMEPLAY_API UScriptableTask_StowItem : public UScriptableTask
 public:
 	UScriptableTask_StowItem();
 
-	UPROPERTY(EditAnywhere, Category = "Equipment")
+	UPROPERTY(EditAnywhere, Category = "Equipment", meta = (ScriptableContext))
 	TObjectPtr<AActor> TargetActor;
 
 	/** The slot the item is used from, such as the hand. */
