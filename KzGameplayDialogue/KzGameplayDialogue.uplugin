@@ -3,7 +3,7 @@
 	"Version": 1,
 	"VersionName": "1.0",
 	"FriendlyName": "KzGameplay - KzDialogue Integration",
-	"Description": "Dialogues in the world for KzGameplay: an Interactive Dialogue actor that plays a line, an asset, a graph or a sequence of KzDialogue when the player interacts with it, enters its shape or something starts it, with cinematic mode, conditions, first times and saved state. Requires the KzDialogue plugin.",
+	"Description": "Dialogues in the world for KzGameplay: an Interactive Dialogue actor that plays a line, an asset, a graph or a sequence of KzDialogue when the player interacts with it, enters its shape or something starts it, with cinematic mode, conditions, first times and saved state, and a Start Interactive Dialogue task. Requires the KzDialogue plugin.",
 	"Category": "Gameplay",
 	"CreatedBy": "kirzo",
 	"CreatedByURL": "https://kirzo.dev",

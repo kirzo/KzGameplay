@@ -288,6 +288,7 @@ Facts are gameplay tags with a count, kept and saved by KzLib's `UKzFactSubsyste
 - **`AKzInteractiveDialogue`**: plays a line, an asset, a graph or a sequence, or only runs an action, when the player interacts with it, enters its shape or something starts it. Its *Contents* are tried in order, each with its condition, how many times it plays and whether it is cinematic, so a scene the first time and a comment after it are two entries.
 - **Around it**: *Available When* hides or blocks it with a reason, *Start Action* is undone when it ends, and *End Action* runs however it ends, with whether it completed, whether it was the first time, the result and the graph's Exit. It can make the player walk to a spot first, cool down, be cut when the player leaves, and resume a graph that was cut. What was played is saved.
 - **Safe to place**: the channel, the priority, the rules, the prompt and the hidden UI layers are only set in a Blueprint child, and its components are read-only on a placed copy.
+- **Start Interactive Dialogue** task: starts one from any Scriptable Action.
 
 ---
 
@@ -371,7 +372,7 @@ KzGameplay/                              # Repo root
 │   └── Source/KzGameplayUI/             # Input Tag icons, prompts, attribute bars, save indicator, HUD tasks
 ├── KzGameplayDialogue/                  # KzDialogue integration plugin
 │   ├── KzGameplayDialogue.uplugin
-│   └── Source/KzGameplayDialogue/       # Interactive Dialogue actor
+│   └── Source/KzGameplayDialogue/       # Interactive Dialogue actor and its task
 ├── LICENSE                              # MIT
 └── README.md
 ```
