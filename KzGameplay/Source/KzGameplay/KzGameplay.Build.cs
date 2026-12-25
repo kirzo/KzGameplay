@@ -34,6 +34,8 @@ public class KzGameplay : ModuleRules
 				"CoreUObject",
 				"Engine",
 				"CinematicCamera",
+				"LevelSequence",
+				"MovieScene",
 				"NavigationSystem",
 				"Slate",
 				"SlateCore",
