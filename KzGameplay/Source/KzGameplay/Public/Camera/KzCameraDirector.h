@@ -132,7 +132,9 @@ private:
 
 	/** The gameplay camera there was before another shot, when it changed during it: a sequence goes back to that one by itself. */
 	TWeakObjectPtr<AActor> InterruptedCamera;
-	FViewTargetTransitionParams InterruptedBlend;
+
+	/** The player jumped during another shot: the gameplay camera takes every volume the player is in when it comes back. */
+	bool bJumpedUnseen = false;
 
 	TWeakObjectPtr<const AKzCameraZone> CurrentZone;
 
@@ -157,6 +159,9 @@ private:
 	const FHeldCamera* GetWinningHold() const;
 
 	void SetBaseCamera(AActor* Camera, const FString& Reason);
+
+	/** Makes the base camera that of the zone Location is in, or else the nearest. Returns why. */
+	FString SetBaseCameraFor(const FVector& Location);
 
 	/** Goes to the held camera that wins, with its own blend, or else to the base one with Blend. During another shot it waits for the way back. */
 	void UpdateGameplayCamera(const FViewTargetTransitionParams& Blend, const FString& Reason);

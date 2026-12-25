@@ -204,7 +204,6 @@ void UKzCameraDirector::UpdateGameplayCamera(const FViewTargetTransitionParams& 
 	{
 		InterruptedCamera = GameplayCamera;
 	}
-	InterruptedBlend = CameraBlend;
 	GameplayCamera = Camera;
 	RecordEvent(this, FString::Printf(TEXT("During another shot: back to gameplay goes to %s (%s)"), *Describe(Camera), *CameraReason));
 }
@@ -256,19 +255,23 @@ void UKzCameraDirector::Show(AActor* Camera, const FViewTargetTransitionParams& 
 	RecordEvent(this, FString::Printf(TEXT("%s %s (%s)"), *How, *Describe(Camera), *Reason));
 }
 
-void UKzCameraDirector::SelectCamera()
+FString UKzCameraDirector::SetBaseCameraFor(const FVector& Location)
 {
-	const AActor* Player = GetPlayer();
-	if (!Player) return;
-
-	const FVector Location = Player->GetTargetLocation();
 	const AKzCameraZone* Zone = FindZone(this, Location);
 	CurrentZone = Zone;
 
 	const bool bZoneCamera = Zone && Zone->Camera;
 	const FString Reason = bZoneCamera ? FString::Printf(TEXT("the player is in %s"), *Describe(Zone)) : FString(TEXT("nearest to the player, in no zone"));
 	SetBaseCamera(bZoneCamera ? Zone->Camera.Get() : FindNearestCamera(this, Location), Reason);
+	return Reason;
+}
 
+void UKzCameraDirector::SelectCamera()
+{
+	const AActor* Player = GetPlayer();
+	if (!Player) return;
+
+	const FString Reason = SetBaseCameraFor(Player->GetTargetLocation());
 	const FHeldCamera* Held = GetWinningHold();
 	ShowGameplay(Held ? Held->Camera.Get() : BaseCamera.Get(), FViewTargetTransitionParams(), Held ? Held->Describe() : Reason, true);
 }
@@ -313,13 +316,22 @@ void UKzCameraDirector::Tick(float DeltaTime)
 
 	if (bJumped)
 	{
-		// Play start, a respawn or a teleport: cut to the camera for where the player is now.
 		RecordEvent(this, bNewPlayer
 			? FString::Printf(TEXT("Player is %s"), *Describe(Player))
 			: FString::Printf(TEXT("Player jumped %.0f cm"), FVector::Dist(Location, LastPlayerLocation)));
 		LastPlayer = Player;
 		LastPlayerLocation = Location;
-		SelectCamera();
+		if (bNewPlayer || !GameplayCamera.IsValid() || IsShowingGameplay())
+		{
+			// Play start, a respawn or a teleport: cut to the camera for where the player is now.
+			SelectCamera();
+		}
+		else
+		{
+			// A cutscene took the player elsewhere: its shot stays, and going back to gameplay goes to the camera there.
+			bJumpedUnseen = true;
+			UpdateGameplayCamera(FViewTargetTransitionParams(), SetBaseCameraFor(Location));
+		}
 	}
 	else
 	{
@@ -351,8 +363,9 @@ void UKzCameraDirector::Tick(float DeltaTime)
 		// A sequence went back to the camera there was when it began: on to the one that took its place since.
 		if (InterruptedCamera.IsValid() && InterruptedCamera != GameplayCamera && CameraManager->GetViewTarget() == InterruptedCamera.Get())
 		{
-			ShowGameplay(GameplayCamera.Get(), InterruptedBlend, TEXT("changed during another shot"));
+			ShowGameplay(GameplayCamera.Get(), FViewTargetTransitionParams(), TEXT("changed during another shot"), bJumpedUnseen);
 		}
+		bJumpedUnseen &= !IsShowingGameplay();
 	}
 	else
 	{
@@ -431,7 +444,7 @@ void UKzCameraDirector::UpdateRigs(const APlayerCameraManager* CameraManager) co
 		const AActor* Owner = Rig->GetOwner();
 		if (Owner == ViewTarget || Owner == PendingTarget)
 		{
-			Rig->Wake();
+			Rig->Wake(bJumpedUnseen && Owner == GameplayCamera.Get());
 		}
 		else if (Rig->IsAwake())
 		{
