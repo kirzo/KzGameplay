@@ -197,4 +197,13 @@ FKzGameplayEditorStyle::FKzGameplayEditorStyle()
 	{
 		Set("ClassIcon.ScriptableTask_HideUILayers", new FSlateVectorImageBrush(GameplayUI->GetBaseDir() / TEXT("Resources/Icons/ScriptableTask_HideUILayers.svg"), FVector2D(16.0f, 16.0f)));
 	}
+
+	// Nor has KzGameplayDialogue: a speech bubble over the ring it is used from, and its task with a play badge
+	if (const TSharedPtr<IPlugin> GameplayDialogue = IPluginManager::Get().FindEnabledPlugin(TEXT("KzGameplayDialogue")))
+	{
+		const FString DialogueIcons = GameplayDialogue->GetBaseDir() / TEXT("Resources/Icons");
+		Set("ClassIcon.KzInteractiveDialogue", new FSlateVectorImageBrush(DialogueIcons / TEXT("InteractiveDialogue.svg"), FVector2D(16.0f, 16.0f)));
+		Set("ClassThumbnail.KzInteractiveDialogue", new FSlateVectorImageBrush(DialogueIcons / TEXT("InteractiveDialogueColor.svg"), FVector2D(64.0f, 64.0f)));
+		Set("ClassIcon.ScriptableTask_StartInteractiveDialogue", new FSlateVectorImageBrush(DialogueIcons / TEXT("ScriptableTask_StartInteractiveDialogue.svg"), FVector2D(16.0f, 16.0f)));
+	}
 }
