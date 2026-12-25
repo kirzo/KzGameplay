@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "StateTreeTaskBase.h"
 #include "GameplayTagContainer.h"
+#include "Input/KzInputPresses.h"
 #include "KzStateTreeTask_Input.generated.h"
 
 USTRUCT()
@@ -32,13 +33,12 @@ struct FKzStateTreeTask_PressInputInstanceData
 	bool bLoop = false;
 
 	/** Keeps the last input held until the state exits, as for sprinting. Off, every press is a tap. Not with Loop. */
-	UPROPERTY(EditAnywhere, Category = "Parameter", meta = (EditCondition = "!bLoop"))
+	UPROPERTY(EditAnywhere, Category = "Parameter", meta = (EditCondition = "!bLoop", EditConditionHides))
 	bool bHoldLast = false;
 
-	int32 Pressed = 0;
+	FKzInputPresses Presses;
 
-	/** Whether the pawn matched Next When on the last tick, so each press waits for it to start matching again. */
-	bool bMatched = false;
+	FKzInputPressSettings GetSettings() const { return { Inputs, NextWhen, bLoop, bHoldLast }; }
 };
 
 /**
@@ -60,8 +60,4 @@ struct KZAI_API FKzStateTreeTask_PressInput : public FStateTreeTaskCommonBase
 #if WITH_EDITOR
 	virtual FText GetDescription(const FGuid& ID, FStateTreeDataView InstanceDataView, const IStateTreeBindingLookup& BindingLookup, EStateTreeNodeFormatting Formatting = EStateTreeNodeFormatting::Text) const override;
 #endif
-
-private:
-	/** Presses the next input, holding it if it is the last and Hold Last is on. */
-	static void PressNext(FInstanceDataType& InstanceData);
 };
