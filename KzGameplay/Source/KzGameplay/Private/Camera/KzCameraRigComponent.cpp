@@ -149,7 +149,7 @@ void UKzCameraRigComponent::Wake(bool bTargetJumped, UKzCameraRigComponent* From
 			const UKzCameraModule* Source = FindIn(From->BaseModules);
 			for (const FLayer* Layer : FromLayers)
 			{
-				const UKzCameraModule* LayerModule = Layer->Weight > 0.0f ? FindIn(Layer->Modules) : nullptr;
+				const UKzCameraModule* LayerModule = Layer->Weight > 0.0f && !Layer->bImpulse ? FindIn(Layer->Modules) : nullptr;
 				Source = LayerModule ? LayerModule : Source;
 			}
 			Module->InheritState(Source);
@@ -304,6 +304,10 @@ void UKzCameraRigComponent::PlayImpulse(UObject* Source, const FKzCameraImpulse&
 	Settings.Modules.Add(Module);
 	Settings.Priority = TNumericLimits<int32>::Max();
 	PushLayer(Module, Settings, true);
+	if (FLayer* Layer = Layers.Find(Module))
+	{
+		Layer->bImpulse = true;
+	}
 	SetLayerAlpha(Module, Impulse.GetAlpha(0.0f));
 
 	FPlayingImpulse* Playing = Impulses.FindByPredicate([Module](const FPlayingImpulse& Other) { return Other.Impulse.Module == Module; });
@@ -702,7 +706,7 @@ FKzCameraPose UKzCameraRigComponent::EvaluateSlot(const UClass* SlotClass, const
 		return nullptr;
 	};
 
-	// Every module of the kind works from the same input; the layers above blend over the ones below.
+	// Every module of the kind works from the same input, and the layers above blend over the ones below. An impulse works from what they leave, so it adds.
 	UKzCameraModule* BaseModule = FindModule(BaseModules);
 	FKzCameraPose Out = BaseModule ? BaseModule->Evaluate(Context, Pose) : Pose;
 	OutTop = BaseModule;
@@ -716,14 +720,14 @@ FKzCameraPose UKzCameraRigComponent::EvaluateSlot(const UClass* SlotClass, const
 			// A copy that wasn't running, new or hidden until now, takes over the memory of the one below instead of starting afresh mid-blend.
 			if (Module->HasState())
 			{
-				if (OutTop && Module->LastUpdate + 1 < UpdateCount)
+				if (OutTop && !Layer->bImpulse && Module->LastUpdate + 1 < UpdateCount)
 				{
 					Module->InheritState(OutTop);
 				}
 				Module->LastUpdate = UpdateCount;
 			}
 
-			Out = FKzCameraPose::Blend(Out, Module->Evaluate(Context, Pose), Layer->Weight);
+			Out = FKzCameraPose::Blend(Out, Module->Evaluate(Context, Layer->bImpulse ? Out : Pose), Layer->Weight);
 			OutTop = Module;
 		}
 	}

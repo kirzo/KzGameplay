@@ -215,7 +215,11 @@ struct KZGAMEPLAY_API FKzCameraImpulse
 {
 	GENERATED_BODY()
 
-	/** Replaces the module of its kind from the layers below while the impulse lasts. Only kinds that adjust a camera already placed, from the Offset stage on. */
+	/**
+	 * Works from what the module of its kind in the layers below leaves, so a shake or an offset adds to theirs.
+	 * A kind that sets a value, such as Look At or Field Of View, takes over while it lasts, and a Rotation Limit can only narrow theirs.
+	 * Only kinds that adjust a camera already placed, from the Offset stage on.
+	 */
 	UPROPERTY(EditAnywhere, Instanced, BlueprintReadWrite, Category = "Camera", meta = (GetAllowedClasses = "/Script/KzGameplay.KzCameraModule:GetImpulseClasses"))
 	TObjectPtr<UKzCameraModule> Module;
 

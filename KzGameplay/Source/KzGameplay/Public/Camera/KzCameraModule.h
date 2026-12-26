@@ -10,7 +10,7 @@
 /**
  * A piece of camera behaviour, added to a camera rig or to a layer (volume, marker, Blueprint).
  * Its kind is the class right below UKzCameraModule: in upper layers it replaces the module of its kind,
- * so a game subclass of a Kz module replaces that module instead of adding a new kind.
+ * so a game subclass of a Kz module replaces that module instead of adding a new kind. In an impulse it adds to it.
  */
 UCLASS(Abstract, DefaultToInstanced, EditInlineNew, Blueprintable, BlueprintType, CollapseCategories)
 class KZGAMEPLAY_API UKzCameraModule : public UObject
@@ -32,6 +32,7 @@ public:
 	/**
 	 * Takes over the memory of From, the module of its kind in effect right below it, as this one starts working in a layer:
 	 * a new layer, or one weighing again after another hid it. Also From in the camera in view, as this camera takes over from it.
+	 * An impulse's module always starts afresh.
 	 * With no From, or one that never ran, it starts afresh.
 	 */
 	UFUNCTION(BlueprintNativeEvent, Category = "Camera Module")

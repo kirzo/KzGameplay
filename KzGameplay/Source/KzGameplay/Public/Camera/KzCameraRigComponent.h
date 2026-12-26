@@ -144,6 +144,9 @@ public:
 		TArray<TObjectPtr<UKzCameraModule>> Modules;
 
 		bool bModulesChanged = false;
+
+		/** Adds to the layers below instead of replacing their modules. */
+		bool bImpulse = false;
 	};
 
 	/** The base modules in use: Profile's and Modules, one per kind. */
@@ -249,7 +252,7 @@ private:
 	/** Runs every kind of module whose stage is between First and Last, by stage and then in the order they first appear. */
 	void EvaluateStages(EKzCameraStage First, EKzCameraStage Last, const FKzCameraContext& Context, FKzCameraPose& Pose, const TArray<FLayer*>& OrderedLayers, TArray<FDebugSlot>* DebugSlots) const;
 
-	/** Runs every module of one kind, from the base to the top layer, each blended by its layer's weight. OutTop is the top one that weighs. */
+	/** Runs every module of one kind, from the base to the top layer, each blended by its layer's weight; impulses add. OutTop is the top one that weighs. */
 	FKzCameraPose EvaluateSlot(const UClass* SlotClass, const FKzCameraContext& Context, const FKzCameraPose& Pose, const TArray<FLayer*>& OrderedLayers, const UKzCameraModule*& OutTop) const;
 
 	void ApplyPose(const FKzCameraPose& Pose, UCameraComponent* CameraComponent);

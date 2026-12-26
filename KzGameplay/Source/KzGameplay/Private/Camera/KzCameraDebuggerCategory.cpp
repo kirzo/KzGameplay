@@ -203,10 +203,10 @@ namespace
 		}
 		Slots.StableSort([](const FSlot& A, const FSlot& B) { return A.Stage < B.Stage; });
 
-		CanvasContext.Printf(TEXT("{green}Modules{white}, by stage: who sets each, over whom it blends"));
+		CanvasContext.Printf(TEXT("{green}Modules{white}, by stage: who sets each, over whom it blends (+ adds)"));
 		for (const FSlot& Slot : Slots)
 		{
-			// From the top layer down to the first one at full weight, which hides the rest.
+			// From the top layer down to the first one at full weight, which hides the rest; an impulse adds to them.
 			TArray<FString> Sources;
 			bool bCovered = false;
 			for (int32 Index = Layers.Num() - 1; Index >= 0 && !bCovered; --Index)
@@ -214,8 +214,10 @@ namespace
 				const FLayer& Layer = *Layers[Index];
 				if (Layer.Weight <= 0.0f || !HasSlot(Layer.Modules, Slot.Class)) continue;
 
-				bCovered = Layer.Weight >= 1.0f - KINDA_SMALL_NUMBER;
-				Sources.Add(bCovered ? Describe(Layer.Source.Get()) : FString::Printf(TEXT("%s %.0f%%"), *Describe(Layer.Source.Get()), Layer.Weight * 100.0f));
+				const bool bFull = Layer.Weight >= 1.0f - KINDA_SMALL_NUMBER;
+				bCovered = bFull && !Layer.bImpulse;
+				const FString Name = (Layer.bImpulse ? TEXT("+ ") : TEXT("")) + Describe(Layer.Source.Get());
+				Sources.Add(bFull ? Name : FString::Printf(TEXT("%s %.0f%%"), *Name, Layer.Weight * 100.0f));
 			}
 			if (!bCovered && HasSlot(Rig.GetBaseModules(), Slot.Class))
 			{
