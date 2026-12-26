@@ -51,6 +51,8 @@ FKzGameplayEditorStyle::FKzGameplayEditorStyle()
 		{ TEXT("ScriptableTask_LinkAnimLayers"), TEXT("AnimLayer") },
 		{ TEXT("ScriptableTask_LinkAnimLayerByQuery"), TEXT("AnimLayer") },
 		{ TEXT("ScriptableTask_CinematicMode"), TEXT("ScriptableTask_CinematicMode") },
+		{ TEXT("ScriptableTask_PlayCinematic"), TEXT("ScriptableTask_PlayCinematic") },
+		{ TEXT("ScriptableTask_PressInput"), TEXT("ScriptableTask_PressInput") },
 		{ TEXT("ScriptableTask_LookAt"), TEXT("LookAt") },
 		{ TEXT("ScriptableTask_GoTo"), TEXT("ScriptableTask_GoTo") },
 		{ TEXT("ScriptableTask_SetLightingProfile"), TEXT("LightingProfile") },
