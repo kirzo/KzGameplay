@@ -613,9 +613,19 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shake")
 	FRotator RotationAmplitude = FRotator(0.5f, 0.5f, 1.0f);
 
+	/** Gives each axis its own frequency, so they don't share a beat, such as on a handheld camera. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shake")
+	bool bFrequencyPerAxis = false;
+
 	/** Low sways, high trembles. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shake", meta = (ClampMin = "0", Units = "Hertz"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shake", meta = (ClampMin = "0", Units = "Hertz", EditCondition = "!bFrequencyPerAxis", EditConditionHides))
 	float Frequency = 20.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shake", meta = (ClampMin = "0", ShowUnits, Units = "Hertz", EditCondition = "bFrequencyPerAxis", EditConditionHides))
+	FVector LocationFrequency = FVector(20.0f);
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shake", meta = (ClampMin = "0", ShowUnits, Units = "Hertz", EditCondition = "bFrequencyPerAxis", EditConditionHides))
+	FRotator RotationFrequency = FRotator(20.0f);
 
 protected:
 	virtual FKzCameraPose Evaluate_Implementation(const FKzCameraContext& Context, const FKzCameraPose& Pose) override;

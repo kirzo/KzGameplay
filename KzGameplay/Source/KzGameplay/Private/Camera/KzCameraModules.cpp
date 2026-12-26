@@ -1174,12 +1174,14 @@ FKzCameraPose UKzCameraModule_Shake::Evaluate_Implementation(const FKzCameraCont
 	Time += Context.DeltaTime;
 
 	// One stretch of noise per channel, far apart so they don't move together
-	const float Phase = Time * Frequency;
-	auto Noise = [Phase](int32 Channel) { return FMath::PerlinNoise1D(Phase + Channel * 37.17f); };
+	auto Noise = [this](int32 Channel, float AxisFrequency)
+	{
+		return FMath::PerlinNoise1D(Time * (bFrequencyPerAxis ? AxisFrequency : Frequency) + Channel * 37.17f);
+	};
 
 	FKzCameraPose Result = Pose;
-	const FVector Move(Noise(0) * LocationAmplitude.X, Noise(1) * LocationAmplitude.Y, Noise(2) * LocationAmplitude.Z);
-	const FRotator Turn(Noise(3) * RotationAmplitude.Pitch, Noise(4) * RotationAmplitude.Yaw, Noise(5) * RotationAmplitude.Roll);
+	const FVector Move(Noise(0, LocationFrequency.X) * LocationAmplitude.X, Noise(1, LocationFrequency.Y) * LocationAmplitude.Y, Noise(2, LocationFrequency.Z) * LocationAmplitude.Z);
+	const FRotator Turn(Noise(3, RotationFrequency.Pitch) * RotationAmplitude.Pitch, Noise(4, RotationFrequency.Yaw) * RotationAmplitude.Yaw, Noise(5, RotationFrequency.Roll) * RotationAmplitude.Roll);
 	Result.Location += Pose.Rotation.RotateVector(Move);
 	Result.Rotation = (Pose.Rotation.Quaternion() * Turn.Quaternion()).Rotator();
 	return Result;
