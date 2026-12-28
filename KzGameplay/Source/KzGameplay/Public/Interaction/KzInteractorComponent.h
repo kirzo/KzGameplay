@@ -87,6 +87,13 @@ public:
 	float Hysteresis = 0.0f;
 
 	/**
+	 * How wide an arc in front of the owner, on the ground plane, an interactable must lie in to be focused: 180 leaves out what is behind.
+	 * An interactable can override it. What is focused keeps it for a few degrees more. Neither nearby nor automatic ones ask for it.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Interaction|Settings", meta = (ClampMin = "0", ClampMax = "360", Units = "Degrees"))
+	float FacingAngle = 360.0f;
+
+	/**
 	 * Hard Filters: If the interactable doesn't pass these requirements, it is immediately discarded.
 	 * (e.g., Line of Sight check, Require specific Gameplay Tags).
 	 */
@@ -248,6 +255,9 @@ protected:
 
 	/** Whether a candidate passes the Filter Requirement and its own rules, for the focus and for being nearby alike. */
 	bool PassesFilters(UKzInteractableComponent* Candidate);
+
+	/** Whether the owner faces a candidate enough to focus it. */
+	bool IsFacing(const UKzInteractableComponent& Candidate) const;
 
 	/** Finds the interactables nearby now and tells those that came and left. */
 	void UpdateNearby(const class UKzInteractionSubsystem& Subsystem, const FTransform& WorldTransform);

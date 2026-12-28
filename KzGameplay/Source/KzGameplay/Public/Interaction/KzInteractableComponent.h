@@ -161,6 +161,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Interaction", meta = (EditCondition = "bLimitApproach", ClampMin = "0", ClampMax = "180", Units = "Degrees"))
 	float ApproachAngle = 90.0f;
 
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Interaction", meta = (InlineEditConditionToggle))
+	bool bOverrideFacingAngle = false;
+
+	/** How wide an arc in front of the interactor this must lie in to be focused, instead of the interactor's own Facing Angle. 360 takes any. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Interaction", meta = (EditCondition = "bOverrideFacingAngle", ClampMin = "0", ClampMax = "360", Units = "Degrees"))
+	float FacingAngle = 180.0f;
+
 	/**
 	 * The default result returned if no components or the owner actor implements UKzInteractableInterface.
 	 * Set to 'Completed' to allow this component to trigger its InteractionAction autonomously.

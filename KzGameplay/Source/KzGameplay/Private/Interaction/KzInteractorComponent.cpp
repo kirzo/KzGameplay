@@ -5,6 +5,7 @@
 #include "Interaction/KzInteractionTags.h"
 #include "Scoring/KzTargetScoringLibrary.h"
 #include "Collision/KzGJK.h"
+#include "Math/KzMath.h"
 #include "AbilitySystemBlueprintLibrary.h"
 #include "Net/UnrealNetwork.h"
 
@@ -119,7 +120,7 @@ void UKzInteractorComponent::PerformScan()
 		DebugInfo.bIsBest = false;
 #endif
 
-		if (!PassesFilters(Candidate))
+		if (!IsFacing(*Candidate) || !PassesFilters(Candidate))
 		{
 #if WITH_GAMEPLAY_DEBUGGER
 			LastDebugCandidates.Add(DebugInfo); // Saved as Failed
@@ -231,6 +232,29 @@ bool UKzInteractorComponent::PassesFilters(UKzInteractableComponent* Candidate)
 	FilterRequirement.SetContextProperty(TEXT("Interactor"), this);
 	FilterRequirement.SetContextProperty(TEXT("Interactable"), Candidate);
 	return FScriptableRequirement::EvaluateRequirement(this, FilterRequirement) && Candidate->CanInteract(this);
+}
+
+bool UKzInteractorComponent::IsFacing(const UKzInteractableComponent& Candidate) const
+{
+	// Degrees more on each side for what is already focused, so turning on the edge doesn't flicker it
+	constexpr float FocusedMargin = 10.0f;
+
+	float Angle = Candidate.bOverrideFacingAngle ? Candidate.FacingAngle : FacingAngle;
+	if (CurrentFocus.Get() == &Candidate)
+	{
+		Angle += FocusedMargin * 2.0f;
+	}
+
+	const AActor* OwnerActor = GetOwner();
+	if (Angle >= 360.0f || Candidate.bIsAutomaticInteraction || !OwnerActor)
+	{
+		return true;
+	}
+
+	// Standing on it, there is no telling which way it lies
+	const FVector Way = Candidate.GetComponentLocation() - OwnerActor->GetActorLocation();
+	return Way.SizeSquared2D() <= FMath::Square(OwnerActor->GetSimpleCollisionRadius())
+		|| FKzMath::GetHorizontalAngle(OwnerActor->GetActorForwardVector(), Way) <= Angle * 0.5f;
 }
 
 void UKzInteractorComponent::UpdateNearby(const UKzInteractionSubsystem& Subsystem, const FTransform& WorldTransform)
