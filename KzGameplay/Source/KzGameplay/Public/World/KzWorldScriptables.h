@@ -51,6 +51,7 @@ class KZGAMEPLAY_API UScriptableTask_SetEnabled : public UScriptableTask
 	GENERATED_BODY()
 
 public:
+	/** Empty, the actor that holds this action, such as a torch that lights itself. */
 	UPROPERTY(EditAnywhere, Category = "Toggle", meta = (MustImplement = "/Script/KzLib.KzToggleable"))
 	TObjectPtr<AActor> Target;
 
@@ -72,5 +73,8 @@ protected:
 #endif
 
 private:
+	/** A binding that finds nothing leaves it null: it was meant for someone else. */
+	AActor* ResolveTarget() const;
+
 	bool bApplied = false;
 };

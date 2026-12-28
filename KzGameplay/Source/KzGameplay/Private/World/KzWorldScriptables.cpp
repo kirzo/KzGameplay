@@ -2,6 +2,7 @@
 
 #include "World/KzWorldScriptables.h"
 #include "Misc/KzToggleable.h"
+#include "ScriptablePropertyUtilities.h"
 #include "GameFramework/Actor.h"
 #include "WorldPartition/DataLayer/DataLayerAsset.h"
 #include "WorldPartition/DataLayer/DataLayerManager.h"
@@ -29,11 +30,21 @@ void UScriptableTask_SetDataLayer::ResetTask()
 	Previous.Reset();
 }
 
+AActor* UScriptableTask_SetEnabled::ResolveTarget() const
+{
+	const bool bBound = GetPropertyBindings().Bindings.ContainsByPredicate([](const FScriptablePropertyBinding& Binding)
+	{
+		return Binding.TargetPath.NumSegments() > 0 && Binding.TargetPath.GetSegment(0).GetName() == GET_MEMBER_NAME_CHECKED(UScriptableTask_SetEnabled, Target);
+	});
+	return Target || bBound ? Target.Get() : FScriptablePropertyUtilities::GetExposedActor(this);
+}
+
 void UScriptableTask_SetEnabled::BeginTask()
 {
-	if (Target && Target->Implements<UKzToggleable>())
+	AActor* Actor = ResolveTarget();
+	if (Actor && Actor->Implements<UKzToggleable>())
 	{
-		IKzToggleable::Execute_SetEnabled(Target, bEnable);
+		IKzToggleable::Execute_SetEnabled(Actor, bEnable);
 		bApplied = true;
 	}
 	Finish();
@@ -41,9 +52,10 @@ void UScriptableTask_SetEnabled::BeginTask()
 
 void UScriptableTask_SetEnabled::ResetTask()
 {
-	if (bRevertOnReset && bApplied && Target)
+	AActor* Actor = bRevertOnReset && bApplied ? ResolveTarget() : nullptr;
+	if (Actor)
 	{
-		IKzToggleable::Execute_SetEnabled(Target, !bEnable);
+		IKzToggleable::Execute_SetEnabled(Actor, !bEnable);
 	}
 	bApplied = false;
 }
@@ -60,7 +72,7 @@ FText UScriptableTask_SetEnabled::GetDisplayTitle() const
 	FString TargetName;
 	if (!GetBindingDisplayText(GET_MEMBER_NAME_CHECKED(UScriptableTask_SetEnabled, Target), TargetName))
 	{
-		TargetName = Target ? Target->GetActorLabel() : TEXT("None");
+		TargetName = Target ? Target->GetActorLabel() : TEXT("Self");
 	}
 	return FText::Format(bEnable ? INVTEXT("Enable {0}") : INVTEXT("Disable {0}"), FText::FromString(TargetName));
 }
