@@ -16,6 +16,7 @@
 #include "KzInteractiveDialogue.generated.h"
 
 class APlayerController;
+class UArrowComponent;
 class UBillboardComponent;
 class UKzInteractorComponent;
 class UKzSaveComponent;
@@ -131,6 +132,26 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Dialogue|Start", meta = (EditCondition = "StartsOn == EKzInteractiveDialogueStart::Interact", EditConditionHides, ClampMin = "0", Units = "Centimeters"))
 	float NearbyMargin = 500.0f;
 
+	/** Where the prompt shows, relative to this. Its sprite in the editor shows there too. */
+	UPROPERTY(EditAnywhere, Category = "Dialogue|Start", meta = (MakeEditWidget, EditCondition = "StartsOn == EKzInteractiveDialogueStart::Interact", EditConditionHides))
+	FVector PromptOffset = FVector(0.0, 0.0, 100.0);
+
+	/** Asks for its own Facing Angle instead of the player's. */
+	UPROPERTY(EditAnywhere, Category = "Dialogue|Start", meta = (EditCondition = "StartsOn == EKzInteractiveDialogueStart::Interact", EditConditionHides))
+	bool bOverrideFacingAngle = false;
+
+	/** How wide an arc in front of the player this must lie in to be used: 180 keeps them from using it with their back to it, 360 takes any. */
+	UPROPERTY(EditAnywhere, Category = "Dialogue|Start", meta = (EditCondition = "StartsOn == EKzInteractiveDialogueStart::Interact && bOverrideFacingAngle", EditConditionHides, ClampMin = "0", ClampMax = "360", Units = "Degrees"))
+	float FacingAngle = 180.0f;
+
+	/** Noticed and used only from in front of it, where its arrow points, as an inscription nobody reads from behind its wall. */
+	UPROPERTY(EditAnywhere, Category = "Dialogue|Start", meta = (EditCondition = "StartsOn == EKzInteractiveDialogueStart::Interact", EditConditionHides))
+	bool bLimitFront = false;
+
+	/** How wide an arc in front of this the player must stand in. */
+	UPROPERTY(EditAnywhere, Category = "Dialogue|Start", meta = (EditCondition = "StartsOn == EKzInteractiveDialogueStart::Interact && bLimitFront", EditConditionHides, ClampMin = "0", ClampMax = "360", Units = "Degrees"))
+	float FrontAngle = 180.0f;
+
 	/** The player walks to Approach Spot before it starts. */
 	UPROPERTY(EditAnywhere, Category = "Dialogue|Start", meta = (EditCondition = "StartsOn == EKzInteractiveDialogueStart::Interact", EditConditionHides))
 	bool bApproach = false;
@@ -192,7 +213,7 @@ public:
 	FGameplayTagContainer HiddenUILayers;
 
 	/**
-	 * Starts it for a player, whatever Starts On says. None takes the first player. Asked before it begins play, it starts as it does.
+	 * Starts it for a player, whatever Starts On says and wherever they stand. None takes the first player. Asked before it begins play, it starts as it does.
 	 * @return False when its rules, its conditions or its cooldown refuse it, it already plays, or it has nothing left to play.
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Dialogue")
@@ -238,6 +259,10 @@ private:
 #if WITH_EDITORONLY_DATA
 	UPROPERTY()
 	TObjectPtr<UBillboardComponent> SpriteComponent;
+
+	/** Its front, while Limit Front is on. */
+	UPROPERTY()
+	TObjectPtr<UArrowComponent> FrontArrow;
 #endif
 
 	/** By position in Contents. */
@@ -262,6 +287,10 @@ private:
 	int32 PlayingContent = INDEX_NONE;
 	bool bPlaying = false;
 	double CooldownEnd = 0.0;
+
+	/** While something else starts it, when its front doesn't count. */
+	bool bFromAnySide = false;
+
 	FTimerHandle WatchTimer;
 
 	/** Who entered while it couldn't start, waiting inside. */

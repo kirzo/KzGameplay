@@ -5,12 +5,14 @@
 #include "Interaction/KzInteractionAction.h"
 #include "Interaction/KzInteractorComponent.h"
 #include "Math/Geometry/Shapes/KzSphere.h"
+#include "Math/KzMath.h"
 #include "Save/KzSaveComponent.h"
 #include "ScriptableContext.h"
 #include "ScriptableTasks/ScriptableActionRunner.h"
 #include "ScriptableTasks/ScriptableTask.h"
 #include "Sensors/KzSensorComponent.h"
 
+#include "Components/ArrowComponent.h"
 #include "Components/BillboardComponent.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
@@ -90,6 +92,14 @@ AKzInteractiveDialogue::AKzInteractiveDialogue()
 		SpriteComponent->SpriteInfo.DisplayName = NSLOCTEXT("KzSpriteCategory", "Dialogues", "Dialogues");
 		SpriteComponent->SetupAttachment(Interactable);
 	}
+
+	FrontArrow = CreateEditorOnlyDefaultSubobject<UArrowComponent>(TEXT("FrontArrow"));
+	if (FrontArrow)
+	{
+		FrontArrow->bIsScreenSizeScaled = true;
+		FrontArrow->SetupAttachment(Interactable);
+		FrontArrow->SetVisibility(false);
+	}
 #endif
 }
 
@@ -100,6 +110,18 @@ void AKzInteractiveDialogue::OnConstruction(const FTransform& Transform)
 	Interactable->Shape = Shape;
 	Interactable->UpdateBounds();
 	Interactable->MarkRenderStateDirty();
+
+#if WITH_EDITORONLY_DATA
+	const bool bInteracts = StartsOn == EKzInteractiveDialogueStart::Interact;
+	if (SpriteComponent)
+	{
+		SpriteComponent->SetRelativeLocation(bInteracts ? PromptOffset : FVector::ZeroVector);
+	}
+	if (FrontArrow)
+	{
+		FrontArrow->SetVisibility(bInteracts && bLimitFront);
+	}
+#endif
 }
 
 void AKzInteractiveDialogue::BeginPlay()
@@ -111,6 +133,10 @@ void AKzInteractiveDialogue::BeginPlay()
 	Interactable->bOverrideNearbyPromptText = !NearbyPromptText.IsEmpty();
 	Interactable->NearbyPromptText = NearbyPromptText;
 	Interactable->NearbyMargin = NearbyMargin;
+	Interactable->bOverridePromptOffset = true;
+	Interactable->PromptOffset = PromptOffset;
+	Interactable->bOverrideFacingAngle = bOverrideFacingAngle;
+	Interactable->FacingAngle = FacingAngle;
 	Interactable->bIsDynamicInteraction = GetAttachParentActor() != nullptr;
 	Interactable->bRequiresInteractionSpot = bApproach;
 	Interactable->InteractionSpot.ComponentName = GET_MEMBER_NAME_CHECKED(ThisClass, Interactable);
@@ -171,6 +197,7 @@ bool AKzInteractiveDialogue::Start(AActor* ForPlayer)
 	}
 
 	// The interactable answers for the rules, and for the rest only while it is offered
+	const TGuardValue<bool> AnySide(bFromAnySide, true);
 	FGameplayTag Reason;
 	if (!Interactable->CanInteract(Interactor) || !Interactable->GetAvailability(Interactor, Reason) || !CanOffer(Interactor) || !IsAvailable(Interactor))
 	{
@@ -188,6 +215,11 @@ void AKzInteractiveDialogue::Stop()
 
 bool AKzInteractiveDialogue::CanInteract_Implementation(UKzInteractorComponent* Interactor, UKzInteractableComponent* InInteractable)
 {
+	const AActor* Player = Interactor ? Interactor->GetOwner() : nullptr;
+	if (bLimitFront && !bFromAnySide && Player && FKzMath::GetHorizontalAngle(GetActorForwardVector(), Player->GetActorLocation() - GetActorLocation()) > FrontAngle * 0.5f)
+	{
+		return false;
+	}
 	return CanOffer(Interactor) && (WhenUnavailable == EKzInteractionRuleFail::Block || IsAvailable(Interactor));
 }
 
