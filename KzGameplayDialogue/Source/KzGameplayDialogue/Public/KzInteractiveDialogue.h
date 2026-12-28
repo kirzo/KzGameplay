@@ -9,6 +9,7 @@
 #include "Interaction/KzInteractableComponent.h"
 #include "Interaction/KzInteractableInterface.h"
 #include "KzAsyncPlayDialogueContent.h"
+#include "KzCinematicStage.h"
 #include "KzDialogueContent.h"
 #include "Math/Geometry/KzShapeInstance.h"
 #include "ScriptableConditions/ScriptableRequirement.h"
@@ -100,7 +101,7 @@ struct KZGAMEPLAYDIALOGUE_API FKzInteractiveDialogueEntry
  * them in a Blueprint child. Its components show no details for the same reason.
  */
 UCLASS(Blueprintable, HideCategories = (Input, Collision, Physics, LOD, Cooking, Replication, HLOD, Rendering), PrioritizeCategories = (Dialogue))
-class KZGAMEPLAYDIALOGUE_API AKzInteractiveDialogue : public AActor, public IKzInteractableInterface
+class KZGAMEPLAYDIALOGUE_API AKzInteractiveDialogue : public AActor, public IKzInteractableInterface, public IKzCinematicStage
 {
 	GENERATED_BODY()
 
@@ -239,6 +240,12 @@ public:
 #if WITH_EDITOR
 	/** Map Check: with nothing to play, or with a content not set. */
 	virtual void CheckForErrors() override;
+
+	/** Any sequence among its Contents, also inside a graph. */
+	virtual bool CanPreview(const UMovieSceneSequence& InSequence) const override;
+
+	/** Approach Spot or, without Approach, where it stands: in game the player starts from wherever they are. */
+	virtual FTransform GetPreviewSpot() const override;
 #endif
 
 protected:

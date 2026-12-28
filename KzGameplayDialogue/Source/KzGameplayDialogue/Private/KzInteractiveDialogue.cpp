@@ -25,6 +25,9 @@
 #include "UObject/ConstructorHelpers.h"
 
 #if WITH_EDITOR
+#include "Graph/KzDialogueGraph.h"
+#include "Graph/KzDialogueGraphNodes.h"
+#include "LevelSequence.h"
 #include "Logging/MessageLog.h"
 #include "Misc/UObjectToken.h"
 #endif
@@ -46,6 +49,39 @@ namespace
 	const FName ResultContext(TEXT("Result"));
 	const FName FirstTimeContext(TEXT("FirstTime"));
 	const FName ExitContext(TEXT("Exit"));
+
+#if WITH_EDITOR
+	/** Whether a node of the graph, or of its sub graphs, plays the sequence. */
+	bool GraphPlaysSequence(const UKzDialogueGraph* Graph, const UMovieSceneSequence& Sequence, TSet<const UKzDialogueGraph*>& Visited)
+	{
+		bool bVisited = false;
+		Visited.Add(Graph, &bVisited);
+		if (!Graph || bVisited)
+		{
+			return false;
+		}
+
+		const FKzGraphData& Data = Graph->GetData();
+		for (int32 Index = 0; Index < Data.NumNodes(); ++Index)
+		{
+			if (const FKzDialogueGraphNode_Sequence* Shot = Data.GetNode<FKzDialogueGraphNode_Sequence>(Index))
+			{
+				if (Shot->Sequence.Get() == &Sequence)
+				{
+					return true;
+				}
+			}
+			else if (const FKzDialogueGraphNode_SubGraph* SubGraph = Data.GetNode<FKzDialogueGraphNode_SubGraph>(Index))
+			{
+				if (GraphPlaysSequence(SubGraph->Graph, Sequence, Visited))
+				{
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+#endif
 }
 
 FKzInteractiveDialogueEntry::FKzInteractiveDialogueEntry()
@@ -537,6 +573,23 @@ void AKzInteractiveDialogue::CheckForErrors()
 	{
 		FMessageLog(TEXT("MapCheck")).Warning()->AddToken(FUObjectToken::Create(this))->AddToken(FTextToken::Create(LOCTEXT("NothingToPlay", "has a content with nothing to play: pick what it plays, or give None a Start Action.")));
 	}
+}
+
+bool AKzInteractiveDialogue::CanPreview(const UMovieSceneSequence& InSequence) const
+{
+	TSet<const UKzDialogueGraph*> Visited;
+	return Contents.ContainsByPredicate([&InSequence, &Visited](const FKzInteractiveDialogueEntry& Entry)
+		{
+			const FKzDialogueContent& Content = Entry.Content;
+			return (Content.Type == EKzDialogueContentType::Sequence && Content.Sequence.Get() == &InSequence)
+				|| (Content.Type == EKzDialogueContentType::Graph && GraphPlaysSequence(Content.Graph, InSequence, Visited));
+		});
+}
+
+FTransform AKzInteractiveDialogue::GetPreviewSpot() const
+{
+	const bool bApproaches = bApproach && StartsOn == EKzInteractiveDialogueStart::Interact;
+	return bApproaches ? ApproachSpot * GetActorTransform() : GetActorTransform();
 }
 #endif
 

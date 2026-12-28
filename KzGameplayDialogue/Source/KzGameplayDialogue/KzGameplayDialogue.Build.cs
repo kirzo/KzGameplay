@@ -13,6 +13,7 @@ public class KzGameplayDialogue : ModuleRules
 			{
 				"Core",
 				"GameplayTags",
+				"KzCinematics",
 				"KzDialogue",
 				"KzGameplay",
 				"KzLib",
@@ -24,7 +25,9 @@ public class KzGameplayDialogue : ModuleRules
 			new string[]
 			{
 				"CoreUObject",
-				"Engine"
+				"Engine",
+				"KzGraph",
+				"LevelSequence"
 			}
 			);
 	}
