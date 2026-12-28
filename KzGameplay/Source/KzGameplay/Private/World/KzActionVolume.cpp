@@ -7,6 +7,7 @@
 #include "Sensors/KzSensorComponent.h"
 #include "ScriptableContext.h"
 #include "ScriptableTasks/ScriptableActionRunner.h"
+#include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
 
 namespace
@@ -55,51 +56,106 @@ void AKzActionVolume::BeginPlay()
 
 void AKzActionVolume::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	for (const FKzActionVolumeOccupant& Occupant : Occupants)
-	{
-		if (Occupant.Run)
-		{
-			Occupant.Run->Reset();
-		}
-	}
+	const TArray<FKzActionVolumeOccupant> Left = MoveTemp(Occupants);
 	Occupants.Reset();
+	StopRuns(Left);
 
 	Super::EndPlay(EndPlayReason);
 }
 
 void AKzActionVolume::HandleEnter(const FKzOverlapResult& OverlapInfo)
 {
-	AActor* Actor = OverlapInfo.Actor.Get();
-	if (!Actor)
+	if (AActor* Actor = OverlapInfo.Actor.Get())
 	{
-		return;
+		Occupants.AddDefaulted_GetRef().Actor = Actor;
+		StartRun(Actor);
 	}
-
-	FScriptableContext Context;
-	Context.SetProperty(InstigatorContext, static_cast<AActor*>(this));
-	Context.SetProperty(TargetContext, Actor);
-
-	FKzActionVolumeOccupant& Occupant = Occupants.AddDefaulted_GetRef();
-	Occupant.Actor = Actor;
-	Occupant.Run = FScriptableAction::RunCopy(this, Action, Context);
 }
 
 void AKzActionVolume::HandleLeave(const FKzOverlapResult& OverlapInfo)
 {
 	const AActor* Actor = OverlapInfo.Actor.Get();
+	TArray<FKzActionVolumeOccupant> Left;
 	for (int32 Index = Occupants.Num() - 1; Index >= 0; --Index)
 	{
 		// Also those destroyed inside, which the sensor never reports leaving
-		const FKzActionVolumeOccupant& Occupant = Occupants[Index];
-		if (Occupant.Actor.IsValid() && Occupant.Actor.Get() != Actor)
+		if (!Occupants[Index].Actor.IsValid() || Occupants[Index].Actor.Get() == Actor)
 		{
-			continue;
+			Left.Add(Occupants[Index]);
+			Occupants.RemoveAtSwap(Index);
 		}
+	}
+	StopRuns(Left);
+}
 
+FKzActionVolumeOccupant* AKzActionVolume::FindOccupant(const AActor* Actor)
+{
+	return Actor ? Occupants.FindByPredicate([Actor](const FKzActionVolumeOccupant& Each) { return Each.Actor.Get() == Actor; }) : nullptr;
+}
+
+void AKzActionVolume::StartRun(AActor* Actor)
+{
+	const FKzActionVolumeOccupant* Occupant = FindOccupant(Actor);
+	if (!Occupant)
+	{
+		return;
+	}
+	if (UScriptableActionRunner* Last = Occupant->Run)
+	{
+		Last->Reset();
+	}
+
+	FScriptableContext Context;
+	Context.SetProperty(InstigatorContext, static_cast<AActor*>(this));
+	Context.SetProperty(TargetContext, Actor);
+	UScriptableActionRunner* Run = FScriptableAction::RunCopy(this, Action, Context);
+	if (!Run)
+	{
+		return;
+	}
+
+	// Looked up again: what the action does may have taken the actor out already
+	FKzActionVolumeOccupant* Current = FindOccupant(Actor);
+	if (!Current)
+	{
+		Run->Reset();
+		return;
+	}
+
+	Current->Run = Run;
+	if (!bRepeatWhileInside)
+	{
+		return;
+	}
+	if (Run->IsRunning())
+	{
+		Run->OnFinishedNative.AddWeakLambda(this, [this, WeakActor = TWeakObjectPtr<AActor>(Actor)] { Repeat(WeakActor.Get()); });
+	}
+	else
+	{
+		Repeat(Actor);
+	}
+}
+
+void AKzActionVolume::Repeat(AActor* Actor)
+{
+	if (FKzActionVolumeOccupant* Occupant = FindOccupant(Actor))
+	{
+		// A rate of 0 would set no timer; this is the next frame
+		const float Delay = FMath::Max(RepeatDelay, UE_KINDA_SMALL_NUMBER);
+		GetWorldTimerManager().SetTimer(Occupant->RepeatTimer, FTimerDelegate::CreateWeakLambda(this, [this, WeakActor = TWeakObjectPtr<AActor>(Actor)] { StartRun(WeakActor.Get()); }), Delay, false);
+	}
+}
+
+void AKzActionVolume::StopRuns(TConstArrayView<FKzActionVolumeOccupant> Left)
+{
+	for (const FKzActionVolumeOccupant& Occupant : Left)
+	{
+		FTimerHandle Timer = Occupant.RepeatTimer;
+		GetWorldTimerManager().ClearTimer(Timer);
 		if (Occupant.Run)
 		{
 			Occupant.Run->Reset();
 		}
-		Occupants.RemoveAtSwap(Index);
 	}
 }
