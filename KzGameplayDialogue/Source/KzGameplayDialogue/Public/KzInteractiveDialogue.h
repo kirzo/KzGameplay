@@ -32,6 +32,8 @@ enum class EKzInteractiveDialogueStart : uint8
 	Interact,
 	/** The player enters its shape. What keeps it from starting then is waited out while they stay inside. */
 	Enter,
+	/** Like Enter, and for as long as the player stays inside it starts again each time it ends, after its Cooldown. It never cuts others: it waits for its channel to be free. */
+	Stay,
 	/** Only something else, such as the Start Interactive Dialogue task. */
 	Script
 };
@@ -168,12 +170,12 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Dialogue|Start")
 	FScriptableAction StartAction;
 
-	/** Cuts it when the player gets further than Cut Distance. Off, it goes on wherever they go. */
+	/** Cuts it when the player gets further than Cut Distance or, with Stay, leaves its shape. Off, it goes on wherever they go. */
 	UPROPERTY(EditAnywhere, Category = "Dialogue|End")
 	bool bCutWhenLeaving = false;
 
 	/** Measured from this actor. */
-	UPROPERTY(EditAnywhere, Category = "Dialogue|End", meta = (EditCondition = "bCutWhenLeaving", EditConditionHides, ClampMin = "0", Units = "Centimeters"))
+	UPROPERTY(EditAnywhere, Category = "Dialogue|End", meta = (EditCondition = "bCutWhenLeaving && StartsOn != EKzInteractiveDialogueStart::Stay", EditConditionHides, ClampMin = "0", Units = "Centimeters"))
 	float CutDistance = 800.0f;
 
 	/** What it does the next time after being cut. */
@@ -293,7 +295,7 @@ private:
 
 	FTimerHandle WatchTimer;
 
-	/** Who entered while it couldn't start, waiting inside. */
+	/** Who entered while it couldn't start, waiting inside. With Stay, whoever is inside. */
 	TWeakObjectPtr<AActor> WaitingInside;
 	FTimerHandle EnterTimer;
 
@@ -306,6 +308,9 @@ private:
 	bool CanOffer(UKzInteractorComponent* Interactor);
 	bool IsAvailable(UKzInteractorComponent* Interactor);
 	bool IsCoolingDown() const;
+
+	/** Whether something plays on its channel. */
+	bool IsChannelBusy() const;
 
 	void Begin(UKzInteractorComponent* Interactor);
 

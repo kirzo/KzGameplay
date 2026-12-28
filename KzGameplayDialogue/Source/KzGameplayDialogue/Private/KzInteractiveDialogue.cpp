@@ -4,6 +4,8 @@
 #include "Cinematics/KzCinematicSubsystem.h"
 #include "Interaction/KzInteractionAction.h"
 #include "Interaction/KzInteractorComponent.h"
+#include "KzDialoguePlayer.h"
+#include "KzDialogueSubsystem.h"
 #include "Math/Geometry/Shapes/KzSphere.h"
 #include "Math/KzMath.h"
 #include "Save/KzSaveComponent.h"
@@ -36,6 +38,9 @@ namespace
 
 	/** Seconds between tries while the player waits inside. */
 	constexpr float EnterInterval = 0.25f;
+
+	/** Seconds before one with Stay tries again after being refused. */
+	constexpr float RejectedInterval = 1.0f;
 
 	const FName CompletedContext(TEXT("Completed"));
 	const FName ResultContext(TEXT("Result"));
@@ -154,7 +159,7 @@ void AKzInteractiveDialogue::BeginPlay()
 	{
 		Interactable->SetActive(true);
 	}
-	else if (StartsOn == EKzInteractiveDialogueStart::Enter)
+	else if (StartsOn == EKzInteractiveDialogueStart::Enter || StartsOn == EKzInteractiveDialogueStart::Stay)
 	{
 		Sensor->Shape = Shape;
 		Sensor->OnObjectBeginOverlap.AddUniqueDynamic(this, &ThisClass::HandleEntered);
@@ -282,6 +287,13 @@ bool AKzInteractiveDialogue::IsCoolingDown() const
 	return GetWorld()->GetTimeSeconds() < CooldownEnd;
 }
 
+bool AKzInteractiveDialogue::IsChannelBusy() const
+{
+	const UKzDialogueSubsystem* Subsystem = GetWorld()->GetSubsystem<UKzDialogueSubsystem>();
+	const UKzDialoguePlayer* Player = Subsystem ? Subsystem->FindPlayer(Channel, const_cast<ThisClass*>(this)) : nullptr;
+	return Player && Player->IsPlaying();
+}
+
 void AKzInteractiveDialogue::Begin(UKzInteractorComponent* Interactor)
 {
 	const int32 Found = bPlaying ? INDEX_NONE : FindContent(Interactor);
@@ -351,7 +363,7 @@ void AKzInteractiveDialogue::Watch()
 		Stop();
 		return;
 	}
-	if (bCutWhenLeaving && FVector::DistSquared(Player->GetActorLocation(), GetActorLocation()) > FMath::Square(CutDistance))
+	if (bCutWhenLeaving && StartsOn != EKzInteractiveDialogueStart::Stay && FVector::DistSquared(Player->GetActorLocation(), GetActorLocation()) > FMath::Square(CutDistance))
 	{
 		End(EKzInteractiveDialogueEnd::Left);
 		return;
@@ -409,6 +421,10 @@ void AKzInteractiveDialogue::End(EKzInteractiveDialogueEnd Result, FName Exit)
 	{
 		CooldownEnd = GetWorld()->GetTimeSeconds() + Cooldown;
 	}
+	else if (StartsOn == EKzInteractiveDialogueStart::Stay)
+	{
+		CooldownEnd = GetWorld()->GetTimeSeconds() + RejectedInterval;
+	}
 
 	// Last, as it may start this again
 	if (!EndAction.Tasks.IsEmpty())
@@ -464,7 +480,7 @@ void AKzInteractiveDialogue::HandleContentEnded(EKzDialogueContentResult Result,
 void AKzInteractiveDialogue::HandleEntered(const FKzOverlapResult& OverlapInfo)
 {
 	const APawn* Pawn = Cast<APawn>(OverlapInfo.Actor.Get());
-	if (Pawn && Pawn->IsPlayerControlled() && !bPlaying && !IsCoolingDown())
+	if (Pawn && Pawn->IsPlayerControlled() && (StartsOn == EKzInteractiveDialogueStart::Stay || (!bPlaying && !IsCoolingDown())))
 	{
 		WaitingInside = OverlapInfo.Actor;
 		TryEnter();
@@ -476,17 +492,31 @@ void AKzInteractiveDialogue::HandleLeft(const FKzOverlapResult& OverlapInfo)
 	if (WaitingInside == OverlapInfo.Actor)
 	{
 		StopWaitingInside();
+		if (StartsOn == EKzInteractiveDialogueStart::Stay && bCutWhenLeaving)
+		{
+			End(EKzInteractiveDialogueEnd::Left);
+		}
 	}
 }
 
 void AKzInteractiveDialogue::TryEnter()
 {
 	AActor* Inside = WaitingInside.Get();
-	if (!Inside || bPlaying || Start(Inside))
+	if (Inside && StartsOn == EKzInteractiveDialogueStart::Stay)
+	{
+		// It goes on trying until they leave
+		if (!bPlaying && !IsCoolingDown() && !IsChannelBusy())
+		{
+			Start(Inside);
+		}
+	}
+	else if (!Inside || bPlaying || Start(Inside))
 	{
 		StopWaitingInside();
+		return;
 	}
-	else if (!GetWorldTimerManager().IsTimerActive(EnterTimer))
+
+	if (!GetWorldTimerManager().IsTimerActive(EnterTimer))
 	{
 		GetWorldTimerManager().SetTimer(EnterTimer, this, &ThisClass::TryEnter, EnterInterval, true);
 	}
