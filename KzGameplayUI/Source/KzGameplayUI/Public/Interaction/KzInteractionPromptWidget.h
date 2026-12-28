@@ -83,7 +83,7 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Interaction", meta = (EditCondition = "Placement == EKzInteractionPromptPlacement::Screen"))
 	FVector2D ScreenPosition = FVector2D(0.85, 0.85);
 
-	/** Added to the interactable's location, in world space. */
+	/** Added to the interactable's location, in world space, unless it has its own Prompt Offset. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Interaction", meta = (EditCondition = "Placement == EKzInteractionPromptPlacement::World"))
 	FVector WorldOffset = FVector::ZeroVector;
 

@@ -111,6 +111,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Interaction", meta = (EditCondition = "bOverrideNearbyPromptText"))
 	FText NearbyPromptText;
 
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Interaction", meta = (InlineEditConditionToggle))
+	bool bOverridePromptOffset = false;
+
+	/** Where a prompt placed in the world goes, relative to this and turning with it, instead of the prompt widget's own World Offset. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Interaction", meta = (EditCondition = "bOverridePromptOffset"))
+	FVector PromptOffset = FVector(0.0, 0.0, 100.0);
+
 	/**
 	 * The maximum number of simultaneous interactors allowed.
 	 * 1 = Single user (Default). 0 or less = Unlimited interactors.

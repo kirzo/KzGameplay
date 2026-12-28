@@ -208,8 +208,14 @@ void UKzInteractionPromptWidget::NativeTick(const FGeometry& MyGeometry, float I
 
 	FVector2D Position;
 	const UKzInteractableComponent* AnchorComponent = Anchor.Get();
-	if (Placement == EKzInteractionPromptPlacement::World && AnchorComponent && Prompt->IsVisible() && UKzUIFunctionLibrary::ProjectWorldLocationToViewport(this, AnchorComponent->GetComponentLocation() + WorldOffset, Position, bKeepOnScreen, EdgeMargin))
+	if (Placement == EKzInteractionPromptPlacement::World && AnchorComponent && Prompt->IsVisible())
 	{
-		Prompt->SetRenderTranslation(Position);
+		const FVector Location = AnchorComponent->bOverridePromptOffset
+			? AnchorComponent->GetComponentTransform().TransformPosition(AnchorComponent->PromptOffset)
+			: AnchorComponent->GetComponentLocation() + WorldOffset;
+		if (UKzUIFunctionLibrary::ProjectWorldLocationToViewport(this, Location, Position, bKeepOnScreen, EdgeMargin))
+		{
+			Prompt->SetRenderTranslation(Position);
+		}
 	}
 }
