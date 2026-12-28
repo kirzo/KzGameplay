@@ -14,6 +14,7 @@ public class KzLighting : ModuleRules
 				"Core",
 				"CoreUObject",
 				"Engine",
+				"GameplayTags",
 				"KzLib",
 				"MovieScene",
 				"ScriptableFramework"

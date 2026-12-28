@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Containers/KzBlendLayers.h"
 #include "GameFramework/Actor.h"
+#include "GameplayTagContainer.h"
 #include "KzLightingProfile.h"
 #include "UObject/ObjectKey.h"
 #include "KzLightingRig.generated.h"
@@ -90,9 +91,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Lighting Rig")
 	void SetLayerAlpha(UObject* Source, float Alpha);
 
+	/** For the Facts module: the facts to hold from the end of this tick. */
+	void SetFacts(const FGameplayTagContainer& InFacts) { WantedFacts = InFacts; }
+
 	virtual void PostRegisterAllComponents() override;
 	virtual void UnregisterAllComponents(bool bForReregister = false) override;
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void Tick(float DeltaTime) override;
 	virtual bool ShouldTickIfViewportsOnly() const override { return true; }
 
@@ -126,6 +131,10 @@ private:
 	/** The base and every layer, with their weights, as last applied. */
 	TArray<TPair<TObjectKey<UKzLightingProfile>, float>> AppliedState;
 
+	/** What the look asks for, and what the rig holds: one count each. */
+	FGameplayTagContainer WantedFacts;
+	FGameplayTagContainer HeldFacts;
+
 	/** A profile changed in the editor: apply even if the layers didn't. */
 	bool bDirty = true;
 
@@ -139,6 +148,7 @@ private:
 
 	void Apply(const TArray<FLayer*>& OrderedLayers);
 	void ApplyPostProcess(const TArray<FLayer*>& OrderedLayers);
+	void UpdateFacts();
 	void DrawDebug(const TArray<FLayer*>& OrderedLayers) const;
 
 #if WITH_EDITOR

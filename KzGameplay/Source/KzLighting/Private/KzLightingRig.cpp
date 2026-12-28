@@ -13,6 +13,7 @@
 #include "Engine/Engine.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
+#include "Facts/KzFactSubsystem.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "KzLightingModules.h"
@@ -126,6 +127,18 @@ void AKzLightingRig::BeginPlay()
 	bPendingSnap = true;
 }
 
+void AKzLightingRig::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	// When the whole world goes, its transient facts go with it.
+	if (EndPlayReason == EEndPlayReason::Destroyed || EndPlayReason == EEndPlayReason::RemovedFromWorld)
+	{
+		WantedFacts.Reset();
+		UpdateFacts();
+	}
+
+	Super::EndPlay(EndPlayReason);
+}
+
 void AKzLightingRig::AddReferencedObjects(UObject* InThis, FReferenceCollector& Collector)
 {
 	Super::AddReferencedObjects(InThis, Collector);
@@ -186,6 +199,9 @@ void AKzLightingRig::Tick(float DeltaTime)
 	}
 
 	DrawDebug(OrderedLayers);
+
+	// Last, with the layers no longer read: what follows a fact may push or pop one.
+	UpdateFacts();
 }
 
 bool AKzLightingRig::GetViewpoint(FVector& OutLocation) const
@@ -264,6 +280,8 @@ void AKzLightingRig::Apply(const TArray<FLayer*>& OrderedLayers)
 	{
 		AddKinds(Layer->Profile);
 	}
+
+	WantedFacts.Reset();
 
 	TArray<USceneComponent*, TInlineAllocator<8>> Driven;
 	for (const UScriptStruct* Kind : Kinds)
@@ -354,6 +372,33 @@ void AKzLightingRig::ApplyPostProcess(const TArray<FLayer*>& OrderedLayers)
 		if (PostProcessComponents[Index])
 		{
 			PostProcessComponents[Index]->bEnabled = false;
+		}
+	}
+}
+
+void AKzLightingRig::UpdateFacts()
+{
+	if (WantedFacts == HeldFacts || !GetWorld()->IsGameWorld()) return;
+
+	UKzFactSubsystem* Facts = UKzFactSubsystem::Get(this);
+	if (!Facts) return;
+
+	const FGameplayTagContainer OldFacts = HeldFacts;
+	const FGameplayTagContainer NewFacts = WantedFacts;
+	HeldFacts = NewFacts;
+
+	for (const FGameplayTag& Fact : OldFacts)
+	{
+		if (!NewFacts.HasTagExact(Fact))
+		{
+			Facts->AddFact(Fact, -1, this);
+		}
+	}
+	for (const FGameplayTag& Fact : NewFacts)
+	{
+		if (!OldFacts.HasTagExact(Fact))
+		{
+			Facts->AddFact(Fact, 1, this);
 		}
 	}
 }

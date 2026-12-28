@@ -203,3 +203,8 @@ void FKzLightingModule_MaterialParameters::Apply(AKzLightingRig& Rig) const
 		Instance->SetVectorParameterValue(Pair.Key, Pair.Value);
 	}
 }
+
+void FKzLightingModule_Facts::Apply(AKzLightingRig& Rig) const
+{
+	Rig.SetFacts(Facts);
+}

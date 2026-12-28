@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/ExponentialHeightFogComponent.h"
+#include "GameplayTagContainer.h"
 #include "KzLightingModules.generated.h"
 
 class AKzLightingRig;
@@ -292,5 +293,18 @@ struct KZLIGHTING_API FKzLightingModule_MaterialParameters : public FKzLightingM
 	TMap<FName, FLinearColor> Vectors;
 
 	virtual void Blend(const UScriptStruct& Struct, const FKzLightingModule& Other, float Alpha) override;
+	virtual void Apply(AKzLightingRig& Rig) const override;
+};
+
+/** Facts held while this look is on, such as being night, so anything can react to it: torches, dialogue. They swap at the middle of a blend. */
+USTRUCT(meta = (DisplayName = "Facts"))
+struct KZLIGHTING_API FKzLightingModule_Facts : public FKzLightingModule
+{
+	GENERATED_BODY()
+
+	/** Empty, it takes away the ones of the layers below. Put them under the Transient Fact Roots, so a save or a reload never finds them stuck. */
+	UPROPERTY(EditAnywhere, Category = "Facts")
+	FGameplayTagContainer Facts;
+
 	virtual void Apply(AKzLightingRig& Rig) const override;
 };
