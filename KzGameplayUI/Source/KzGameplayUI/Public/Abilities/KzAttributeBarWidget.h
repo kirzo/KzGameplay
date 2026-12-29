@@ -29,7 +29,7 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attribute")
 	FGameplayAttribute MaxAttribute;
 
-	/** Filled to Attribute over MaxAttribute. */
+	/** Filled to Attribute over MaxAttribute. A KzProgressBar shows what Attribute loses before it falls. */
 	UPROPERTY(BlueprintReadOnly, Category = "Attribute", meta = (BindWidgetOptional))
 	TObjectPtr<UProgressBar> Bar;
 
@@ -48,7 +48,9 @@ private:
 
 	void Bind(APawn* Pawn);
 	void Unbind();
-	void Refresh();
+
+	/** Shows the current values. bSnap leaves no lost part on a KzProgressBar, for a change that isn't a loss. */
+	void Refresh(bool bSnap);
 
 	TWeakObjectPtr<UAbilitySystemComponent> AbilitySystem;
 	FDelegateHandle ValueHandle;

@@ -7,6 +7,7 @@
 #include "Components/ProgressBar.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
+#include "KzProgressBar.h"
 
 void UKzAttributeBarWidget::NativeConstruct()
 {
@@ -37,7 +38,8 @@ void UKzAttributeBarWidget::HandlePossessedPawnChanged(APawn* OldPawn, APawn* Ne
 
 void UKzAttributeBarWidget::HandleAttributeChanged(const FOnAttributeChangeData& Data)
 {
-	Refresh();
+	// A higher maximum lowers the bar with nothing lost
+	Refresh(Data.Attribute == MaxAttribute);
 }
 
 void UKzAttributeBarWidget::Bind(APawn* Pawn)
@@ -61,7 +63,7 @@ void UKzAttributeBarWidget::Bind(APawn* Pawn)
 	{
 		MaxHandle = AbilitySystemComponent->GetGameplayAttributeValueChangeDelegate(MaxAttribute).AddUObject(this, &UKzAttributeBarWidget::HandleAttributeChanged);
 	}
-	Refresh();
+	Refresh(true);
 }
 
 void UKzAttributeBarWidget::Unbind()
@@ -82,7 +84,7 @@ void UKzAttributeBarWidget::Unbind()
 	MaxHandle.Reset();
 }
 
-void UKzAttributeBarWidget::Refresh()
+void UKzAttributeBarWidget::Refresh(bool bSnap)
 {
 	const UAbilitySystemComponent* AbilitySystemComponent = AbilitySystem.Get();
 	if (!AbilitySystemComponent)
@@ -95,6 +97,12 @@ void UKzAttributeBarWidget::Refresh()
 	if (Bar)
 	{
 		Bar->SetPercent(MaxValue > 0.0f ? Value / MaxValue : 0.0f);
+
+		UKzProgressBar* KzBar = bSnap ? Cast<UKzProgressBar>(Bar) : nullptr;
+		if (KzBar)
+		{
+			KzBar->SnapLoss();
+		}
 	}
 
 	const float OldValue = LastValue;
