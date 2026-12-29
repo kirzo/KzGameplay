@@ -4,6 +4,7 @@
 
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemGlobals.h"
+#include "Characters/KzCharacterMovementComponent.h"
 #include "Components/ActorComponent.h"
 #include "Components/KzDatabaseComponent.h"
 #include "GameFramework/Character.h"
@@ -166,6 +167,7 @@ void UKzAnimInstance::NativeInitializeAnimation()
 	if (const ACharacter* Character = Cast<ACharacter>(GetOwningActor()))
 	{
 		MovementComponent = Character->GetCharacterMovement();
+		KzMovementComponent = Cast<UKzCharacterMovementComponent>(MovementComponent);
 	}
 
 	if (UAbilitySystemComponent* AbilitySystem = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(GetOwningActor()))
@@ -201,4 +203,9 @@ void UKzAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 	GroundSpeed = MovementComponent->Velocity.Size2D();
 	bHasAcceleration = !MovementComponent->GetCurrentAcceleration().IsNearlyZero();
 	bIsFalling = MovementComponent->IsFalling();
+
+	if (KzMovementComponent)
+	{
+		bIsPivoting = KzMovementComponent->IsPivoting();
+	}
 }

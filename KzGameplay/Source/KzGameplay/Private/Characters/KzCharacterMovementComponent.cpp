@@ -3,8 +3,11 @@
 #include "Characters/KzCharacterMovementComponent.h"
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemGlobals.h"
+#include "Animation/KzAnimNotify_Footstep.h"
+#include "Characters/KzCharacterTags.h"
 #include "Characters/KzMovementProfile.h"
 #include "Components/KzDatabaseComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/Character.h"
 
 void UKzCharacterMovementComponent::BeginPlay()
@@ -20,6 +23,7 @@ void UKzCharacterMovementComponent::BeginPlay()
 
 void UKzCharacterMovementComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	EndPivot();
 	if (UAbilitySystemComponent* Source = AbilitySystem.Get())
 	{
 		Source->RegisterGenericGameplayTagEvent().Remove(TagsChangedHandle);
@@ -50,6 +54,16 @@ void UKzCharacterMovementComponent::TickComponent(float DeltaTime, ELevelTick Ti
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 }
 
+void UKzCharacterMovementComponent::OnMovementModeChanged(EMovementMode PreviousMovementMode, uint8 PreviousCustomMode)
+{
+	Super::OnMovementModeChanged(PreviousMovementMode, PreviousCustomMode);
+
+	if (!IsMovingOnGround())
+	{
+		EndPivot();
+	}
+}
+
 bool UKzCharacterMovementComponent::TurnsToMovement() const
 {
 	return bOrientRotationToMovement && RotationRate.Yaw > 0.0;
@@ -75,9 +89,10 @@ void UKzCharacterMovementComponent::CalcVelocity(float DeltaTime, float Friction
 		&& CharacterOwner && CharacterOwner->GetLocalRole() != ROLE_SimulatedProxy;
 	if (!bProfiled)
 	{
+		EndPivot();
 		Super::CalcVelocity(DeltaTime, Friction, bFluid, BrakingDeceleration);
 	}
-	else
+	else if (!UpdatePivot(DeltaTime))
 	{
 		CalcGroundVelocity(DeltaTime, BrakingDeceleration);
 		if (bUseRVOAvoidance)
@@ -123,4 +138,74 @@ void UKzCharacterMovementComponent::CalcGroundVelocity(float DeltaTime, float Br
 	}
 
 	Velocity = Direction * FMath::Max(Speed, 0.0f);
+}
+
+bool UKzCharacterMovementComponent::UpdatePivot(float DeltaTime)
+{
+	const FVector Input = Acceleration.GetSafeNormal2D();
+	const bool bCanPivot = Profile->bPivot && !Profile->bCoast && !Input.IsNearlyZero() && TurnsToMovement();
+	if (!bPivoting)
+	{
+		if (!bCanPivot || Velocity.SizeSquared2D() < FMath::Square(Profile->PivotMinSpeed)
+			|| (Velocity.GetSafeNormal2D() | Input) > FMath::Cos(FMath::DegreesToRadians(Profile->PivotAngle)))
+		{
+			return false;
+		}
+
+		bPivoting = true;
+		PivotElapsed = 0.0f;
+		PivotVelocity = FVector(Velocity.X, Velocity.Y, 0.0);
+		if (UAbilitySystemComponent* Source = AbilitySystem.Get())
+		{
+			Source->AddLooseGameplayTag(KzTags::Character::State_Pivoting);
+		}
+		if (USkeletalMeshComponent* Mesh = CharacterOwner->GetMesh())
+		{
+			UKzAnimNotify_Footstep::ExecuteCue(*Mesh, Profile->PivotCue, GetActorFeetLocation());
+		}
+	}
+	else if (!bCanPivot || (PivotVelocity | Input) > 0.0)
+	{
+		// Let go, taken over by an action, or pressed the way it went again
+		EndPivot();
+		return false;
+	}
+
+	PivotElapsed += DeltaTime;
+	const float Left = 1.0f - PivotElapsed / Profile->PivotDuration;
+	if (Left > 0.0f)
+	{
+		Velocity = PivotVelocity * Left;
+	}
+	else
+	{
+		Velocity = Input * (PivotVelocity.Size2D() * Profile->PivotExitSpeed);
+		EndPivot();
+	}
+	return true;
+}
+
+void UKzCharacterMovementComponent::EndPivot()
+{
+	if (bPivoting)
+	{
+		bPivoting = false;
+		if (UAbilitySystemComponent* Source = AbilitySystem.Get())
+		{
+			Source->RemoveLooseGameplayTag(KzTags::Character::State_Pivoting);
+		}
+	}
+}
+
+void UKzCharacterMovementComponent::PhysicsRotation(float DeltaTime)
+{
+	// A pivot turns evenly over what is left of it, so it leaves facing the way out
+	if (bPivoting && Profile)
+	{
+		const double Left = FMath::Abs(FMath::FindDeltaAngleDegrees(UpdatedComponent->GetComponentRotation().Yaw, Acceleration.Rotation().Yaw));
+		const TGuardValue<double> PivotRate(RotationRate.Yaw, Left / FMath::Max(Profile->PivotDuration - PivotElapsed, DeltaTime));
+		Super::PhysicsRotation(DeltaTime);
+		return;
+	}
+	Super::PhysicsRotation(DeltaTime);
 }

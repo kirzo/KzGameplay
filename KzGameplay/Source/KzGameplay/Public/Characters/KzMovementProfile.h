@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Curves/CurveFloat.h"
 #include "Engine/DataAsset.h"
+#include "GameplayTagContainer.h"
 #include "KzMovementProfile.generated.h"
 
 /**
@@ -17,6 +18,8 @@ class KZGAMEPLAY_API UKzMovementProfile : public UDataAsset
 	GENERATED_BODY()
 
 public:
+	UKzMovementProfile();
+
 	/** How fast it speeds up, Y in cm/s², at the speed it already has, X in cm/s: high at 0 leaves at once, low near the top takes its time to get there. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Speed", meta = (EditCondition = "!bCoast", EditConditionHides))
 	FRuntimeFloatCurve Acceleration;
@@ -44,6 +47,30 @@ public:
 	/** How soon its movement takes a new direction: low drifts, as on ice. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Turning", meta = (ClampMin = "0"))
 	float Grip = 8.0f;
+
+	/** Pressed back the way it came at a run, it plants its foot, skids to a stop as it turns, and leaves. State.Pivoting meanwhile. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Pivot")
+	bool bPivot = false;
+
+	/** How far from the way it goes the direction pressed has to be. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Pivot", meta = (ClampMin = "90", ClampMax = "180", Units = "Degrees", EditCondition = "bPivot", EditConditionHides))
+	float PivotAngle = 135.0f;
+
+	/** Slower than this it just turns. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Pivot", meta = (ClampMin = "0", Units = "CentimetersPerSecond", EditCondition = "bPivot", EditConditionHides))
+	float PivotMinSpeed = 300.0f;
+
+	/** How long it takes to stop and turn. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Pivot", meta = (ClampMin = "0.01", Units = "Seconds", EditCondition = "bPivot", EditConditionHides))
+	float PivotDuration = 0.2f;
+
+	/** Share of the speed it came with that it leaves with. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Pivot", meta = (ClampMin = "0", ClampMax = "1", EditCondition = "bPivot", EditConditionHides))
+	float PivotExitSpeed = 0.6f;
+
+	/** Where the foot is planted, with the ground's physical material, such as the snow it kicks up. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Pivot", meta = (Categories = "GameplayCue", EditCondition = "bPivot", EditConditionHides))
+	FGameplayTag PivotCue;
 
 	/** The curve at X, or Default if it has no keys. */
 	static float Evaluate(const FRuntimeFloatCurve& Curve, float X, float Default);

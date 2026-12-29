@@ -10,6 +10,7 @@
 
 class UAbilitySystemComponent;
 class UCharacterMovementComponent;
+class UKzCharacterMovementComponent;
 class UKzDatabaseComponent;
 
 /** One value of the owner, or of one of its components, copied into an Anim Blueprint variable. */
@@ -128,6 +129,10 @@ protected:
 	UPROPERTY(BlueprintReadOnly, Category = "Movement")
 	bool bIsFalling = false;
 
+	/** Turning back at a run: skidding to a stop before it leaves the other way. Only with Kz movement. */
+	UPROPERTY(BlueprintReadOnly, Category = "Movement")
+	bool bIsPivoting = false;
+
 	virtual void NativeInitializeAnimation() override;
 	virtual void NativeBeginPlay() override;
 	virtual void NativeUpdateAnimation(float DeltaSeconds) override;
@@ -135,4 +140,8 @@ protected:
 private:
 	UPROPERTY(Transient)
 	TObjectPtr<UCharacterMovementComponent> MovementComponent;
+
+	/** The same one, when it is a Kz one. */
+	UPROPERTY(Transient)
+	TObjectPtr<UKzCharacterMovementComponent> KzMovementComponent;
 };
