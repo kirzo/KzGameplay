@@ -20,6 +20,9 @@ namespace KzTags::Character
 	/** Turning back at a run: it skids to a stop and leaves the other way, as its Movement Profile says. */
 	KZGAMEPLAY_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Pivoting);
 
+	/** Sliding: UKzGameplayAbility_Slide holds it, and the Movement Profile its database has for it says how. */
+	KZGAMEPLAY_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Sliding);
+
 	/** A sequence has it as one of its characters. */
 	KZGAMEPLAY_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Acting);
 
@@ -28,6 +31,9 @@ namespace KzTags::Character
 
 	/** The foot planted in a pivot: a Movement Profile's Pivot Cue by default. */
 	KZGAMEPLAY_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Pivot);
+
+	/** Sliding along the ground, for as long as it lasts: the Slide ability's cue by default. */
+	KZGAMEPLAY_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Slide);
 
 	/** A breath going out: the Breathing component's Exhale Cue by default. */
 	KZGAMEPLAY_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(GameplayCue_Breath);
