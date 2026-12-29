@@ -26,6 +26,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Footstep", meta = (Categories = "GameplayCue"))
 	FGameplayTag Cue;
 
+	/** Executes a cue on the mesh's owner, only locally, on the ground under Location and with its physical material. Nothing plays with no ground there. */
+	static void ExecuteCue(USkeletalMeshComponent& Mesh, FGameplayTag Cue, const FVector& Location);
+
 	virtual void Notify(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, const FAnimNotifyEventReference& EventReference) override;
 	virtual FString GetNotifyName_Implementation() const override;
 };

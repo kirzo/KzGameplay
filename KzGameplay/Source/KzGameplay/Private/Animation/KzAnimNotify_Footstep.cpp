@@ -24,23 +24,30 @@ void UKzAnimNotify_Footstep::Notify(USkeletalMeshComponent* MeshComp, UAnimSeque
 {
 	Super::Notify(MeshComp, Animation, EventReference);
 
-	AActor* Owner = MeshComp ? MeshComp->GetOwner() : nullptr;
-	UWorld* World = MeshComp ? MeshComp->GetWorld() : nullptr;
+	if (MeshComp)
+	{
+		ExecuteCue(*MeshComp, Cue, MeshComp->GetSocketLocation(Foot));
+	}
+}
+
+void UKzAnimNotify_Footstep::ExecuteCue(USkeletalMeshComponent& Mesh, FGameplayTag Cue, const FVector& Location)
+{
+	AActor* Owner = Mesh.GetOwner();
+	UWorld* World = Mesh.GetWorld();
 	if (!Owner || !World || !Cue.IsValid())
 	{
 		return;
 	}
 
-	const FVector FootLocation = MeshComp->GetSocketLocation(Foot);
 	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(KzFootstep), false, Owner);
 	QueryParams.bReturnPhysicalMaterial = true;
 
 	FHitResult Hit;
 	FGameplayCueParameters Parameters;
 	Parameters.Instigator = Owner;
-	Parameters.TargetAttachComponent = MeshComp;
+	Parameters.TargetAttachComponent = &Mesh;
 
-	if (World->LineTraceSingleByChannel(Hit, FootLocation + FVector::UpVector * TraceAbove, FootLocation - FVector::UpVector * TraceBelow, ECC_Visibility, QueryParams))
+	if (World->LineTraceSingleByChannel(Hit, Location + FVector::UpVector * TraceAbove, Location - FVector::UpVector * TraceBelow, ECC_Visibility, QueryParams))
 	{
 		Parameters.Location = Hit.ImpactPoint;
 		Parameters.Normal = Hit.ImpactNormal;
@@ -49,7 +56,7 @@ void UKzAnimNotify_Footstep::Notify(USkeletalMeshComponent* MeshComp, UAnimSeque
 	else if (World->IsPreviewWorld())
 	{
 		// The animation editors may have no floor to step on
-		Parameters.Location = FootLocation;
+		Parameters.Location = Location;
 		Parameters.Normal = FVector::UpVector;
 	}
 	else
