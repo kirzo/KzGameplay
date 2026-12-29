@@ -6,6 +6,7 @@
 #include "Abilities/KzGameplayAbility.h"
 #include "KzGameplayAbility_Interact.generated.h"
 
+class UKzAnimationSource;
 class UKzInteractableComponent;
 class UKzInteractorComponent;
 
@@ -30,6 +31,13 @@ public:
 	/** Seconds the walk may take: past it the avatar is placed on the spot. */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Interaction", meta = (ClampMin = 0.0, Units = "s", EditCondition = "bApproachSpot"))
 	float ApproachTimeout = 2.0f;
+
+	/**
+	 * Played when it is so close that it steps onto the spot instead of walking there, with Direction.Front or Direction.Back in its context for the
+	 * way it steps. By default the avatar's database answers Animation.Step; with no answer it slides there.
+	 */
+	UPROPERTY(EditDefaultsOnly, Instanced, Category = "Interaction", meta = (EditCondition = "bApproachSpot", EditConditionHides))
+	TObjectPtr<UKzAnimationSource> StepAnimation;
 
 	/** Only with a focus: a press with nothing to interact with, kept, would pick up whatever came into focus later, as during a dodge. */
 	virtual bool CanKeepInput(const FGameplayAbilityActorInfo* ActorInfo) const override;

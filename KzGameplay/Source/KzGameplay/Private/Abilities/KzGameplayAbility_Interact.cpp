@@ -3,6 +3,7 @@
 #include "Abilities/KzGameplayAbility_Interact.h"
 #include "Abilities/Tasks/AbilityTask_MoveToLocationUsingInput.h"
 #include "AbilitySystemComponent.h"
+#include "Animation/KzAnimationSource.h"
 #include "GameFramework/Pawn.h"
 #include "Interaction/KzInteractableComponent.h"
 #include "Interaction/KzInteractorComponent.h"
@@ -21,6 +22,10 @@ UKzGameplayAbility_Interact::UKzGameplayAbility_Interact()
 	Binding.InputTag = KzTags::Interaction::Input_Interact;
 	Binding.Policy = EKzAbilityInputPolicy::ActivateAndListen;
 	InputBindings.Add(Binding);
+
+	UKzAnimationSource_MontageByQuery* Step = CreateDefaultSubobject<UKzAnimationSource_MontageByQuery>(TEXT("StepAnimation"));
+	Step->Query.RequireTags.AddTag(KzTags::Interaction::Animation_Step);
+	StepAnimation = Step;
 }
 
 bool UKzGameplayAbility_Interact::CanKeepInput(const FGameplayAbilityActorInfo* ActorInfo) const
@@ -55,6 +60,7 @@ void UKzGameplayAbility_Interact::ActivateAbility(const FGameplayAbilitySpecHand
 		ApproachTarget = Focus;
 		SetApproaching(true);
 		UAbilityTask_MoveToLocationUsingInput* Approach = UAbilityTask_MoveToLocationUsingInput::MoveToLocationUsingInput(this, NAME_None, Spot, EKzTargetVerticalAlignment::AlignFeetToFloor, 0.0f, ApproachTimeout, true, true);
+		Approach->StepAnimation = StepAnimation;
 		Approach->OnTargetReached.AddDynamic(this, &UKzGameplayAbility_Interact::OnApproached);
 		Approach->ReadyForActivation();
 		return;
