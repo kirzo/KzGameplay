@@ -12,4 +12,5 @@ namespace KzTags::Interaction
 	UE_DEFINE_GAMEPLAY_TAG(Ability_Interact, "Ability.Interact");
 	UE_DEFINE_GAMEPLAY_TAG(State_Approaching, "State.Approaching");
 	UE_DEFINE_GAMEPLAY_TAG(State_Transporting, "State.Transporting");
+	UE_DEFINE_GAMEPLAY_TAG(Animation_Step, "Animation.Step");
 }

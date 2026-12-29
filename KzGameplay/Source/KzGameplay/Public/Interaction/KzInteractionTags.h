@@ -33,4 +33,7 @@ namespace KzTags::Interaction
 
 	/** Holds a transportable (UKzTransportableComponent), with its hands on it. */
 	KZGAMEPLAY_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(State_Transporting);
+
+	/** Asks a database for the step onto an interaction spot from close by; with Direction.Back, the one that steps back. */
+	KZGAMEPLAY_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Animation_Step);
 }
