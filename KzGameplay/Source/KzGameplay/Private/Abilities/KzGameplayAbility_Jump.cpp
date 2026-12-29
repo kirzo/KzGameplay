@@ -38,7 +38,7 @@ void UKzGameplayAbility_Jump::ActivateAbility(const FGameplayAbilitySpecHandle H
 
 	Character->Jump();
 
-	// Let go before a Cancel Window replayed the press: no release is coming
+	// Let go before a landing or a Cancel Window replayed the press: no release is coming
 	const bool bHeld = InputBindings.ContainsByPredicate([this](const FKzAbilityInput& Binding) { return IsInputPressed(Binding.InputTag); });
 	if (!bHeld && IsLocallyControlled())
 	{

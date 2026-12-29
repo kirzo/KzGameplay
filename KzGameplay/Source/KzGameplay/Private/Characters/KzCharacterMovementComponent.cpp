@@ -3,6 +3,7 @@
 #include "Characters/KzCharacterMovementComponent.h"
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemGlobals.h"
+#include "Abilities/KzAbilitySystemComponent.h"
 #include "Animation/KzAnimNotify_Footstep.h"
 #include "Characters/KzCharacterTags.h"
 #include "Characters/KzMovementProfile.h"
@@ -11,6 +12,7 @@
 #include "Components/PrimitiveComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/Character.h"
+#include "Input/KzInputTags.h"
 
 namespace KzCharacterMovement
 {
@@ -78,7 +80,14 @@ void UKzCharacterMovementComponent::TickComponent(float DeltaTime, ELevelTick Ti
 	SinceDriven += DeltaTime;
 	CarryLeft -= DeltaTime;
 
+	const bool bWasFalling = IsFalling();
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+
+	UKzAbilitySystemComponent* KzAbilitySystem = Cast<UKzAbilitySystemComponent>(AbilitySystem.Get());
+	if (JumpBufferTime > 0.0f && bWasFalling && IsMovingOnGround() && KzAbilitySystem)
+	{
+		KzAbilitySystem->ReplayKeptInput(JumpBufferTime, KzTags::Input::Jump);
+	}
 
 	UpdatePushed();
 	UpdateMesh(DeltaTime);

@@ -36,6 +36,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Character Movement: Jumping / Falling", meta = (ClampMin = "0", Units = "Seconds"))
 	float CoyoteTime = 0.0f;
 
+	/** Input.Jump pressed in the air up to this long before landing jumps on landing. 0 turns it off. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Character Movement: Jumping / Falling", meta = (ClampMin = "0", ClampMax = "1", Units = "Seconds"))
+	float JumpBufferTime = 0.0f;
+
 	/** The profile it moves with now, if any. */
 	UFUNCTION(BlueprintPure, Category = "Pawn|Components|CharacterMovement")
 	const UKzMovementProfile* GetProfile() const { return Profile; }

@@ -49,9 +49,12 @@ public:
 
 	/**
 	 * Tries again the last press whose abilities were all blocked, if it came no longer than Buffer ago in the avatar's own time; it is used up
-	 * either way. A Cancel Window calls it as it opens, so a press a moment early still cuts.
+	 * either way. A Cancel Window calls it as it opens, so a press a moment early still cuts. With OnlyInput, a press of any other stays kept.
 	 */
-	void ReplayKeptInput(float Buffer);
+	void ReplayKeptInput(float Buffer, FGameplayTag OnlyInput = FGameplayTag());
+
+	/** Drops the press kept for ReplayKeptInput, such as when its input is disabled. */
+	void ForgetKeptInput() { KeepInput(FGameplayTag()); }
 
 	/**
 	 * The dynamic asset tags of the effect being applied to it right now, such as a combo hit's Attack Tags and Reaction on its damage, so whatever its

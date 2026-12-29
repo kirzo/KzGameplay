@@ -99,7 +99,7 @@ void UKzAbilitySystemComponent::AbilityInputTagPressed(const FGameplayTag& Input
 		}
 	}
 
-	// A press only blocked abilities wanted waits a moment, in case a Cancel Window opens for them
+	// A press only blocked abilities wanted waits a moment, in case a Cancel Window opens for them or, for a jump, it lands
 	bool bTried = false;
 	if (!ActivateFromInput(InputTag, bTried) && bTried && !bHeard)
 	{
@@ -162,8 +162,13 @@ bool UKzAbilitySystemComponent::ActivateFromInput(const FGameplayTag& InputTag, 
 	return bActivated;
 }
 
-void UKzAbilitySystemComponent::ReplayKeptInput(float Buffer)
+void UKzAbilitySystemComponent::ReplayKeptInput(float Buffer, FGameplayTag OnlyInput)
 {
+	if (OnlyInput.IsValid() && KeptInput != OnlyInput)
+	{
+		return;
+	}
+
 	const FGameplayTag InputTag = KeptInput;
 	const bool bInTime = KeptAge <= Buffer;
 	KeepInput(FGameplayTag());

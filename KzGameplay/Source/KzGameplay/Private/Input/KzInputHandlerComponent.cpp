@@ -431,13 +431,14 @@ void UKzInputHandlerComponent::ForceRelease(FGameplayTag InputTag)
 
 void UKzInputHandlerComponent::ReleaseHeldInputs()
 {
-	if (const UKzAbilitySystemComponent* KzASC = Cast<UKzAbilitySystemComponent>(UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(GetOwner())))
+	if (UKzAbilitySystemComponent* KzASC = Cast<UKzAbilitySystemComponent>(UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(GetOwner())))
 	{
 		// A copy: each release takes its tag out
 		for (const FGameplayTag& InputTag : KzASC->GetPressedInputTags().Array())
 		{
 			ForceRelease(InputTag);
 		}
+		KzASC->ForgetKeptInput();
 	}
 
 	RawInputs.Reset();
