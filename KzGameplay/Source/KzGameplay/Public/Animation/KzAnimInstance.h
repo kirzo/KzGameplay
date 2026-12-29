@@ -129,7 +129,15 @@ protected:
 	UPROPERTY(BlueprintReadOnly, Category = "Movement")
 	bool bIsFalling = false;
 
-	/** Turning back at a run: skidding to a stop before it leaves the other way. Only with Kz movement. */
+	/** How fast it is turning, in degrees per second, positive to its right. Only with Kz movement, as those below. */
+	UPROPERTY(BlueprintReadOnly, Category = "Movement")
+	float TurnRate = 0.0f;
+
+	/** How far the mesh already leans sideways, in degrees, positive to its right, for what hangs from it to follow. */
+	UPROPERTY(BlueprintReadOnly, Category = "Movement")
+	float Lean = 0.0f;
+
+	/** Turning back at a run: skidding to a stop before it leaves the other way. */
 	UPROPERTY(BlueprintReadOnly, Category = "Movement")
 	bool bIsPivoting = false;
 

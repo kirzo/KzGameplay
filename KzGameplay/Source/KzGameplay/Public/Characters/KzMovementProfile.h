@@ -72,6 +72,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Pivot", meta = (Categories = "GameplayCue", EditCondition = "bPivot", EditConditionHides))
 	FGameplayTag PivotCue;
 
+	/** How much the mesh leans into its turns, forward as it speeds up and back as it brakes: 1 as far as it takes to keep its balance, 0 stays upright. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Lean", meta = (ClampMin = "0", ClampMax = "1"))
+	float Lean = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Lean", meta = (ClampMin = "0", ClampMax = "45", Units = "Degrees", EditCondition = "Lean > 0", EditConditionHides))
+	float MaxLean = 10.0f;
+
 	/** The curve at X, or Default if it has no keys. */
 	static float Evaluate(const FRuntimeFloatCurve& Curve, float X, float Default);
 };

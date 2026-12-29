@@ -206,6 +206,8 @@ void UKzAnimInstance::NativeUpdateAnimation(float DeltaSeconds)
 
 	if (KzMovementComponent)
 	{
+		TurnRate = KzMovementComponent->GetTurnRate();
+		Lean = KzMovementComponent->GetLean();
 		bIsPivoting = KzMovementComponent->IsPivoting();
 	}
 }

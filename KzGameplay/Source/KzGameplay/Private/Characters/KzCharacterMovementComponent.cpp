@@ -10,6 +10,11 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/Character.h"
 
+namespace KzCharacterMovement
+{
+	constexpr float LeanInterpSpeed = 8.0f;
+}
+
 void UKzCharacterMovementComponent::BeginPlay()
 {
 	Super::BeginPlay();
@@ -18,6 +23,10 @@ void UKzCharacterMovementComponent::BeginPlay()
 	if (UAbilitySystemComponent* Source = AbilitySystem.Get())
 	{
 		TagsChangedHandle = Source->RegisterGenericGameplayTagEvent().AddWeakLambda(this, [this](const FGameplayTag, int32) { bProfileDirty = true; });
+	}
+	if (UpdatedComponent)
+	{
+		PreviousYaw = MeshYaw = UpdatedComponent->GetComponentRotation().Yaw;
 	}
 }
 
@@ -52,6 +61,8 @@ void UKzCharacterMovementComponent::TickComponent(float DeltaTime, ELevelTick Ti
 	UpdateProfile();
 
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+
+	UpdateMesh(DeltaTime);
 }
 
 void UKzCharacterMovementComponent::OnMovementModeChanged(EMovementMode PreviousMovementMode, uint8 PreviousCustomMode)
@@ -208,4 +219,50 @@ void UKzCharacterMovementComponent::PhysicsRotation(float DeltaTime)
 		return;
 	}
 	Super::PhysicsRotation(DeltaTime);
+}
+
+float UKzCharacterMovementComponent::GetLean() const
+{
+	return UpdatedComponent ? static_cast<float>(MeshLean | UpdatedComponent->GetRightVector()) : 0.0f;
+}
+
+void UKzCharacterMovementComponent::UpdateMesh(float DeltaTime)
+{
+	USkeletalMeshComponent* Mesh = CharacterOwner ? CharacterOwner->GetMesh() : nullptr;
+	if (!Mesh || !UpdatedComponent || DeltaTime < MIN_TICK_TIME)
+	{
+		return;
+	}
+
+	const FQuat Facing = UpdatedComponent->GetComponentQuat();
+	const float Yaw = Facing.Rotator().Yaw;
+	TurnRate = FMath::FindDeltaAngleDegrees(PreviousYaw, Yaw) / DeltaTime;
+	PreviousYaw = Yaw;
+
+	FVector TargetLean = FVector::ZeroVector;
+	if (Profile && Profile->Lean > 0.0f && IsMovingOnGround())
+	{
+		const FVector Pull = (Velocity - PreviousVelocity) / DeltaTime;
+		const double Balance = FMath::RadiansToDegrees(FMath::Atan(Pull.Size2D() / 980.0));
+		TargetLean = Pull.GetSafeNormal2D() * FMath::Min(Balance * Profile->Lean, static_cast<double>(Profile->MaxLean));
+	}
+	PreviousVelocity = Velocity;
+	Lean = FMath::VInterpTo(Lean, TargetLean, DeltaTime, KzCharacterMovement::LeanInterpSpeed);
+
+	StepElapsed += DeltaTime;
+	if (MeshStepRate <= 0.0f || MovementMode == MOVE_None || StepElapsed >= 1.0f / MeshStepRate)
+	{
+		StepElapsed = 0.0f;
+		MeshYaw = Yaw;
+		MeshLean = Lean;
+	}
+
+	const double LeanAngle = MeshLean.Size();
+	const bool bTurned = !FMath::IsNearlyEqual(MeshYaw, Yaw) || LeanAngle > 0.05;
+	if (bTurned || bMeshTurned)
+	{
+		bMeshTurned = bTurned;
+		const FQuat Leaned = bTurned && LeanAngle > 0.05 ? FQuat(FVector::UpVector ^ MeshLean.GetSafeNormal(), FMath::DegreesToRadians(LeanAngle)) : FQuat::Identity;
+		Mesh->SetRelativeRotation(Facing.Inverse() * Leaned * FQuat(FRotator(0.0, MeshYaw, 0.0)) * CharacterOwner->GetBaseRotationOffset());
+	}
 }

@@ -25,12 +25,27 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Character Movement: Profile")
 	TObjectPtr<UKzMovementProfile> DefaultProfile;
 
+	/**
+	 * Turns and leans the mesh this many times a second, in steps, to go with animation that changes its pose at a low frame rate. The capsule always
+	 * turns smoothly. 0 turns the mesh smoothly too.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Character Movement: Profile", meta = (ClampMin = "0", Units = "Hertz"))
+	float MeshStepRate = 0.0f;
+
 	/** The profile it moves with now, if any. */
 	UFUNCTION(BlueprintPure, Category = "Pawn|Components|CharacterMovement")
 	const UKzMovementProfile* GetProfile() const { return Profile; }
 
 	UFUNCTION(BlueprintPure, Category = "Pawn|Components|CharacterMovement")
 	bool IsPivoting() const { return bPivoting; }
+
+	/** How fast it is turning, in degrees per second, positive to its right. */
+	UFUNCTION(BlueprintPure, Category = "Pawn|Components|CharacterMovement")
+	float GetTurnRate() const { return TurnRate; }
+
+	/** How far its mesh leans sideways, in degrees, positive to its right. */
+	UFUNCTION(BlueprintPure, Category = "Pawn|Components|CharacterMovement")
+	float GetLean() const;
 
 	virtual void TickComponent(float DeltaTime, enum ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 	virtual void CalcVelocity(float DeltaTime, float Friction, bool bFluid, float BrakingDeceleration) override;
@@ -68,4 +83,18 @@ private:
 	/** Starts, goes on with or drops a pivot; true while it says the velocity. */
 	bool UpdatePivot(float DeltaTime);
 	void EndPivot();
+
+	float PreviousYaw = 0.0f;
+	FVector PreviousVelocity = FVector::ZeroVector;
+	float TurnRate = 0.0f;
+	/** Where it leans to in the world, as long as the degrees it does. */
+	FVector Lean = FVector::ZeroVector;
+
+	/** The mesh's yaw and lean, which with Mesh Step Rate only catch up at each step. */
+	float MeshYaw = 0.0f;
+	FVector MeshLean = FVector::ZeroVector;
+	float StepElapsed = 0.0f;
+	bool bMeshTurned = false;
+
+	void UpdateMesh(float DeltaTime);
 };
