@@ -37,12 +37,40 @@ void UKzGameplayAbility_Jump::ActivateAbility(const FGameplayAbilitySpecHandle H
 	}
 
 	Character->Jump();
+
+	// Let go before a Cancel Window replayed the press: no release is coming
+	const bool bHeld = InputBindings.ContainsByPredicate([this](const FKzAbilityInput& Binding) { return IsInputPressed(Binding.InputTag); });
+	if (!bHeld && IsLocallyControlled())
+	{
+		EndOnceJumped();
+	}
 }
 
 void UKzGameplayAbility_Jump::InputReleased(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo)
 {
 	Super::InputReleased(Handle, ActorInfo, ActivationInfo);
-	EndAbility(Handle, ActorInfo, ActivationInfo, true, false);
+	EndOnceJumped();
+}
+
+void UKzGameplayAbility_Jump::EndOnceJumped()
+{
+	ACharacter* Character = Cast<ACharacter>(GetAvatarActorFromActorInfo());
+	if (Character && Character->bPressedJump && !Character->bWasJumping)
+	{
+		Character->OnCharacterMovementUpdated.AddUniqueDynamic(this, &ThisClass::HandleMovementUpdated);
+		return;
+	}
+	EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
+}
+
+void UKzGameplayAbility_Jump::HandleMovementUpdated(float DeltaSeconds, FVector OldLocation, FVector OldVelocity)
+{
+	// A server correction replays moves from before the jump
+	const ACharacter* Character = Cast<ACharacter>(GetAvatarActorFromActorInfo());
+	if (!Character || !Character->bClientUpdating)
+	{
+		EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
+	}
 }
 
 void UKzGameplayAbility_Jump::EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled)
@@ -50,6 +78,7 @@ void UKzGameplayAbility_Jump::EndAbility(const FGameplayAbilitySpecHandle Handle
 	// However it ends, cancelled too: a jump left held would go on rising for the rest of Jump Max Hold Time
 	if (ACharacter* Character = Cast<ACharacter>(GetAvatarActorFromActorInfo()))
 	{
+		Character->OnCharacterMovementUpdated.RemoveDynamic(this, &ThisClass::HandleMovementUpdated);
 		Character->StopJumping();
 	}
 
