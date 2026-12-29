@@ -4,7 +4,10 @@
 
 #include "CoreMinimal.h"
 #include "Abilities/KzGameplayAbility.h"
+#include "Chaos/ChaosEngineInterface.h"
 #include "KzGameplayAbility_Slide.generated.h"
+
+class ACharacter;
 
 /**
  * Slides along the ground with the speed it came with, until it runs out of it, leaves the ground or the ability is cancelled. It only has
@@ -34,7 +37,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Slide", meta = (ClampMin = "0", Units = "CentimetersPerSecond"))
 	float EndSpeed = 100.0f;
 
-	/** On for as long as it slides, such as the snow it raises. */
+	/**
+	 * On for as long as it slides, such as the snow it raises. It carries the physical material of the ground and starts again on another surface, so
+	 * each effect's Allowed Surface Types choose what every surface shows, if anything.
+	 */
 	UPROPERTY(EditDefaultsOnly, Category = "Slide", meta = (Categories = "GameplayCue"))
 	FGameplayTag Cue;
 
@@ -43,6 +49,11 @@ protected:
 	virtual void EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled) override;
 
 private:
+	/** Surface the cue is on for. Unset, no cue. */
+	TOptional<EPhysicalSurface> CueSurface;
+
 	UFUNCTION()
 	void OnMovementUpdated(float DeltaSeconds, FVector OldLocation, FVector OldVelocity);
+
+	void UpdateCue(ACharacter& Character);
 };

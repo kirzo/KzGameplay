@@ -30,6 +30,14 @@ void UKzAnimNotify_Footstep::Notify(USkeletalMeshComponent* MeshComp, UAnimSeque
 	}
 }
 
+bool UKzAnimNotify_Footstep::FindGround(const USkeletalMeshComponent& Mesh, const FVector& Location, FHitResult& OutGround)
+{
+	const UWorld* World = Mesh.GetWorld();
+	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(KzFootstep), false, Mesh.GetOwner());
+	QueryParams.bReturnPhysicalMaterial = true;
+	return World && World->LineTraceSingleByChannel(OutGround, Location + FVector::UpVector * TraceAbove, Location - FVector::UpVector * TraceBelow, ECC_Visibility, QueryParams);
+}
+
 void UKzAnimNotify_Footstep::ExecuteCue(USkeletalMeshComponent& Mesh, FGameplayTag Cue, const FVector& Location)
 {
 	AActor* Owner = Mesh.GetOwner();
@@ -39,15 +47,12 @@ void UKzAnimNotify_Footstep::ExecuteCue(USkeletalMeshComponent& Mesh, FGameplayT
 		return;
 	}
 
-	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(KzFootstep), false, Owner);
-	QueryParams.bReturnPhysicalMaterial = true;
-
 	FHitResult Hit;
 	FGameplayCueParameters Parameters;
 	Parameters.Instigator = Owner;
 	Parameters.TargetAttachComponent = &Mesh;
 
-	if (World->LineTraceSingleByChannel(Hit, Location + FVector::UpVector * TraceAbove, Location - FVector::UpVector * TraceBelow, ECC_Visibility, QueryParams))
+	if (FindGround(Mesh, Location, Hit))
 	{
 		Parameters.Location = Hit.ImpactPoint;
 		Parameters.Normal = Hit.ImpactNormal;
