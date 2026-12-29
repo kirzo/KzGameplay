@@ -1,7 +1,9 @@
 // Copyright 2026 kirzo
 
 #include "Characters/KzCharacter.h"
+#include "Characters/KzCharacterMovementComponent.h"
 #include "Characters/KzCharacterTags.h"
+#include "Characters/KzMovementProfile.h"
 
 #include "Abilities/KzAbilitySystemComponent.h"
 #include "Abilities/KzCombatSet.h"
@@ -23,7 +25,7 @@
 #include "InputTriggers.h"
 
 AKzCharacter::AKzCharacter(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
+	: Super(ObjectInitializer.SetDefaultSubobjectClass<UKzCharacterMovementComponent>(ACharacter::CharacterMovementComponentName))
 {
 	AbilitySystemComponent = CreateDefaultSubobject<UKzAbilitySystemComponent>(TEXT("AbilitySystemComponent"));
 	CapabilityComponent = CreateDefaultSubobject<UKzCapabilityComponent>(TEXT("CapabilityComponent"));
@@ -388,8 +390,13 @@ void AKzCharacter::UpdateSlopeMultiplier(float DeltaSeconds)
 void AKzCharacter::UpdateRotationRate()
 {
 	UCharacterMovementComponent* Movement = GetCharacterMovement();
-	const FRichCurve* Curve = RotationRateBySpeed.GetRichCurveConst();
-	float Rate = Curve && Curve->GetNumKeys() > 0 ? Curve->Eval(static_cast<float>(Movement->Velocity.Size2D())) : BaseRotationRate;
+	const float Speed = static_cast<float>(Movement->Velocity.Size2D());
+	float Rate = UKzMovementProfile::Evaluate(RotationRateBySpeed, Speed, BaseRotationRate);
+	const UKzCharacterMovementComponent* KzMovement = Cast<UKzCharacterMovementComponent>(Movement);
+	if (const UKzMovementProfile* Profile = KzMovement ? KzMovement->GetProfile() : nullptr)
+	{
+		Rate = UKzMovementProfile::Evaluate(Profile->RotationRate, Speed, Rate);
+	}
 
 	for (const TPair<FGameplayTag, float>& Entry : RotationRateByTag)
 	{

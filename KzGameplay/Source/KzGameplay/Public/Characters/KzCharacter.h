@@ -147,7 +147,7 @@ protected:
 
 	/**
 	 * Yaw rotation rate by ground speed, in degrees per second: fast from a standstill, so it does not slide sideways while it turns, and slower
-	 * at a run, so it arcs. Without keys, the movement component's Rotation Rate stays.
+	 * at a run, so it arcs. Without keys, the movement component's Rotation Rate stays. A Movement Profile with its own takes its place.
 	 */
 	UPROPERTY(EditDefaultsOnly, Category = "Movement")
 	FRuntimeFloatCurve RotationRateBySpeed;
