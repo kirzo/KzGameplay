@@ -88,10 +88,28 @@ void UKzCharacterMovementComponent::OnMovementModeChanged(EMovementMode Previous
 {
 	Super::OnMovementModeChanged(PreviousMovementMode, PreviousCustomMode);
 
-	if (!IsMovingOnGround())
+	if (IsMovingOnGround())
+	{
+		CoyoteLeft = 0.0f;
+	}
+	else
 	{
 		EndPivot();
 	}
+}
+
+void UKzCharacterMovementComponent::HandleWalkingOffLedge(const FVector& PreviousFloorImpactNormal, const FVector& PreviousFloorContactNormal, const FVector& PreviousLocation, float TimeDelta)
+{
+	Super::HandleWalkingOffLedge(PreviousFloorImpactNormal, PreviousFloorContactNormal, PreviousLocation, TimeDelta);
+	CoyoteLeft = CoyoteTime;
+}
+
+void UKzCharacterMovementComponent::UpdateCharacterStateAfterMovement(float DeltaSeconds)
+{
+	Super::UpdateCharacterStateAfterMovement(DeltaSeconds);
+
+	// By move rather than by tick, so the server counts the same as the client
+	CoyoteLeft -= DeltaSeconds;
 }
 
 bool UKzCharacterMovementComponent::TurnsToMovement() const

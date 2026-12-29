@@ -72,6 +72,12 @@ void AKzCharacter::DisableInput(APlayerController* PlayerController)
 	}
 }
 
+bool AKzCharacter::CanJumpWhileFalling() const
+{
+	const UKzCharacterMovementComponent* KzMovement = Cast<UKzCharacterMovementComponent>(GetCharacterMovement());
+	return (KzMovement && KzMovement->IsInCoyoteTime()) || Super::CanJumpWhileFalling();
+}
+
 bool AKzCharacter::IsActing() const
 {
 	return AbilitySystemComponent->HasMatchingGameplayTag(KzTags::Character::State_Acting);

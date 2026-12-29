@@ -32,12 +32,20 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Character Movement: Profile", meta = (ClampMin = "0", Units = "Hertz"))
 	float MeshStepRate = 0.0f;
 
+	/** For this long after walking off a ledge it can still jump, as from the ground. 0 turns it off. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Character Movement: Jumping / Falling", meta = (ClampMin = "0", Units = "Seconds"))
+	float CoyoteTime = 0.0f;
+
 	/** The profile it moves with now, if any. */
 	UFUNCTION(BlueprintPure, Category = "Pawn|Components|CharacterMovement")
 	const UKzMovementProfile* GetProfile() const { return Profile; }
 
 	UFUNCTION(BlueprintPure, Category = "Pawn|Components|CharacterMovement")
 	bool IsPivoting() const { return bPivoting; }
+
+	/** Whether it walked off a ledge less than Coyote Time ago. */
+	UFUNCTION(BlueprintPure, Category = "Pawn|Components|CharacterMovement")
+	bool IsInCoyoteTime() const { return CoyoteLeft > 0.0f; }
 
 	/** How fast it is turning, in degrees per second, positive to its right. */
 	UFUNCTION(BlueprintPure, Category = "Pawn|Components|CharacterMovement")
@@ -62,6 +70,8 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void OnMovementModeChanged(EMovementMode PreviousMovementMode, uint8 PreviousCustomMode) override;
 	virtual void HandleImpact(const FHitResult& Hit, float TimeSlice = 0.0f, const FVector& MoveDelta = FVector::ZeroVector) override;
+	virtual void HandleWalkingOffLedge(const FVector& PreviousFloorImpactNormal, const FVector& PreviousFloorContactNormal, const FVector& PreviousLocation, float TimeDelta) override;
+	virtual void UpdateCharacterStateAfterMovement(float DeltaSeconds) override;
 
 private:
 	UPROPERTY(Transient)
@@ -105,6 +115,8 @@ private:
 	float CarryLeft = 0.0f;
 
 	void TakeCarriedSpeed();
+
+	float CoyoteLeft = 0.0f;
 
 	/** The pawns it is going through as it pushes them aside, and those that already reacted to it. */
 	TSet<TWeakObjectPtr<AActor>> PushIgnored;

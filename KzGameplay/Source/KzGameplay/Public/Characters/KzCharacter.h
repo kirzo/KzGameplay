@@ -88,6 +88,9 @@ public:
 	/** Lets go of what the player holds, whose release would not arrive: a sprint held into a cinematic would go on after it. */
 	virtual void DisableInput(APlayerController* PlayerController) override;
 
+	/** Within the movement component's Coyote Time. */
+	virtual bool CanJumpWhileFalling() const override;
+
 	virtual void BeginActing(bool bTakesHits) override;
 	virtual void SetPlacedBySequence(bool bPlaced) override;
 	virtual void EndActing() override;
