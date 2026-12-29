@@ -183,6 +183,17 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Movement")
 	FRuntimeFloatCurve HeightCurve;
 
+	/**
+	 * Share of the speed it came with that adds to the window's, along the way it faces, such as a dodge that goes farther out of a sprint. 0 brakes
+	 * as usual. Only characters with Kz movement.
+	 */
+	UPROPERTY(EditAnywhere, Category = "Carry Speed", meta = (DisplayName = "In", ClampMin = "0"))
+	float SpeedIn = 0.0f;
+
+	/** Share of the speed it came with that it has again if it moves right after the window, instead of from a standstill. Only characters with Kz movement. */
+	UPROPERTY(EditAnywhere, Category = "Carry Speed", meta = (DisplayName = "Out", ClampMin = "0"))
+	float SpeedOut = 0.0f;
+
 	/** What becomes of the pawns in its way, friends included. */
 	UPROPERTY(EditAnywhere, Category = "Movement")
 	EKzPawnsInTheWay PawnsInTheWay = EKzPawnsInTheWay::Block;

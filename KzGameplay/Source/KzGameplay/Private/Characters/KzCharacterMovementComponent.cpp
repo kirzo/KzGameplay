@@ -14,6 +14,9 @@
 
 namespace KzCharacterMovement
 {
+	/** How long the speed from before a window counts, both from its input to the window opening and from it closing to moving again. */
+	constexpr float CarryTime = 0.3f;
+
 	constexpr float LeanInterpSpeed = 8.0f;
 
 	/** Only a pawn this much ahead is run into, as a cosine; the rest it brushes past. */
@@ -72,6 +75,8 @@ void UKzCharacterMovementComponent::UpdateProfile()
 void UKzCharacterMovementComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	UpdateProfile();
+	SinceDriven += DeltaTime;
+	CarryLeft -= DeltaTime;
 
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 
@@ -116,20 +121,36 @@ void UKzCharacterMovementComponent::CalcVelocity(float DeltaTime, float Friction
 		PushVelocity.Reset();
 	}
 
+	const bool bDriven = !Acceleration.IsNearlyZero();
+	if (HeldSpeed > 0.0f && !bDriven && !HasAnimRootMotion())
+	{
+		const FVector Held = UpdatedComponent->GetForwardVector().GetSafeNormal2D() * HeldSpeed;
+		Velocity = FVector(Held.X, Held.Y, Velocity.Z);
+		return;
+	}
+
 	const bool bProfiled = Profile && IsMovingOnGround() && !bFluid && !bHasRequestedVelocity && !HasAnimRootMotion() && DeltaTime >= MIN_TICK_TIME
 		&& CharacterOwner && CharacterOwner->GetLocalRole() != ROLE_SimulatedProxy;
 	if (!bProfiled)
 	{
 		EndPivot();
+		TakeCarriedSpeed();
 		Super::CalcVelocity(DeltaTime, Friction, bFluid, BrakingDeceleration);
 	}
 	else if (!UpdatePivot(DeltaTime))
 	{
+		TakeCarriedSpeed();
 		CalcGroundVelocity(DeltaTime, BrakingDeceleration);
 		if (bUseRVOAvoidance)
 		{
 			CalcAvoidanceVelocity(DeltaTime);
 		}
+	}
+
+	if (bDriven && OpenWindows == 0 && IsMovingOnGround())
+	{
+		DrivenVelocity = Velocity;
+		SinceDriven = 0.0f;
 	}
 }
 
@@ -241,6 +262,48 @@ void UKzCharacterMovementComponent::PhysicsRotation(float DeltaTime)
 	Super::PhysicsRotation(DeltaTime);
 }
 
+void UKzCharacterMovementComponent::OpenWindow(float SpeedIn)
+{
+	const FVector Came = SinceDriven <= KzCharacterMovement::CarryTime ? DrivenVelocity : Velocity;
+	if (OpenWindows++ == 0)
+	{
+		// One action after another keeps what the first came with
+		EntrySpeed = FMath::Max(static_cast<float>(Came.Size2D()), CarryLeft > 0.0f ? CarriedSpeed : 0.0f);
+		HeldSpeed = 0.0f;
+	}
+	HeldSpeed = FMath::Max(HeldSpeed, static_cast<float>(Came | UpdatedComponent->GetForwardVector().GetSafeNormal2D()) * SpeedIn);
+}
+
+void UKzCharacterMovementComponent::CloseWindow(float SpeedOut)
+{
+	if (OpenWindows == 0 || --OpenWindows > 0)
+	{
+		return;
+	}
+
+	HeldSpeed = 0.0f;
+	CarriedSpeed = EntrySpeed * SpeedOut;
+	CarryLeft = KzCharacterMovement::CarryTime;
+}
+
+void UKzCharacterMovementComponent::TakeCarriedSpeed()
+{
+	const FVector Input = Acceleration.GetSafeNormal2D();
+	if (CarryLeft <= 0.0f || Input.IsNearlyZero() || !IsMovingOnGround())
+	{
+		return;
+	}
+	CarryLeft = 0.0f;
+
+	float Drive = 1.0f;
+	const FVector Heading = GetHeading(Input, Drive);
+	const float Speed = FMath::Min(CarriedSpeed, GetMaxSpeed() * AnalogInputModifier) * Drive;
+	if (Speed > Velocity.Size2D())
+	{
+		Velocity = Heading * Speed;
+	}
+}
+
 void UKzCharacterMovementComponent::HandleImpact(const FHitResult& Hit, float TimeSlice, const FVector& MoveDelta)
 {
 	if (!StartPush(Hit))
@@ -324,7 +387,7 @@ void UKzCharacterMovementComponent::UpdateMesh(float DeltaTime)
 	PreviousYaw = Yaw;
 
 	FVector TargetLean = FVector::ZeroVector;
-	if (Profile && Profile->Lean > 0.0f && IsMovingOnGround())
+	if (Profile && Profile->Lean > 0.0f && IsMovingOnGround() && OpenWindows == 0)
 	{
 		const FVector Pull = (Velocity - PreviousVelocity) / DeltaTime;
 		const double Balance = FMath::RadiansToDegrees(FMath::Atan(Pull.Size2D() / 980.0));

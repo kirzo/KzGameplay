@@ -8,6 +8,7 @@
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimSequenceBase.h"
+#include "Characters/KzCharacterMovementComponent.h"
 #include "Combat/KzCombatLibrary.h"
 #include "Combat/KzTimeDilationSubsystem.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -42,6 +43,13 @@ namespace
 	TMap<TObjectKey<ACharacter>, int32> Airborne;
 
 	const FName AirborneSource(TEXT("KzDisplacementAirborne"));
+
+	/** The movement of the mesh's owner, to carry its speed through a window. */
+	UKzCharacterMovementComponent* FindKzMovement(const USkeletalMeshComponent* MeshComp)
+	{
+		const ACharacter* Character = MeshComp ? Cast<ACharacter>(MeshComp->GetOwner()) : nullptr;
+		return Character ? Cast<UKzCharacterMovementComponent>(Character->GetCharacterMovement()) : nullptr;
+	}
 
 	/** Flying, neither gravity nor the floor pulls it down mid-arc; flying, the move input would also steer it through the air. */
 	void LiftOff(ACharacter& Character)
@@ -349,6 +357,12 @@ void UKzAnimNotifyState_Displacement::NotifyBegin(USkeletalMeshComponent* MeshCo
 	const FKzWindowKey Key(MeshComp, this);
 	WindowTimes.Add(Key, 0.0f);
 
+	// Before it lifts off, which stops it
+	if (UKzCharacterMovementComponent* Movement = SpeedIn > 0.0f || SpeedOut > 0.0f ? FindKzMovement(MeshComp) : nullptr)
+	{
+		Movement->OpenWindow(SpeedIn);
+	}
+
 	if (UPrimitiveComponent* Root = PawnsInTheWay != EKzPawnsInTheWay::Block ? FindGameRoot(MeshComp) : nullptr)
 	{
 		IgnoreChannel(*Root, ECC_Pawn);
@@ -408,6 +422,11 @@ void UKzAnimNotifyState_Displacement::NotifyEnd(USkeletalMeshComponent* MeshComp
 {
 	// First what hears the window, such as a Warp Window's last step, then the fall
 	Super::NotifyEnd(MeshComp, Animation, EventReference);
+
+	if (UKzCharacterMovementComponent* Movement = SpeedIn > 0.0f || SpeedOut > 0.0f ? FindKzMovement(MeshComp) : nullptr)
+	{
+		Movement->CloseWindow(SpeedOut);
+	}
 
 	const FKzWindowKey Key(MeshComp, this);
 	TSharedPtr<FKzPush> Push;

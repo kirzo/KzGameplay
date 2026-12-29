@@ -47,6 +47,12 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Pawn|Components|CharacterMovement")
 	float GetLean() const;
 
+	/** An animation window starts moving the owner: SpeedIn is the share of the speed it came with that adds to the window's. */
+	void OpenWindow(float SpeedIn);
+
+	/** The window is over: SpeedOut is the share of the speed it came with that it has again if it moves right after. */
+	void CloseWindow(float SpeedOut);
+
 	virtual void TickComponent(float DeltaTime, enum ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 	virtual void CalcVelocity(float DeltaTime, float Friction, bool bFluid, float BrakingDeceleration) override;
 	virtual void PhysicsRotation(float DeltaTime) override;
@@ -84,6 +90,21 @@ private:
 	/** Starts, goes on with or drops a pivot; true while it says the velocity. */
 	bool UpdatePivot(float DeltaTime);
 	void EndPivot();
+
+	/** The last velocity its input gave it, and how long ago: an attack ignores the input before its window opens. */
+	FVector DrivenVelocity = FVector::ZeroVector;
+	float SinceDriven = UE_BIG_NUMBER;
+
+	int32 OpenWindows = 0;
+	/** The speed it came into the windows with. */
+	float EntrySpeed = 0.0f;
+	/** What it keeps of it while they last. */
+	float HeldSpeed = 0.0f;
+	/** What it gets back if it moves before CarryLeft runs out. */
+	float CarriedSpeed = 0.0f;
+	float CarryLeft = 0.0f;
+
+	void TakeCarriedSpeed();
 
 	/** The pawns it is going through as it pushes them aside, and those that already reacted to it. */
 	TSet<TWeakObjectPtr<AActor>> PushIgnored;
