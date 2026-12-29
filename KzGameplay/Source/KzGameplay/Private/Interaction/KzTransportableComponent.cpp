@@ -36,6 +36,9 @@ UKzTransportableComponent::UKzTransportableComponent()
 	PrimaryComponentTick.bCanEverTick = true;
 	PrimaryComponentTick.bStartWithTickEnabled = false;
 
+	// The holders' movement waits for this, and would be taken with it past the start of physics, with whatever waits for that movement
+	PrimaryComponentTick.TickGroup = TG_PrePhysics;
+
 	HoldAction.AddContextProperty<AActor*>(TEXT("Owner"));
 	HoldAction.AddContextProperty<UKzTransportableComponent*>(TEXT("Self"));
 	HoldAction.AddContextProperty<AActor*>(TEXT("Holder"));
