@@ -6,13 +6,21 @@
 #include "Animation/KzAnimNotify_Footstep.h"
 #include "Characters/KzCharacterTags.h"
 #include "Characters/KzMovementProfile.h"
+#include "Combat/KzCombatLibrary.h"
 #include "Components/KzDatabaseComponent.h"
+#include "Components/PrimitiveComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/Character.h"
 
 namespace KzCharacterMovement
 {
 	constexpr float LeanInterpSpeed = 8.0f;
+
+	/** Only a pawn this much ahead is run into, as a cosine; the rest it brushes past. */
+	constexpr double MinPushFacing = 0.5;
+
+	/** A run into pawn is met just short of touching; it is let go this far away if it was never reached. */
+	constexpr float PushContactMargin = 10.0f;
 }
 
 void UKzCharacterMovementComponent::BeginPlay()
@@ -37,6 +45,11 @@ void UKzCharacterMovementComponent::EndPlay(const EEndPlayReason::Type EndPlayRe
 	{
 		Source->RegisterGenericGameplayTagEvent().Remove(TagsChangedHandle);
 	}
+	for (const TWeakObjectPtr<AActor>& Pawn : PushIgnored)
+	{
+		SetPushIgnored(Pawn.Get(), false);
+	}
+	PushIgnored.Reset();
 
 	Super::EndPlay(EndPlayReason);
 }
@@ -62,6 +75,7 @@ void UKzCharacterMovementComponent::TickComponent(float DeltaTime, ELevelTick Ti
 
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 
+	UpdatePushed();
 	UpdateMesh(DeltaTime);
 }
 
@@ -96,6 +110,12 @@ FVector UKzCharacterMovementComponent::GetHeading(const FVector& Input, float& O
 
 void UKzCharacterMovementComponent::CalcVelocity(float DeltaTime, float Friction, bool bFluid, float BrakingDeceleration)
 {
+	if (PushVelocity.IsSet())
+	{
+		Velocity = PushVelocity.GetValue();
+		PushVelocity.Reset();
+	}
+
 	const bool bProfiled = Profile && IsMovingOnGround() && !bFluid && !bHasRequestedVelocity && !HasAnimRootMotion() && DeltaTime >= MIN_TICK_TIME
 		&& CharacterOwner && CharacterOwner->GetLocalRole() != ROLE_SimulatedProxy;
 	if (!bProfiled)
@@ -219,6 +239,70 @@ void UKzCharacterMovementComponent::PhysicsRotation(float DeltaTime)
 		return;
 	}
 	Super::PhysicsRotation(DeltaTime);
+}
+
+void UKzCharacterMovementComponent::HandleImpact(const FHitResult& Hit, float TimeSlice, const FVector& MoveDelta)
+{
+	if (!StartPush(Hit))
+	{
+		Super::HandleImpact(Hit, TimeSlice, MoveDelta);
+	}
+}
+
+bool UKzCharacterMovementComponent::StartPush(const FHitResult& Hit)
+{
+	AActor* Pawn = Cast<APawn>(Hit.GetActor());
+	if (!Pawn || !Profile || !Profile->bPushPawnsAside || !IsMovingOnGround() || Velocity.SizeSquared2D() < FMath::Square(Profile->PushMinSpeed)
+		|| (Velocity.GetSafeNormal2D() | -Hit.ImpactNormal) < KzCharacterMovement::MinPushFacing)
+	{
+		return false;
+	}
+
+	FKzHitDefense Defense;
+	if (UKzCombatLibrary::ResolveHit(GetOwner(), Pawn, FGameplayTagContainer(), 0.0f, Defense) != EKzHitResult::Hit)
+	{
+		return false;
+	}
+
+	SetPushIgnored(Pawn, true);
+	PushIgnored.Add(Pawn);
+	PushDirection = Velocity;
+	PushReaction = Profile->PushReaction;
+	PushVelocity = Velocity * (1.0f - Profile->PushSpeedLoss);
+	return true;
+}
+
+void UKzCharacterMovementComponent::UpdatePushed()
+{
+	AActor* Owner = GetOwner();
+	if (PushIgnored.IsEmpty() || !Owner)
+	{
+		return;
+	}
+
+	UKzCombatLibrary::PushAside(*Owner, PushDirection, PushReaction, Pushed);
+	for (auto It = PushIgnored.CreateIterator(); It; ++It)
+	{
+		AActor* Pawn = It->Get();
+		const float Margin = Pushed.Contains(*It) ? 0.0f : KzCharacterMovement::PushContactMargin;
+		const float Reach = Pawn ? Owner->GetSimpleCollisionRadius() + Pawn->GetSimpleCollisionRadius() + Margin : 0.0f;
+		if (!Pawn || FVector::DistSquaredXY(Owner->GetActorLocation(), Pawn->GetActorLocation()) > FMath::Square(Reach))
+		{
+			SetPushIgnored(Pawn, false);
+			Pushed.Remove(*It);
+			It.RemoveCurrent();
+		}
+	}
+}
+
+void UKzCharacterMovementComponent::SetPushIgnored(AActor* Pawn, bool bIgnored) const
+{
+	UPrimitiveComponent* Body = Pawn ? Cast<UPrimitiveComponent>(Pawn->GetRootComponent()) : nullptr;
+	if (Body && UpdatedPrimitive)
+	{
+		UpdatedPrimitive->IgnoreActorWhenMoving(Pawn, bIgnored);
+		Body->IgnoreActorWhenMoving(GetOwner(), bIgnored);
+	}
 }
 
 float UKzCharacterMovementComponent::GetLean() const

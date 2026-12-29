@@ -55,6 +55,7 @@ protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void OnMovementModeChanged(EMovementMode PreviousMovementMode, uint8 PreviousCustomMode) override;
+	virtual void HandleImpact(const FHitResult& Hit, float TimeSlice = 0.0f, const FVector& MoveDelta = FVector::ZeroVector) override;
 
 private:
 	UPROPERTY(Transient)
@@ -83,6 +84,18 @@ private:
 	/** Starts, goes on with or drops a pivot; true while it says the velocity. */
 	bool UpdatePivot(float DeltaTime);
 	void EndPivot();
+
+	/** The pawns it is going through as it pushes them aside, and those that already reacted to it. */
+	TSet<TWeakObjectPtr<AActor>> PushIgnored;
+	TSet<TWeakObjectPtr<AActor>> Pushed;
+	FVector PushDirection = FVector::ZeroVector;
+	FGameplayTag PushReaction;
+	/** The velocity left after running into one, which the impact itself would stop. */
+	TOptional<FVector> PushVelocity;
+
+	bool StartPush(const FHitResult& Hit);
+	void UpdatePushed();
+	void SetPushIgnored(AActor* Pawn, bool bIgnored) const;
 
 	float PreviousYaw = 0.0f;
 	FVector PreviousVelocity = FVector::ZeroVector;

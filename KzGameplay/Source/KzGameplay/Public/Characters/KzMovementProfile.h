@@ -72,6 +72,22 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Pivot", meta = (Categories = "GameplayCue", EditCondition = "bPivot", EditConditionHides))
 	FGameplayTag PivotCue;
 
+	/** Running into a pawn, it keeps going and shoves it to the side. Only those a hit would land on: friends and who defends stop it, as walls do. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Pushing")
+	bool bPushPawnsAside = false;
+
+	/** Slower than this, pawns stop it. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Pushing", meta = (ClampMin = "0", Units = "CentimetersPerSecond", EditCondition = "bPushPawnsAside", EditConditionHides))
+	float PushMinSpeed = 400.0f;
+
+	/** Share of its speed each pawn takes from it. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Pushing", meta = (ClampMin = "0", ClampMax = "1", EditCondition = "bPushPawnsAside", EditConditionHides))
+	float PushSpeedLoss = 0.25f;
+
+	/** How each pawn reacts. None: it is only moved. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Pushing", meta = (Categories = "Reaction", EditCondition = "bPushPawnsAside", EditConditionHides))
+	FGameplayTag PushReaction;
+
 	/** How much the mesh leans into its turns, forward as it speeds up and back as it brakes: 1 as far as it takes to keep its balance, 0 stays upright. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Lean", meta = (ClampMin = "0", ClampMax = "1"))
 	float Lean = 0.0f;
