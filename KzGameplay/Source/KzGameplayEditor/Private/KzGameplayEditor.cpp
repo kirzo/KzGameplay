@@ -209,7 +209,7 @@ void FKzGameplayEditorModule::OnStartupModule()
 	RegisterAssetTypeAction<UKzLightingProfile>(KzAssetCategoryBit, INVTEXT("Lighting Profile"), FColor::FromHex("#F5C542"), { INVTEXT("Lighting") });
 	RegisterAssetTypeAction<UKzCameraProfile>(KzAssetCategoryBit, INVTEXT("Camera Profile"), FColor::FromHex("#F5A524"), { INVTEXT("Camera") });
 	RegisterAssetTypeAction<UKzMovementProfile>(KzAssetCategoryBit, INVTEXT("Movement Profile"), FColor::FromHex("#A4C639"), { INVTEXT("Movement") });
-	RegisterAssetTypeAction<UKzHoldProfile>(KzAssetCategoryBit, INVTEXT("Hold Profile"), FColor::FromHex("#3D5A80"), { INVTEXT("Interaction") });
+	RegisterAssetTypeAction<UKzHoldProfile>(KzAssetCategoryBit, INVTEXT("Hold Profile"), FColor::FromHex("#A4C639"), { INVTEXT("Interaction") });
 	RegisterAssetTypeAction<UKzCheckpointGraph, FKzGraphEditor>(KzAssetCategoryBit, INVTEXT("Checkpoint Graph"), FColor::FromHex("#E8893B"), { INVTEXT("Gameplay") });
 	KzCheckpointEditor::Register();
 	KzAnimationPreview::RegisterMontagePreview();
