@@ -8,11 +8,15 @@
 #include "Misc/KzTransformSource.h"
 #include "AbilityTask_MoveToLocationUsingInput.generated.h"
 
+class FKzAnimationPlay;
+class UKzAnimationSource;
+
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FMoveToLocationInputDelegate, bool, bWasTeleported);
 
 /**
  * Moves the avatar to a target by simulating movement input, following it if it moves,
  * and optionally rotates to face the target's direction upon arrival.
+ * Close to the target but not heading for it, it steps onto it instead of turning around.
  */
 UCLASS()
 class KZGAMEPLAY_API UAbilityTask_MoveToLocationUsingInput : public UAbilityTask
@@ -25,6 +29,10 @@ public:
 	/** Delegate fired when the character successfully reaches the target location. */
 	UPROPERTY(BlueprintAssignable)
 	FMoveToLocationInputDelegate OnTargetReached;
+
+	/** Played as it steps onto the target, which takes as long, with Direction.Front or Direction.Back in its context. Without one it slides there. */
+	UPROPERTY(Transient)
+	TObjectPtr<const UKzAnimationSource> StepAnimation;
 
 	/**
 	 * Moves the avatar to a target by adding movement input, optionally rotating upon arrival.
@@ -60,6 +68,9 @@ private:
 
 	/** Refreshes TargetLocation and TargetRotation from wherever the target is now. */
 	void ResolveTarget();
+
+	/** Plays the step onto the target, if there is one, and says how long getting there takes. */
+	float PlayStep(const APawn& Pawn);
 
 public:
 	virtual void TickTask(float DeltaTime) override;
@@ -107,6 +118,7 @@ protected:
 	FVector StartLocationForInterpolation;
 	FQuat StartRotationQuat;
 	FQuat TargetRotationQuat;
+	TSharedPtr<FKzAnimationPlay> Step;
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 };

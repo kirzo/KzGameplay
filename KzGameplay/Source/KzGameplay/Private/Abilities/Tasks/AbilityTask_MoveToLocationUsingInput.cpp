@@ -1,6 +1,8 @@
 // Copyright 2026 kirzo
 
 #include "Abilities/Tasks/AbilityTask_MoveToLocationUsingInput.h"
+#include "Animation/KzAnimationSource.h"
+#include "Combat/KzCombatTags.h"
 #include "Input/KzInputHandlerComponent.h"
 #include "Input/KzInputTags.h"
 #include "GameFramework/Pawn.h"
@@ -11,6 +13,21 @@
 #include "Engine/World.h"
 
 #include UE_INLINE_GENERATED_CPP_BY_NAME(AbilityTask_MoveToLocationUsingInput)
+
+namespace KzMoveToLocation
+{
+	/** Closer than this, an avatar that is not heading for the target steps onto it: if it turned, it would circle it or go past. */
+	constexpr float SettleDistance = 50.0f;
+
+	/** How straight it has to head for the target to walk the rest, as a cosine. */
+	constexpr double MinHeading = 0.7;
+
+	/** Closer than this it slides there: a whole step would be too much. */
+	constexpr float MinStepDistance = 10.0f;
+
+	/** How long it takes without a step animation. */
+	constexpr float SlideTime = 0.2f;
+}
 
 UAbilityTask_MoveToLocationUsingInput::UAbilityTask_MoveToLocationUsingInput(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -115,7 +132,7 @@ void UAbilityTask_MoveToLocationUsingInput::TickTask(float DeltaTime)
 	}
 
 	// Check for Timeout Fallback
-	if (Timeout > 0.0f && (CurrentTime - TimeStarted) >= Timeout)
+	if (Timeout > 0.0f && !bIsInterpolatingPhase && (CurrentTime - TimeStarted) >= Timeout)
 	{
 		bIsFinished = true;
 
@@ -138,6 +155,7 @@ void UAbilityTask_MoveToLocationUsingInput::TickTask(float DeltaTime)
 		const float DistanceToTargetSq = DirectionToTarget.SizeSquared();
 
 		bool bJustFinished = false;
+		bool bSettling = false;
 
 		// Check if reached naturally
 		if (DistanceToTargetSq <= FMath::Square(AcceptanceRadius))
@@ -146,9 +164,26 @@ void UAbilityTask_MoveToLocationUsingInput::TickTask(float DeltaTime)
 		}
 		else
 		{
+			const FVector Velocity = AvatarPawn->GetVelocity();
+			const FVector Heading = (Velocity.SizeSquared2D() > 1.0 ? Velocity : AvatarPawn->GetActorForwardVector()).GetSafeNormal2D();
+			bSettling = DistanceToTargetSq < FMath::Square(KzMoveToLocation::SettleDistance) && (Heading | DirectionToTarget.GetSafeNormal()) < KzMoveToLocation::MinHeading;
+		}
+
+		if (bSettling)
+		{
+			// Where a teleport would leave it, or here if there is no room
+			bJustFinished = true;
+			bTrackTarget = false;
+			if (!GetWorld()->FindTeleportSpot(AvatarPawn, TargetLocation, AvatarPawn->GetActorRotation()))
+			{
+				TargetLocation = CurrentLocation;
+			}
+			InterpolationDuration = FMath::Max(InterpolationDuration, PlayStep(*AvatarPawn));
+		}
+		else if (!bJustFinished)
+		{
 			// Inject Input
-			const FVector NormalizedDirection = DirectionToTarget.GetSafeNormal();
-			AvatarPawn->AddMovementInput(NormalizedDirection, 1.0f, true);
+			AvatarPawn->AddMovementInput(DirectionToTarget.GetSafeNormal(), 1.0f, true);
 
 			// Anti-Stuck
 			if ((CurrentTime - TimeStarted) > 0.15f && DistanceToTargetSq < FMath::Square(AvatarPawn->GetSimpleCollisionRadius()))
@@ -180,14 +215,14 @@ void UAbilityTask_MoveToLocationUsingInput::TickTask(float DeltaTime)
 				MovementComponent->StopMovementImmediately();
 			}
 
-			if (bUseTargetRotation)
+			if (bUseTargetRotation || bSettling)
 			{
-				// Enter rotation phase
+				// Enter interpolation phase
 				bIsInterpolatingPhase = true;
 				TimeInterpolationStarted = CurrentTime;
 				StartLocationForInterpolation = CurrentLocation;
 				StartRotationQuat = AvatarPawn->GetActorQuat();
-				TargetRotationQuat = TargetRotation.Quaternion();
+				TargetRotationQuat = bUseTargetRotation ? TargetRotation.Quaternion() : StartRotationQuat;
 			}
 			else
 			{
@@ -226,8 +261,36 @@ void UAbilityTask_MoveToLocationUsingInput::TickTask(float DeltaTime)
 	}
 }
 
+float UAbilityTask_MoveToLocationUsingInput::PlayStep(const APawn& Pawn)
+{
+	const FVector Way = TargetLocation - Pawn.GetActorLocation();
+	const FGameplayAbilityActorInfo* ActorInfo = Ability ? Ability->GetCurrentActorInfo() : nullptr;
+	if (StepAnimation && ActorInfo && Way.SizeSquared2D() >= FMath::Square(KzMoveToLocation::MinStepDistance))
+	{
+		// By how it will face: it turns as it steps
+		const FVector Facing = bUseTargetRotation ? TargetRotation.Vector() : Pawn.GetActorForwardVector();
+		FKzAnimationContext Context;
+		Context.Mesh = ActorInfo->SkeletalMeshComponent.Get();
+		Context.User = &Pawn;
+		Context.Tags.AddTag((Facing | Way) < 0.0 ? KzTags::Combat::Direction_Back.GetTag() : KzTags::Combat::Direction_Front.GetTag());
+
+		Step = StepAnimation->Play(Context);
+		if (Step)
+		{
+			TArray<FKzAnimationNotifySpan> Notifies;
+			return StepAnimation->GetTimeline(Context, Notifies) / FMath::Max(Step->GetPlayRate(), UE_KINDA_SMALL_NUMBER);
+		}
+	}
+	return KzMoveToLocation::SlideTime;
+}
+
 void UAbilityTask_MoveToLocationUsingInput::OnDestroy(bool AbilityIsEnding)
 {
+	if (Step && !bIsFinished)
+	{
+		Step->Stop(0.2f);
+	}
+
 	// Guarantee that input is restored regardless of how the task ends (Timeout, Cancelled, Completed)
 	if (bBlockInput)
 	{
