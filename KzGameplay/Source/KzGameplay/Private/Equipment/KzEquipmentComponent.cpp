@@ -764,11 +764,13 @@ bool UKzEquipmentComponent::EquipItem(const FKzItemInstance& ItemToEquip, FKzIte
 			CurrentActor = nullptr;
 		}
 
-		// 2. Spawn the equipped actor if we don't have one. Nobody owns it: it replicates for every machine to hold it
+		// 2. Spawn the equipped actor if we don't have one. Nobody owns it: it replicates for every machine to hold it. In the level of
+		// whoever holds it, to go with them when it is unloaded
 		if (!CurrentActor && TargetClass)
 		{
 			FActorSpawnParameters SpawnParams;
 			SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			SpawnParams.OverrideLevel = GetOwner()->GetLevel();
 			CurrentActor = GetWorld()->SpawnActor<AActor>(TargetClass, GetOwner()->GetActorLocation(), GetOwner()->GetActorRotation(), SpawnParams);
 			Slot->Instance.SpawnedActor = CurrentActor;
 		}
@@ -911,6 +913,7 @@ bool UKzEquipmentComponent::RemoveItem(FGameplayTag SlotID, FKzItemInstance& Out
 				{
 					FActorSpawnParameters SpawnParams;
 					SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+					SpawnParams.OverrideLevel = GetOwner()->GetLevel();
 					OutUnequippedItem.SpawnedActor = GetWorld()->SpawnActor<AActor>(WorldClass, GetOwner()->GetActorLocation(), GetOwner()->GetActorRotation(), SpawnParams);
 				}
 			}
