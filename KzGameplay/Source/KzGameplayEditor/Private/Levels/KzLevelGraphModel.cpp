@@ -144,7 +144,7 @@ void FKzLevelGraphModel::PlaceUnplacedGates()
 
 		for (const TPair<FIntVector, TArray<FGuid>>& Side : Sides)
 		{
-			// Side by side along it, at the height of a door on the walls
+			// Side by side along it, on the ground of the walls, as the actors go
 			const FVector Direction(Side.Key);
 			const FVector Along = Side.Key.X != 0 ? FVector::YAxisVector : FVector::XAxisVector;
 			for (int32 Index = 0; Index < Side.Value.Num(); ++Index)
@@ -155,7 +155,7 @@ void FKzLevelGraphModel::PlaceUnplacedGates()
 				Spot.Location = Center + Direction * Extent + Along * Extent * Offset;
 				if (Side.Key.Z == 0)
 				{
-					Spot.Location.Z = Box.Min.Z + FMath::Min(150.0, Extent.Z);
+					Spot.Location.Z = Box.Min.Z;
 				}
 			}
 		}
@@ -443,6 +443,17 @@ void FKzLevelGraphModel::SetStartLevel(const FGuid& Level)
 	Graph->Modify();
 	Graph->StartLevel = Level;
 	NotifyChanged(false);
+}
+
+void FKzLevelGraphModel::SetMap(const FGuid& Level, UWorld* Map)
+{
+	const FScopedTransaction Transaction(LOCTEXT("SetMap", "Set Map"));
+	Graph->Modify();
+	if (FKzLevelNode* Node = FindMutableLevel(Level))
+	{
+		Node->Map = Map;
+	}
+	NotifyChanged(true);
 }
 
 void FKzLevelGraphModel::DuplicateSelection()

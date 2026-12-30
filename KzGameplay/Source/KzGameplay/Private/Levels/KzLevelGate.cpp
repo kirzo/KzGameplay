@@ -70,7 +70,7 @@ void AKzLevelGate::BeginPlay()
 
 	if (!UKzLevelSubsystem::Get(this))
 	{
-		UE_LOG(LogKzLevels, Warning, TEXT("%s leads nowhere: gates work in the Persistent Map of Project Settings -> Kz Levels, which loads their levels."), *GetActorNameOrLabel());
+		UE_LOG(LogKzLevels, Warning, TEXT("%s leads nowhere: gates work in the Persistent Map of Project Settings -> Kz Levels, which loads their levels. Play does it from the map of any level; Simulate, network play and other processes play that map alone."), *GetActorNameOrLabel());
 		SetActorTickEnabled(false);
 	}
 	else if (CrossBy == EKzLevelGateCrossing::Interact)

@@ -153,7 +153,7 @@ void FKzLevelGraphDetails::AddLevel(IDetailLayoutBuilder& Builder, const FKzLeve
 	Main.AddProperty(Handle->GetChildHandle(GET_MEMBER_NAME_CHECKED(FKzLevelNode, Label)));
 	Main.AddProperty(Handle->GetChildHandle(GET_MEMBER_NAME_CHECKED(FKzLevelNode, DisplayName)));
 	Main.AddProperty(Handle->GetChildHandle(GET_MEMBER_NAME_CHECKED(FKzLevelNode, Map)));
-	AddWarning(Main, LOCTEXT("NoMap", "It has no map yet."), TAttribute<EVisibility>::CreateLambda([HasMap]() { return HasMap() ? EVisibility::Collapsed : EVisibility::Visible; }), FText::GetEmpty(), nullptr);
+	AddWarning(Main, LOCTEXT("NoMap", "It has no map yet."), TAttribute<EVisibility>::CreateLambda([HasMap]() { return HasMap() ? EVisibility::Collapsed : EVisibility::Visible; }), LOCTEXT("CreateMap", "Create Map..."), [Model = Model, ID]() { KzLevelEditor::CreateMap(Model, ID); });
 	Main.AddCustomRow(LOCTEXT("StartLevel", "Start Level"))
 	.NameContent()
 	[

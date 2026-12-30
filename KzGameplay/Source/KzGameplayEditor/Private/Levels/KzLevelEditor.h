@@ -4,6 +4,8 @@
 
 #include "CoreMinimal.h"
 
+class FKzLevelGraphModel;
+class UKzLevelGraph;
 struct FKzLevelNode;
 
 /** A Kz Level Gate placed in a map, in the map's own space. */
@@ -29,7 +31,8 @@ struct FKzLevelMapInfo
 
 /**
  * The editor side of the Level Graph outside its own editor: each map saves its gates in the asset registry, beside the bounds the engine
- * already saves, and the level editor's toolbar has a button that opens the game's graph, only in games that have one.
+ * already saves, and the level editor's toolbar has a button that opens the game's graph, only in games that have one. In the map of a
+ * level, Play plays the game from it.
  */
 namespace KzLevelEditor
 {
@@ -41,6 +44,15 @@ namespace KzLevelEditor
 
 	/** Opens the level's map, asking to save first, and selects the actor of GateID if it is valid and placed. */
 	void OpenMap(const FKzLevelNode& Level, const FGuid& GateID = FGuid());
+
+	/** Asks where to save a map for the level and opens it, with a floor as big as the level, its gates where the graph shows them and, in the Start Level, the Player Start. */
+	void CreateMap(const TSharedRef<FKzLevelGraphModel>& Model, const FGuid& LevelID);
+
+	/** Whether Graph is the one the game plays, in its Persistent Map. */
+	bool CanPlay(const UKzLevelGraph* Graph);
+
+	/** Plays the game from a level or a gate of its graph. */
+	void PlayFrom(const FGuid& ID);
 
 	/** Opens the game's Level Graph with the gate of GateID selected, if it has one. */
 	void OpenGraph(const FGuid& GateID = FGuid());

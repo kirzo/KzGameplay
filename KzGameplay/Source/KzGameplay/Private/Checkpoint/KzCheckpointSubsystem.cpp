@@ -332,7 +332,9 @@ void UKzCheckpointSubsystem::OpenMap()
 
 	UE_LOG(LogKzCheckpoint, Log, TEXT("Opening %s."), *Map);
 	Step = EStep::Loading;
-	UGameplayStatics::OpenLevel(World, FName(*Map));
+
+	// Without a checkpoint, where it started: in the editor, that can be any level of the Level Graph
+	UGameplayStatics::OpenLevel(World, FName(*Map), true, Current.ID.IsValid() ? FString() : UKzLevelSubsystem::GetStartOption(*World));
 }
 
 void UKzCheckpointSubsystem::HandlePostLoadMap(UWorld* World)

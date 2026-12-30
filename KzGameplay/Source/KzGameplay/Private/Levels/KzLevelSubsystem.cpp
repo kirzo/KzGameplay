@@ -4,6 +4,7 @@
 #include "Levels/KzLevelGate.h"
 #include "Levels/KzLevelGraph.h"
 #include "Levels/KzLevelSettings.h"
+#include "Levels/KzLevelStreaming.h"
 #include "Checkpoint/KzCheckpointSubsystem.h"
 #include "Cinematics/KzCinematicSubsystem.h"
 #include "Equipment/KzEquipmentComponent.h"
@@ -13,12 +14,15 @@
 #include "Save/KzSaveSubsystem.h"
 
 #include "Camera/PlayerCameraManager.h"
+#include "Components/CapsuleComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/Level.h"
 #include "Engine/LevelStreamingDynamic.h"
 #include "Engine/LocalPlayer.h"
+#include "Engine/PlayerStartPIE.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PawnMovementComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -79,6 +83,12 @@ UKzLevelSubsystem* UKzLevelSubsystem::Get(const UObject* WorldContextObject)
 	return World ? World->GetSubsystem<UKzLevelSubsystem>() : nullptr;
 }
 
+FString UKzLevelSubsystem::GetStartOption(const UWorld& World)
+{
+	const FString ID = World.URL.GetOption(StartOption, TEXT(""));
+	return ID.IsEmpty() ? ID : StartOption + ID;
+}
+
 bool UKzLevelSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 {
 	const UKzLevelSettings* Settings = UKzLevelSettings::Get();
@@ -115,8 +125,18 @@ void UKzLevelSubsystem::HandleActorsInitialized(const FActorsInitializedParams& 
 		return;
 	}
 
+	FGuid Asked;
+	const FKzLevelNode* Start = nullptr;
+	if (Graph && FGuid::Parse(World->URL.GetOption(StartOption, TEXT("")), Asked))
+	{
+		Start = Graph->FindLevel(Asked);
+		Start = Start ? Start : Graph->FindLevelOfGate(Asked);
+	}
 	const UKzCheckpointSubsystem* Checkpoints = UKzCheckpointSubsystem::Get(World);
-	const FKzLevelNode* Start = Graph && Checkpoints ? Graph->FindLevel(Checkpoints->GetCurrentLevel(World)) : nullptr;
+	if (!Start && Graph && Checkpoints)
+	{
+		Start = Graph->FindLevel(Checkpoints->GetCurrentLevel(World));
+	}
 	if ((!Start || Start->Map.IsNull()) && Graph)
 	{
 		Start = Graph->FindLevel(Graph->StartLevel);
@@ -133,7 +153,43 @@ void UKzLevelSubsystem::HandleActorsInitialized(const FActorsInitializedParams& 
 	World->FlushLevelStreaming();
 	CurrentLevel = Start->ID;
 	UE_LOG(LogKzLevels, Log, TEXT("Starting at %s."), *Start->Label);
+	AddGateStart(Asked);
 	LoadNeighbours();
+}
+
+void UKzLevelSubsystem::AddGateStart(const FGuid& Asked)
+{
+	// One that nobody picked has no ID either
+	const AKzLevelGate* Gate = Asked.IsValid() ? FindGate(CurrentLevel, Asked) : nullptr;
+	if (!Gate)
+	{
+		const ULevel* Level = Rooms.FindChecked(CurrentLevel)->GetLoadedLevel();
+		for (TActorIterator<APlayerStart> It(GetWorld()); It; ++It)
+		{
+			// The editor's Play From Here puts its own in the Persistent Map; any other there isn't in the level
+			if (It->GetLevel() == Level || It->IsA<APlayerStartPIE>())
+			{
+				return;
+			}
+		}
+		for (const FKzLevelGateEntry& Each : GetCurrentLevel()->Gates)
+		{
+			Gate = Gate ? Gate : FindGate(CurrentLevel, Each.ID);
+		}
+	}
+	if (!Gate)
+	{
+		return;
+	}
+
+	// The one every GameMode prefers to any other, until its level goes
+	const FVector WayIn = Gate->GetWayIn();
+	const FVector Up(0.0, 0.0, GetDefault<APlayerStartPIE>()->GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+	FActorSpawnParameters Params;
+	Params.ObjectFlags |= RF_Transient;
+	Params.OverrideLevel = Gate->GetLevel();
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	GetWorld()->SpawnActor<APlayerStartPIE>(Gate->GetActorLocation() + WayIn * KzLevels::ArrivalDistance + Up, WayIn.Rotation(), Params);
 }
 
 const FKzLevelNode* UKzLevelSubsystem::GetCurrentLevel() const
@@ -212,6 +268,7 @@ ULevelStreamingDynamic* UKzLevelSubsystem::FindOrLoadRoom(const FGuid& LevelID)
 
 	ULevelStreamingDynamic::FLoadLevelInstanceParams Params(GetWorld(), Level->Map.GetLongPackageName(), FTransform(Level->Position));
 	Params.bInitiallyVisible = false;
+	Params.OptionalLevelStreamingClass = UKzLevelStreaming::StaticClass();
 	bool bSuccess = false;
 	ULevelStreamingDynamic* Room = ULevelStreamingDynamic::LoadLevelInstance(Params, bSuccess);
 	if (Room)

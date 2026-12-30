@@ -95,6 +95,7 @@ FKzLevelGraphEditor::~FKzLevelGraphEditor()
 	if (IAssetRegistry* Registry = IAssetRegistry::Get())
 	{
 		Registry->OnAssetUpdated().RemoveAll(this);
+		Registry->OnAssetRemoved().RemoveAll(this);
 	}
 }
 
@@ -131,13 +132,15 @@ void FKzLevelGraphEditor::Initialize(const EToolkitMode::Type Mode, const TShare
 	GEngine->OnActorMoved().AddSP(this, &FKzLevelGraphEditor::OnActorChanged);
 	GEngine->OnLevelActorAdded().AddSP(this, &FKzLevelGraphEditor::OnActorChanged);
 	GEngine->OnLevelActorDeleted().AddSP(this, &FKzLevelGraphEditor::OnActorChanged);
-	IAssetRegistry::GetChecked().OnAssetUpdated().AddSPLambda(this, [this](const FAssetData& Asset)
+	const auto OnAssetChanged = [this](const FAssetData& Asset)
 	{
 		if (Asset.AssetClassPath == UWorld::StaticClass()->GetClassPathName())
 		{
 			RequestMaps();
 		}
-	});
+	};
+	IAssetRegistry::GetChecked().OnAssetUpdated().AddSPLambda(this, OnAssetChanged);
+	IAssetRegistry::GetChecked().OnAssetRemoved().AddSPLambda(this, OnAssetChanged);
 
 	BindCommands();
 	const TSharedRef<FExtender> ToolbarExtender = MakeShared<FExtender>();
@@ -327,6 +330,8 @@ TSharedRef<SWidget> FKzLevelGraphEditor::MakeMenu(const FKzLevelItem& Item, cons
 	const FKzLevelGraphEditorCommands& Own = FKzLevelGraphEditorCommands::Get();
 	const UKzLevelGraph* Graph = Model->GetGraph();
 	const FGuid ID = Item.ID;
+	const FKzLevelSpot* Spot = Model->FindLevelSpot(ID);
+	const FKzLevelGateSpot* GateSpot = Model->FindGateSpot(ID);
 
 	FMenuBuilder Menu(true, GetToolkitCommands());
 	const auto Add = [this, &Menu](const FText& Text, const FText& Tooltip, TFunction<void()> Do, bool bEnabled = true)
@@ -337,7 +342,15 @@ TSharedRef<SWidget> FKzLevelGraphEditor::MakeMenu(const FKzLevelItem& Item, cons
 	if (Item.Type == EKzLevelItemType::Level)
 	{
 		Menu.BeginSection(NAME_None, LOCTEXT("LevelSection", "Level"));
-		Add(LOCTEXT("OpenMap", "Open Map"), LOCTEXT("OpenMapTooltip", "Opens its map in the level editor. So does a double click."), [this, Item]() { OpenItem(Item); });
+		if (Spot && Spot->Map.bExists)
+		{
+			Add(LOCTEXT("OpenMap", "Open Map"), LOCTEXT("OpenMapTooltip", "Opens its map in the level editor. So does a double click."), [this, Item]() { OpenItem(Item); });
+			Add(LOCTEXT("PlayLevel", "Play From Here"), LOCTEXT("PlayLevelTooltip", "Plays the game from this level. So does Play in its map."), [ID]() { KzLevelEditor::PlayFrom(ID); }, KzLevelEditor::CanPlay(Graph));
+		}
+		else
+		{
+			Add(LOCTEXT("CreateMap", "Create Map..."), LOCTEXT("CreateMapTooltip", "Makes its map and opens it, with a floor as big as the level and its gates in place."), [this, ID]() { KzLevelEditor::CreateMap(Model.ToSharedRef(), ID); });
+		}
 		Add(LOCTEXT("AddGate", "Add Gate"), LOCTEXT("AddGateTooltip", "Adds a gate that leads nowhere yet: drag it to another level to connect them."), [this, ID]() { Model->AddGate(ID); });
 		Add(LOCTEXT("SetStart", "Set as Start Level"), LOCTEXT("SetStartTooltip", "A new game starts in it."), [this, ID]() { Model->SetStartLevel(ID); }, Graph && Graph->StartLevel != ID);
 		Menu.AddMenuEntry(Own.FrameSelection);
@@ -357,6 +370,7 @@ TSharedRef<SWidget> FKzLevelGraphEditor::MakeMenu(const FKzLevelItem& Item, cons
 	{
 		Menu.BeginSection(NAME_None, LOCTEXT("GateSection", "Gate"));
 		Add(LOCTEXT("GoToActor", "Go To Actor"), LOCTEXT("GoToActorTooltip", "Opens its level's map and selects its actor. So does a double click."), [this, Item]() { OpenItem(Item); });
+		Add(LOCTEXT("PlayGate", "Play From Here"), LOCTEXT("PlayGateTooltip", "Plays the game from this gate, as if they had just come in by it."), [ID]() { KzLevelEditor::PlayFrom(ID); }, KzLevelEditor::CanPlay(Graph) && GateSpot && GateSpot->bPlaced);
 		Menu.AddMenuEntry(Own.FrameSelection);
 		Menu.AddMenuEntry(Generic.Delete);
 	}

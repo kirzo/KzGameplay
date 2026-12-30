@@ -7,6 +7,7 @@
 #include "UObject/WeakObjectPtr.h"
 
 class UKzLevelGraph;
+class UWorld;
 struct FKzLevelConnection;
 struct FKzLevelNode;
 
@@ -109,6 +110,7 @@ public:
 	void BringGatesTogether(const FGuid& Connection);
 	void MoveLevels(const TMap<FGuid, FVector>& Positions);
 	void SetStartLevel(const FGuid& Level);
+	void SetMap(const FGuid& Level, UWorld* Map);
 	void DuplicateSelection();
 	void DeleteSelection();
 

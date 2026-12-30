@@ -25,7 +25,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FKzLevelTravelSignature);
  * of the graph and those its seamless gates lead to loaded hidden, which don't play until they are shown. Crossing a gate takes everyone
  * to the next level, with what they carry, raises the Facts of the connection and unloads the level left, so it starts anew when they
  * come back: only what has a Kz Save Component is as it was. The game starts at the level of the current checkpoint, or at the Start Level
- * without one. There is none without a graph, or in any other map. kz.Level.List and kz.Level.Go jump between levels.
+ * without one, by its Player Start or, if it has none, its first gate. There is none without a graph, or in any other map. kz.Level.List
+ * and kz.Level.Go jump between levels.
  */
 UCLASS()
 class KZGAMEPLAY_API UKzLevelSubsystem : public UTickableWorldSubsystem
@@ -34,6 +35,12 @@ class KZGAMEPLAY_API UKzLevelSubsystem : public UTickableWorldSubsystem
 
 public:
 	static UKzLevelSubsystem* Get(const UObject* WorldContextObject);
+
+	/** The option of the Persistent Map's url that starts the game at a level or a gate, by its ID: how the editor plays from any of them. */
+	static constexpr const TCHAR* StartOption = TEXT("KzStart=");
+
+	/** The Start Option World was opened with, to open it again the same way, or nothing. */
+	static FString GetStartOption(const UWorld& World);
 
 	virtual bool ShouldCreateSubsystem(UObject* Outer) const override;
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
@@ -129,8 +136,11 @@ private:
 
 	FDelegateHandle ActorsInitializedHandle;
 
-	/** Loads the current checkpoint's level, or the Start Level, at once and before the players spawn: the GameMode finds where they start. */
+	/** Loads the level to start at, at once and before the players spawn: the GameMode finds where they start. */
 	void HandleActorsInitialized(const FActorsInitializedParams& Params);
+
+	/** Has them start at a gate of the current level: Asked, or the first one if the level has no Player Start. */
+	void AddGateStart(const FGuid& Asked);
 
 	bool IsLeaving() const;
 

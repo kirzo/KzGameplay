@@ -35,6 +35,7 @@ public class KzGameplayEditor : ModuleRules
 				"SlateCore",
 				"UnrealEd",
 				"EditorFramework",
+				"LevelEditor",
 				"ComponentVisualizers",
 				"PropertyEditor",
 				"InputCore",
