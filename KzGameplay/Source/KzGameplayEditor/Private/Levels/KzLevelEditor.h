@@ -31,7 +31,7 @@ struct FKzLevelMapInfo
 
 /**
  * The editor side of the Level Graph outside its own editor: each map saves its gates in the asset registry, beside the bounds the engine
- * already saves, and the level editor's toolbar has a button that opens the game's graph, only in games that have one. In the map of a
+ * already saves, and the level editor's toolbar has a button that opens the game's graph and three dots that pick it, only in games that have one. In the map of a
  * level, Play plays the game from it.
  */
 namespace KzLevelEditor

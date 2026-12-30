@@ -9,18 +9,14 @@
 #include "Editor.h"
 #include "EngineUtils.h"
 #include "FileHelpers.h"
-#include "Framework/MultiBox/MultiBoxBuilder.h"
 #include "Framework/Notifications/NotificationManager.h"
 #include "KzEdGraphNode.h"
 #include "KzGraphEditorUtils.h"
-#include "HAL/FileManager.h"
+#include "KzGraphPicker.h"
 #include "Misc/PackageName.h"
-#include "PropertyCustomizationHelpers.h"
-#include "SourceControlHelpers.h"
 #include "Styling/AppStyle.h"
 #include "Styling/CoreStyle.h"
 #include "ToolMenus.h"
-#include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SSeparator.h"
 #include "Widgets/Notifications/SNotificationList.h"
 #include "Widgets/SBoxPanel.h"
@@ -205,43 +201,6 @@ namespace
 		}
 	}
 
-	/** Sets the game's graph and saves it to the project config, checking the file out if it has to. */
-	void SetGraph(const FAssetData& Asset)
-	{
-		UKzCheckpointSettings* Settings = GetMutableDefault<UKzCheckpointSettings>();
-		Settings->Graph = TSoftObjectPtr<UKzCheckpointGraph>(Asset.GetSoftObjectPath());
-
-		const FString ConfigFile = Settings->GetDefaultConfigFilename();
-		if (IFileManager::Get().IsReadOnly(*ConfigFile))
-		{
-			USourceControlHelpers::CheckOutOrAddFile(ConfigFile);
-		}
-		if (!Settings->TryUpdateDefaultConfigFile())
-		{
-			Notify(FText::Format(LOCTEXT("ConfigReadOnly", "{0} is read-only: the Checkpoint Graph is set until the editor closes. Check it out and pick it again to keep it."), FText::FromString(FPaths::GetCleanFilename(ConfigFile))));
-		}
-	}
-
-	TSharedRef<SWidget> MakeGraphMenu()
-	{
-		FMenuBuilder MenuBuilder(true, nullptr);
-		MenuBuilder.BeginSection(NAME_None, LOCTEXT("GraphSection", "Checkpoint Graph"));
-		MenuBuilder.AddWidget(
-			SNew(SBox)
-			.WidthOverride(300.0f)
-			.Padding(8.0f, 2.0f)
-			[
-				SNew(SObjectPropertyEntryBox)
-				.AllowedClass(UKzCheckpointGraph::StaticClass())
-				.ObjectPath_Lambda([]() { return UKzCheckpointSettings::Get()->Graph.ToSoftObjectPath().ToString(); })
-				.OnObjectChanged_Static(&SetGraph)
-				.DisplayThumbnail(false)
-			],
-			FText::GetEmpty());
-		MenuBuilder.EndSection();
-		return MenuBuilder.MakeWidget();
-	}
-
 	void RegisterToolbar()
 	{
 		FToolMenuOwnerScoped Owner(OwnerName);
@@ -254,11 +213,7 @@ namespace
 		Button.StyleNameOverride = "CalloutToolbar";
 		Button.ToolBarData.LabelOverride = FText::GetEmpty();
 
-		FToolMenuEntry& Options = Section.AddEntry(FToolMenuEntry::InitComboButton(TEXT("KzCheckpointGraphOptions"), FUIAction(),
-			FOnGetContent::CreateStatic(&MakeGraphMenu), LOCTEXT("CheckpointsOptions", "Checkpoint Graph"),
-			LOCTEXT("CheckpointsOptionsTooltip", "Which Checkpoint Graph is the game's.")));
-		Options.StyleNameOverride = "CalloutToolbar";
-		Options.ToolBarData.bSimpleComboBox = true;
+		KzGraphPicker::AddToToolbar(Section, TEXT("KzCheckpointGraphOptions"), *GetMutableDefault<UKzCheckpointSettings>(), LOCTEXT("CheckpointsOptions", "Checkpoint Graph"), true);
 	}
 }
 

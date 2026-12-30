@@ -7,6 +7,7 @@
 #include "Levels/KzLevelGraphModel.h"
 #include "Levels/KzLevelSettings.h"
 #include "Levels/KzLevelSubsystem.h"
+#include "KzGraphPicker.h"
 
 #include "AssetRegistry/AssetData.h"
 #include "AssetRegistry/IAssetRegistry.h"
@@ -231,6 +232,9 @@ namespace KzLevelEditor
 			FSlateIcon(TEXT("KzGameplayEditorStyle"), TEXT("ClassIcon.KzLevelGraph"))));
 		Button.StyleNameOverride = "CalloutToolbar";
 		Button.ToolBarData.LabelOverride = FText::GetEmpty();
+
+		// Clearing it would hide the button and this with it: that is for the Project Settings
+		KzGraphPicker::AddToToolbar(Section, TEXT("KzLevelGraphOptions"), *GetMutableDefault<UKzLevelSettings>(), LOCTEXT("LevelsOptions", "Level Graph"), false, FIsActionButtonVisible::CreateStatic(&HasGraph));
 	}
 }
 
