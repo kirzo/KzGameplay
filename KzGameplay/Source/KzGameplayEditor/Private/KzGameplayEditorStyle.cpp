@@ -13,7 +13,7 @@ FKzGameplayEditorStyle::FKzGameplayEditorStyle()
 	SetParentStyleName(FAppStyle::GetAppStyleSetName());
 
 	// White line icon for lists, tabs and menus; colour figure for the Content Browser
-	for (const TCHAR* Asset : { TEXT("InputProfile"), TEXT("ItemDefinition"), TEXT("EquipmentLayout"), TEXT("CapabilitySet"), TEXT("SteeringProfile"), TEXT("ComboGraph"), TEXT("DefenseGraph"), TEXT("CombatConfig"), TEXT("AttackSet"), TEXT("TimeStop"), TEXT("ReactionDirections"), TEXT("HoldProfile"), TEXT("CheckpointGraph"), TEXT("MovementProfile") })
+	for (const TCHAR* Asset : { TEXT("InputProfile"), TEXT("ItemDefinition"), TEXT("EquipmentLayout"), TEXT("CapabilitySet"), TEXT("SteeringProfile"), TEXT("ComboGraph"), TEXT("DefenseGraph"), TEXT("CombatConfig"), TEXT("AttackSet"), TEXT("TimeStop"), TEXT("ReactionDirections"), TEXT("HoldProfile"), TEXT("CheckpointGraph"), TEXT("LevelGraph"), TEXT("MovementProfile") })
 	{
 		Set(*FString::Printf(TEXT("ClassIcon.Kz%s"), Asset), new FSlateVectorImageBrush(RootToContentDir(FString(TEXT("Icons/")) + Asset, TEXT(".svg")), FVector2D(16.0f, 16.0f)));
 		Set(*FString::Printf(TEXT("ClassThumbnail.Kz%s"), Asset), new FSlateVectorImageBrush(RootToContentDir(FString(TEXT("Icons/")) + Asset + TEXT("Color"), TEXT(".svg")), FVector2D(64.0f, 64.0f)));
@@ -164,6 +164,12 @@ FKzGameplayEditorStyle::FKzGameplayEditorStyle()
 	// Checkpoints: a pennant on its pole
 	Set("ClassIcon.KzCheckpoint", new FSlateVectorImageBrush(RootToContentDir(TEXT("Icons/Checkpoint"), TEXT(".svg")), FVector2D(16.0f, 16.0f)));
 	Set("ClassThumbnail.KzCheckpoint", new FSlateVectorImageBrush(RootToContentDir(TEXT("Icons/CheckpointColor"), TEXT(".svg")), FVector2D(64.0f, 64.0f)));
+
+	// Levels: a portcullis for the gate placed in the level, and the two views of the Level Graph
+	Set("ClassIcon.KzLevelGate", new FSlateVectorImageBrush(RootToContentDir(TEXT("Icons/LevelGate"), TEXT(".svg")), FVector2D(16.0f, 16.0f)));
+	Set("ClassThumbnail.KzLevelGate", new FSlateVectorImageBrush(RootToContentDir(TEXT("Icons/LevelGateColor"), TEXT(".svg")), FVector2D(64.0f, 64.0f)));
+	Set("KzGameplay.LevelGraph.3D", new FSlateVectorImageBrush(RootToContentDir(TEXT("Icons/LevelGraph3D"), TEXT(".svg")), FVector2D(16.0f, 16.0f)));
+	Set("KzGameplay.LevelGraph.2D", new FSlateVectorImageBrush(RootToContentDir(TEXT("Icons/LevelGraph2D"), TEXT(".svg")), FVector2D(16.0f, 16.0f)));
 
 	// Action Volume: the Scriptable Action's blocks inside a volume
 	Set("ClassIcon.KzActionVolume", new FSlateVectorImageBrush(RootToContentDir(TEXT("Icons/ActionVolume"), TEXT(".svg")), FVector2D(16.0f, 16.0f)));

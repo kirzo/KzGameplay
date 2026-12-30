@@ -17,6 +17,10 @@
 #include "Customizations/KzCheckpointNodeRefCustomization.h"
 #include "Checkpoint/KzCheckpointEditor.h"
 #include "Checkpoint/KzCheckpointGraph.h"
+#include "Customizations/KzLevelGateRefCustomization.h"
+#include "Levels/KzLevelEditor.h"
+#include "Levels/KzLevelGraph.h"
+#include "Levels/KzLevelGraphEditor.h"
 #include "Sequencer/KzLightingTrackEditor.h"
 #include "ISequencerModule.h"
 #include "Animation/KzAnimationNotifyState.h"
@@ -212,6 +216,8 @@ void FKzGameplayEditorModule::OnStartupModule()
 	RegisterAssetTypeAction<UKzHoldProfile>(KzAssetCategoryBit, INVTEXT("Hold Profile"), FColor::FromHex("#A4C639"), { INVTEXT("Interaction") });
 	RegisterAssetTypeAction<UKzCheckpointGraph, FKzGraphEditor>(KzAssetCategoryBit, INVTEXT("Checkpoint Graph"), FColor::FromHex("#E8893B"), { INVTEXT("Gameplay") });
 	KzCheckpointEditor::Register();
+	RegisterAssetTypeAction<UKzLevelGraph, FKzLevelGraphEditor>(KzAssetCategoryBit, INVTEXT("Level Graph"), FColor::FromHex("#8878DA"), { INVTEXT("Gameplay") });
+	KzLevelEditor::Register();
 	KzAnimationPreview::RegisterMontagePreview();
 	KzComboNodeBodies::Register();
 
@@ -226,6 +232,7 @@ void FKzGameplayEditorModule::OnStartupModule()
 	RegisterPropertyLayout<FKzAnimPropertyMapping, FKzAnimPropertyMappingCustomization>();
 	RegisterPropertyLayout<FKzAnimDatabaseMapping, FKzAnimDatabaseMappingCustomization>();
 	RegisterPropertyLayout<FKzCheckpointNodeRef, FKzCheckpointNodeRefCustomization>();
+	RegisterPropertyLayout<FKzLevelGateRef, FKzLevelGateRefCustomization>();
 
 	// Replaces GAS's, registered by GameplayAbilitiesEditor in an earlier loading phase. By name: GAS doesn't export the struct.
 	FModuleManager::LoadModuleChecked<FPropertyEditorModule>("PropertyEditor").RegisterCustomPropertyTypeLayout(GameplayTagPropertyMappingName, FOnGetPropertyTypeCustomizationInstance::CreateStatic(&FKzGameplayTagPropertyMappingCustomization::MakeInstance));
@@ -261,6 +268,7 @@ void FKzGameplayEditorModule::OnShutdownModule()
 	KzAnimationPreview::Unregister(UKzAnimationSource_MontageBase::StaticClass());
 	KzComboNodeBodies::Unregister();
 	KzCheckpointEditor::Unregister();
+	KzLevelEditor::Unregister();
 	FKzGameplayEditorStyle::Shutdown();
 }
 
