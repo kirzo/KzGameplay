@@ -3,9 +3,11 @@
 #include "Levels/SKzLevelGraphView.h"
 #include "Levels/KzLevelGraph.h"
 
+#include "EditorViewportClient.h"
 #include "Fonts/FontMeasure.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Rendering/DrawElements.h"
+#include "Settings/LevelEditorViewportSettings.h"
 #include "Styling/AppStyle.h"
 #include "Styling/CoreStyle.h"
 
@@ -348,6 +350,51 @@ void SKzLevelGraphView::SetCamera(EKzLevelGraphCamera InCamera)
 	Redraw();
 }
 
+void SKzLevelGraphView::SetRotation(double Yaw, double Pitch, bool bAroundCamera)
+{
+	const FVector Eye = Target - Rotation.Vector() * Distance;
+	Rotation = FRotator(Pitch, FRotator::NormalizeAxis(Yaw), 0.0);
+	if (bAroundCamera)
+	{
+		Target = Eye + Rotation.Vector() * Distance;
+	}
+	Redraw();
+}
+
+EActiveTimerReturnType SKzLevelGraphView::TickFlight(double CurrentTime, float DeltaTime)
+{
+	if (Drag != EDrag::Look)
+	{
+		FlightTimer.Reset();
+		return EActiveTimerReturnType::Stop;
+	}
+
+	const FKzLevelProjection View = GetProjection();
+	const FViewportNavigationCommands& Keys = FViewportNavigationCommands::Get();
+	const TPair<TSharedPtr<FUICommandInfo>, FVector> Ways[] = {
+		{ Keys.Forward, View.Forward }, { Keys.Backward, -View.Forward },
+		{ Keys.Right, View.Right }, { Keys.Left, -View.Right },
+		{ Keys.WorldUp, FVector::ZAxisVector }, { Keys.WorldDown, -FVector::ZAxisVector },
+		{ Keys.LocalUp, View.Up }, { Keys.LocalDown, -View.Up } };
+
+	FVector Way = FVector::ZeroVector;
+	for (const TPair<TSharedPtr<FUICommandInfo>, FVector>& Each : Ways)
+	{
+		if (HeldKeys.Contains(Each.Key->GetActiveChord(EMultipleKeyBindingIndex::Primary)->Key) || HeldKeys.Contains(Each.Key->GetActiveChord(EMultipleKeyBindingIndex::Secondary)->Key))
+		{
+			Way += Each.Value;
+		}
+	}
+	if (!Way.IsNearlyZero())
+	{
+		// A slow frame isn't a leap, and letting go of the button opens no menu
+		Target += Way.GetClampedToMaxSize(1.0) * (Distance * FlySpeed * FMath::Min(DeltaTime, 0.1f));
+		bDragged = true;
+		Redraw();
+	}
+	return EActiveTimerReturnType::Continue;
+}
+
 FKzLevelProjection SKzLevelGraphView::GetProjection() const
 {
 	const FRotationMatrix Axes(Rotation);
@@ -398,16 +445,18 @@ void SKzLevelGraphView::PaintGrid(FKzLevelPainter& Painter, const FKzLevelProjec
 	// On the floor, or on the wall the camera looks at
 	const FVector U = Camera == EKzLevelGraphCamera::Front ? FVector::YAxisVector : FVector::XAxisVector;
 	const FVector V = Camera == EKzLevelGraphCamera::Front || Camera == EKzLevelGraphCamera::Right ? FVector::ZAxisVector : FVector::YAxisVector;
-	const int64 Lines = FMath::CeilToInt64(Distance * 1.2 / Step);
-	const int64 CenterU = FMath::RoundToInt64((Target | U) / Step);
-	const int64 CenterV = FMath::RoundToInt64((Target | V) / Step);
+	// Around the camera, so that it stays put when it looks around
+	const FVector Middle = View.bOrthographic ? Target : Target - View.Forward * Distance;
+	const int64 Lines = FMath::CeilToInt64(Distance * (View.bOrthographic ? 1.2 : 2.2) / Step);
+	const int64 CenterU = FMath::RoundToInt64((Middle | U) / Step);
+	const int64 CenterV = FMath::RoundToInt64((Middle | V) / Step);
 
 	for (int64 Offset = -Lines; Offset <= Lines; ++Offset)
 	{
-		const auto Paint = [&](int64 Index, const FVector& Across, const FVector& Along, int64 Middle)
+		const auto Paint = [&](int64 Index, const FVector& Across, const FVector& Along, int64 Center)
 		{
-			const FVector From = Across * (Index * Step) + Along * ((Middle - Lines) * Step);
-			const FVector To = Across * (Index * Step) + Along * ((Middle + Lines) * Step);
+			const FVector From = Across * (Index * Step) + Along * ((Center - Lines) * Step);
+			const FVector To = Across * (Index * Step) + Along * ((Center + Lines) * Step);
 			Painter.Lines(KzLevelView::LayerGrid, View.ProjectLine(View.ToView(From), View.ToView(To)), FLinearColor(1.0f, 1.0f, 1.0f, Index % 5 == 0 ? 0.085f : 0.035f), 1.0f);
 		};
 		Paint(CenterU + Offset, U, V, CenterV);
@@ -1000,16 +1049,21 @@ FReply SKzLevelGraphView::OnMouseButtonDown(const FGeometry& MyGeometry, const F
 	}
 
 	const FVector2f Position = FVector2f(MyGeometry.AbsoluteToLocal(MouseEvent.GetScreenSpacePosition()));
-	const EDrag Look = Mode == EKzLevelGraphMode::Space ? EDrag::Orbit : EDrag::Pan;
+	const EDrag Turn = Mode == EKzLevelGraphMode::Space ? EDrag::Orbit : EDrag::Pan;
 	DragItem = FKzLevelItem();
 
 	if (MouseEvent.GetEffectingButton() == EKeys::MiddleMouseButton)
 	{
 		Drag = EDrag::Pan;
 	}
-	else if (MouseEvent.GetEffectingButton() == EKeys::RightMouseButton || MouseEvent.IsAltDown())
+	else if (MouseEvent.GetEffectingButton() == EKeys::RightMouseButton)
 	{
-		Drag = Look;
+		// As in the level editor, where a view from a side has nothing to look around
+		Drag = Mode == EKzLevelGraphMode::Space && Camera == EKzLevelGraphCamera::Perspective ? EDrag::Look : EDrag::Pan;
+	}
+	else if (MouseEvent.IsAltDown())
+	{
+		Drag = Turn;
 	}
 	else if (MouseEvent.GetEffectingButton() == EKeys::LeftMouseButton)
 	{
@@ -1022,7 +1076,7 @@ FReply SKzLevelGraphView::OnMouseButtonDown(const FGeometry& MyGeometry, const F
 		}
 		else if (!DragItem.IsValid())
 		{
-			Drag = Look;
+			Drag = Turn;
 		}
 		else if (MouseEvent.IsControlDown())
 		{
@@ -1045,7 +1099,7 @@ FReply SKzLevelGraphView::OnMouseButtonDown(const FGeometry& MyGeometry, const F
 			}
 			else
 			{
-				Drag = Look;
+				Drag = Turn;
 			}
 		}
 	}
@@ -1057,12 +1111,35 @@ FReply SKzLevelGraphView::OnMouseButtonDown(const FGeometry& MyGeometry, const F
 	DragButton = MouseEvent.GetEffectingButton();
 	DragStart = DragLast = Position;
 	bDragged = false;
-	return FReply::Handled().CaptureMouse(SharedThis(this)).SetUserFocus(SharedThis(this), EFocusCause::Mouse);
+
+	FReply Reply = FReply::Handled().CaptureMouse(SharedThis(this)).SetUserFocus(SharedThis(this), EFocusCause::Mouse);
+	if (Drag == EDrag::Look)
+	{
+		Reply.UseHighPrecisionMouseMovement(SharedThis(this));
+		if (!FlightTimer.IsValid())
+		{
+			FlightTimer = RegisterActiveTimer(0.0f, FWidgetActiveTimerDelegate::CreateSP(this, &SKzLevelGraphView::TickFlight));
+		}
+	}
+	return Reply;
 }
 
 FReply SKzLevelGraphView::OnMouseMove(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent)
 {
 	const FVector2f Position = FVector2f(MyGeometry.AbsoluteToLocal(MouseEvent.GetScreenSpacePosition()));
+	if (Drag == EDrag::Look)
+	{
+		// The cursor is hidden and goes back to where it was: what counts is how much the mouse moves
+		const FVector2f Delta = FVector2f(MouseEvent.GetCursorDelta());
+		DragLast += Delta;
+		bDragged |= FVector2f::Distance(DragLast, DragStart) > 4.0f;
+		if (bDragged)
+		{
+			const ULevelEditorViewportSettings* Settings = GetDefault<ULevelEditorViewportSettings>();
+			SetRotation(Rotation.Yaw + Delta.X * Settings->MouseSensitivty, FMath::Clamp(Rotation.Pitch - Delta.Y * Settings->MouseSensitivty * (Settings->bInvertMouseLookYAxis ? -1.0 : 1.0), -89.0, 89.0), true);
+		}
+		return FReply::Handled();
+	}
 	if (Drag != EDrag::None)
 	{
 		// A click with a shaky hand is still a click
@@ -1091,9 +1168,9 @@ void SKzLevelGraphView::DragTo(FVector2f Position)
 	switch (Drag)
 	{
 	case EDrag::Orbit:
+		// Looking around can leave it further up than this goes
 		Camera = EKzLevelGraphCamera::Perspective;
-		Rotation.Yaw = FRotator::NormalizeAxis(Rotation.Yaw + Delta.X * KzLevelView::OrbitSpeed);
-		Rotation.Pitch = FMath::Clamp(Rotation.Pitch - Delta.Y * KzLevelView::OrbitSpeed, -89.0, 23.0);
+		SetRotation(Rotation.Yaw + Delta.X * KzLevelView::OrbitSpeed, FMath::Clamp(Rotation.Pitch - Delta.Y * KzLevelView::OrbitSpeed, -89.0, FMath::Max(23.0, Rotation.Pitch)), false);
 		break;
 	case EDrag::Pan:
 		if (Mode == EKzLevelGraphMode::Links)
@@ -1259,7 +1336,13 @@ FReply SKzLevelGraphView::OnMouseButtonUp(const FGeometry& MyGeometry, const FPo
 		const FWidgetPath Path = MouseEvent.GetEventPath() ? *MouseEvent.GetEventPath() : FWidgetPath();
 		FSlateApplication::Get().PushMenu(SharedThis(this), Path, OnMakeMenu.Execute(Item, FindWorldPoint(Position, 0.0).GridSnap(KzLevelView::GridSnap)), MouseEvent.GetScreenSpacePosition(), FPopupTransitionEffect(FPopupTransitionEffect::ContextMenu));
 	}
-	return FReply::Handled().ReleaseMouseCapture();
+
+	FReply Reply = FReply::Handled().ReleaseMouseCapture();
+	if (Ended == EDrag::Look)
+	{
+		Reply.SetMousePos(FVector2D(MyGeometry.LocalToAbsolute(DragStart)).IntPoint());
+	}
+	return Reply;
 }
 
 FReply SKzLevelGraphView::OnMouseButtonDoubleClick(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent)
@@ -1284,12 +1367,35 @@ FReply SKzLevelGraphView::OnMouseWheel(const FGeometry& MyGeometry, const FPoint
 		NodePan += Offset / Zoom - Offset / NodeZoom;
 		NodeZoom = Zoom;
 	}
+	else if (Drag == EDrag::Look)
+	{
+		FlySpeed = FMath::Clamp(FlySpeed * Factor, 0.02, 10.0);
+	}
 	else
 	{
 		Distance = FMath::Clamp(Distance / Factor, 500.0, 10000000.0);
 	}
 	Redraw();
 	return FReply::Handled();
+}
+
+FReply SKzLevelGraphView::OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& KeyEvent)
+{
+	// While it flies they are not shortcuts
+	HeldKeys.Add(KeyEvent.GetKey());
+	return Drag == EDrag::Look ? FReply::Handled() : SLeafWidget::OnKeyDown(MyGeometry, KeyEvent);
+}
+
+FReply SKzLevelGraphView::OnKeyUp(const FGeometry& MyGeometry, const FKeyEvent& KeyEvent)
+{
+	HeldKeys.Remove(KeyEvent.GetKey());
+	return SLeafWidget::OnKeyUp(MyGeometry, KeyEvent);
+}
+
+void SKzLevelGraphView::OnFocusLost(const FFocusEvent& FocusEvent)
+{
+	HeldKeys.Reset();
+	SLeafWidget::OnFocusLost(FocusEvent);
 }
 
 void SKzLevelGraphView::OnMouseLeave(const FPointerEvent& MouseEvent)
@@ -1309,6 +1415,10 @@ void SKzLevelGraphView::OnMouseCaptureLost(const FCaptureLostEvent& CaptureLostE
 
 FCursorReply SKzLevelGraphView::OnCursorQuery(const FGeometry& MyGeometry, const FPointerEvent& CursorEvent) const
 {
+	if (Drag == EDrag::Look)
+	{
+		return FCursorReply::Cursor(EMouseCursor::None);
+	}
 	if (bDragged && Drag != EDrag::None)
 	{
 		return FCursorReply::Cursor(Drag == EDrag::MoveLevels || Drag == EDrag::MoveAxis || Drag == EDrag::MoveNode ? EMouseCursor::CardinalCross : EMouseCursor::Default);

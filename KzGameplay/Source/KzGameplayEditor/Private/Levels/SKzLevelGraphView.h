@@ -67,6 +67,9 @@ public:
 	virtual FReply OnMouseButtonDoubleClick(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent) override;
 	virtual FReply OnMouseMove(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent) override;
 	virtual FReply OnMouseWheel(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent) override;
+	virtual FReply OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& KeyEvent) override;
+	virtual FReply OnKeyUp(const FGeometry& MyGeometry, const FKeyEvent& KeyEvent) override;
+	virtual void OnFocusLost(const FFocusEvent& FocusEvent) override;
 	virtual void OnMouseLeave(const FPointerEvent& MouseEvent) override;
 	virtual void OnMouseCaptureLost(const FCaptureLostEvent& CaptureLostEvent) override;
 	virtual FCursorReply OnCursorQuery(const FGeometry& MyGeometry, const FPointerEvent& CursorEvent) const override;
@@ -76,6 +79,7 @@ private:
 	{
 		None,
 		Orbit,
+		Look,
 		Pan,
 		MoveLevels,
 		MoveAxis,
@@ -132,6 +136,10 @@ private:
 	void Redraw() { Invalidate(EInvalidateWidgetReason::Paint); }
 
 	FKzLevelProjection GetProjection() const;
+	void SetRotation(double Yaw, double Pitch, bool bAroundCamera);
+
+	/** Moves the camera with the keys of the level editor's viewport, while it looks around. */
+	EActiveTimerReturnType TickFlight(double CurrentTime, float DeltaTime);
 	void PaintSpace(FKzLevelPainter& Painter) const;
 	void PaintGrid(FKzLevelPainter& Painter, const FKzLevelProjection& View) const;
 	void PaintGizmo(FKzLevelPainter& Painter, const FKzLevelProjection& View) const;
@@ -177,6 +185,11 @@ private:
 	FRotator Rotation = FRotator(-26.0, 35.0, 0.0);
 	FVector Target = FVector::ZeroVector;
 	double Distance = 20000.0;
+
+	/** How much of Distance it flies in a second. */
+	double FlySpeed = 0.5;
+	TSet<FKey> HeldKeys;
+	TWeakPtr<FActiveTimerHandle> FlightTimer;
 
 	TArray<FLinkNode> Nodes;
 	TArray<TPair<int32, int32>> NodeLinks;
