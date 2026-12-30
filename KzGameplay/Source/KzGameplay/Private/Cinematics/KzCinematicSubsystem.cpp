@@ -44,6 +44,16 @@ void UKzCinematicSubsystem::RemoveCinematicMode(APlayerController* Player, UObje
 	Subsystem->Refresh(Player, *Mode);
 }
 
+void UKzCinematicSubsystem::ReleasePlayer(APlayerController* Player)
+{
+	UKzCinematicSubsystem* Subsystem = Get(Player);
+	if (FPlayerMode* Mode = Subsystem ? Subsystem->Modes.Find(Player) : nullptr)
+	{
+		Mode->Sources.Reset();
+		Subsystem->Refresh(Player, *Mode);
+	}
+}
+
 bool UKzCinematicSubsystem::IsInCinematicMode(const APlayerController* Player)
 {
 	const UKzCinematicSubsystem* Subsystem = Get(Player);

@@ -34,6 +34,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Local Players")
 	void SetJoinAllowed(bool bAllowed) { bJoinAllowed = bAllowed; }
 
+	/** The pawns players left behind, still waiting for one. */
+	TArray<APawn*> GetWaitingPawns() const;
+
 	/** Creates a local player for the pad of DeviceId, if joining is allowed now, the pad has no player and there is room. */
 	bool TryJoin(FInputDeviceId DeviceId);
 

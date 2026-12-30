@@ -3,6 +3,7 @@
 #include "Validation/KzLevelGraphValidators.h"
 #include "Levels/KzLevelGraph.h"
 #include "Levels/KzLevelGraphModel.h"
+#include "Levels/KzLevelSettings.h"
 
 #define LOCTEXT_NAMESPACE "KzLevelGraphValidators"
 
@@ -26,6 +27,12 @@ void UKzLevelGraphValidator::Validate_Implementation(const UObject* Asset, TArra
 	if (!bHasStart && !Graph->Levels.IsEmpty())
 	{
 		Add(EKzValidationSeverity::Error, LOCTEXT("NoStart", "There is no Start Level."), FGuid());
+	}
+
+	const UKzLevelSettings* Settings = UKzLevelSettings::Get();
+	if (Settings->Graph.ToSoftObjectPath() == FSoftObjectPath(Graph) && Settings->PersistentMap.IsNull())
+	{
+		Add(EKzValidationSeverity::Warning, LOCTEXT("NoPersistentMap", "The game has no Persistent Map to load its levels in: pick it in Project Settings -> Kz Levels."), FGuid());
 	}
 
 	// Only reads it: the model is what knows where everything is

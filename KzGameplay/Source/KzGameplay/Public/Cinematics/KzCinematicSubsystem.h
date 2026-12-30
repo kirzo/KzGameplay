@@ -57,6 +57,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Cinematic", meta = (DefaultToSelf = "Source"))
 	static void RemoveCinematicMode(APlayerController* Player, UObject* Source);
 
+	/** Ends the player's cinematic mode whatever its sources, such as when they leave the game and their pawn stays. */
+	static void ReleasePlayer(APlayerController* Player);
+
 	UFUNCTION(BlueprintPure, Category = "Cinematic")
 	static bool IsInCinematicMode(const APlayerController* Player);
 

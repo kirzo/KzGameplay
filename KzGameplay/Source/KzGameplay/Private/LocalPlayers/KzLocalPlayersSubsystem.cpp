@@ -1,6 +1,7 @@
 // Copyright 2026 kirzo
 
 #include "LocalPlayers/KzLocalPlayersSubsystem.h"
+#include "Cinematics/KzCinematicSubsystem.h"
 #include "Components/PrimitiveComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
@@ -143,6 +144,20 @@ void UKzLocalPlayersSubsystem::HandlePostLogin(AGameModeBase* GameMode, APlayerC
 	}
 }
 
+TArray<APawn*> UKzLocalPlayersSubsystem::GetWaitingPawns() const
+{
+	TArray<APawn*> Pawns;
+	for (const TPair<FPlatformUserId, TWeakObjectPtr<APawn>>& Waiting : WaitingPawns)
+	{
+		// One another player has possessed since is no longer waiting
+		if (Waiting.Value.IsValid() && !Waiting.Value->IsPlayerControlled())
+		{
+			Pawns.Add(Waiting.Value.Get());
+		}
+	}
+	return Pawns;
+}
+
 APawn* UKzLocalPlayersSubsystem::TakeWaitingPawn(FPlatformUserId UserId)
 {
 	// A pawn another player has possessed since is no longer waiting
@@ -233,6 +248,9 @@ void UKzLocalPlayersSubsystem::Leave(ULocalPlayer* LocalPlayer)
 {
 	UGameInstance* GameInstance = GetGameInstance();
 	APlayerController* Player = LocalPlayer->GetPlayerController(GameInstance->GetWorld());
+
+	// In a cinematic or a fade the pawn would wait with its input off, and whoever takes it would have none
+	UKzCinematicSubsystem::ReleasePlayer(Player);
 	if (APawn* Pawn = Player ? Player->GetPawn() : nullptr)
 	{
 		Player->UnPossess();
