@@ -56,6 +56,7 @@ public:
 
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	virtual bool IsLevelBoundsRelevant() const override { return false; }
 
 protected:
 	/** Its shape, and who counts. */

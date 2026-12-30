@@ -5,6 +5,9 @@
 #include "Save/KzSaveGame.h"
 #include "Save/KzSaveSettings.h"
 #include "Checkpoint/KzCheckpointSubsystem.h"
+#include "Equipment/KzEquipmentComponent.h"
+#include "Items/KzItemComponent.h"
+#include "Levels/KzLevelSubsystem.h"
 #include "Kismet/KzAppLibrary.h"
 
 #include "Algo/AnyOf.h"
@@ -13,10 +16,13 @@
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
+#include "Engine/Level.h"
+#include "Engine/LevelStreaming.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/OnlineReplStructs.h"
+#include "GameFramework/Pawn.h"
 #include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
 #include "ImageCore.h"
@@ -125,6 +131,13 @@ namespace
 		return Saved;
 	}
 
+	/** Whether Equipment's owner keeps it in its saves. */
+	bool IsSaved(const UKzEquipmentComponent* Equipment)
+	{
+		UKzSaveComponent* SaveComponent = Equipment ? Equipment->GetOwner()->FindComponentByClass<UKzSaveComponent>() : nullptr;
+		return SaveComponent && SaveComponent->GetSaveID().IsValid() && GetSavedComponents(*SaveComponent).Contains(Equipment);
+	}
+
 	UKzSaveSubsystem* FromWorld(UWorld* World)
 	{
 		UKzSaveSubsystem* Subsystem = UKzSaveSubsystem::Get(World);
@@ -202,6 +215,18 @@ FString UKzSaveSubsystem::GetMapName(const UWorld* World)
 	return World ? UWorld::RemovePIEPrefix(World->GetPackage()->GetName()) : FString();
 }
 
+FString UKzSaveSubsystem::GetMapName(const ULevel* Level)
+{
+	if (!Level || Level->IsPersistentLevel() || Level->IsWorldPartitionRuntimeCell())
+	{
+		return GetMapName(Level ? Level->OwningWorld.Get() : nullptr);
+	}
+
+	// Loaded as an instance, its package has a name of its own
+	const ULevelStreaming* Streaming = ULevelStreaming::FindStreamingLevel(Level);
+	return UWorld::RemovePIEPrefix(Streaming && !Streaming->PackageNameToLoad.IsNone() ? Streaming->PackageNameToLoad.ToString() : Level->GetPackage()->GetName());
+}
+
 void UKzSaveSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
@@ -213,6 +238,7 @@ void UKzSaveSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 
 	ProfileChangedHandle = IKzSaveParticipant::OnProfileChanged().AddUObject(this, &ThisClass::HandleProfileChanged);
 	ActorsInitializedHandle = FWorldDelegates::OnWorldInitializedActors.AddUObject(this, &ThisClass::HandleActorsInitialized);
+	LevelAddedHandle = FWorldDelegates::LevelAddedToWorld.AddUObject(this, &ThisClass::HandleLevelAdded);
 
 	// The profile's folder is named after the player's platform id, so it waits for the player.
 	UGameInstance* GameInstance = GetGameInstance();
@@ -230,6 +256,7 @@ void UKzSaveSubsystem::Deinitialize()
 {
 	IKzSaveParticipant::OnProfileChanged().Remove(ProfileChangedHandle);
 	FWorldDelegates::OnWorldInitializedActors.Remove(ActorsInitializedHandle);
+	FWorldDelegates::LevelAddedToWorld.Remove(LevelAddedHandle);
 	GetGameInstance()->OnLocalPlayerAddedEvent.Remove(LocalPlayerHandle);
 
 	if (!PendingSaves.IsEmpty())
@@ -555,25 +582,42 @@ void UKzSaveSubsystem::ForgetSaveGroup(FGameplayTag Group)
 	UE_LOG(LogKzSave, Log, TEXT("Forgot %d saved actors of %s."), Forgotten, *Group.ToString());
 }
 
+FGuid UKzSaveSubsystem::MakeNamedID(const UKzSaveComponent& Component) const
+{
+	const FString Name = Component.SaveName.ToString();
+	FGuid ID = FGuid::NewDeterministicGuid(Name);
+	if (Component.GetOwner()->IsA<APawn>())
+	{
+		// Players of the same class share the name: each has its own state, in the order they come in
+		const auto IsOfAnother = [&Component, &ID](const TWeakObjectPtr<UKzSaveComponent>& Each)
+		{
+			const APawn* Pawn = Each.IsValid() && Each.Get() != &Component && Each->SaveID == ID ? Cast<APawn>(Each->GetOwner()) : nullptr;
+			return Pawn && Pawn->GetController();
+		};
+		for (int32 Number = 2; Components.ContainsByPredicate(IsOfAnother); ++Number)
+		{
+			ID = FGuid::NewDeterministicGuid(FString::Printf(TEXT("%s %d"), *Name, Number));
+		}
+	}
+	return ID;
+}
+
 FGuid UKzSaveSubsystem::ResolveSaveID(const UKzSaveComponent& Component) const
 {
 	switch (Component.Identity)
 	{
 	case EKzSaveIdentity::Placed:
-	{
-		// Spawned while playing, it carries its class's id, which is no place's.
-		const UKzSaveComponent* Archetype = Cast<UKzSaveComponent>(Component.GetArchetype());
-		const bool bPlaced = Component.UniqueSaveID.IsValid() && (!Archetype || Archetype == &Component || Archetype->UniqueSaveID != Component.UniqueSaveID);
-		if (!bPlaced)
-		{
-			UE_LOG(LogKzSave, Warning, TEXT("%s isn't saved: its Identity is Placed, but it wasn't placed in a level. Use Named or Spawned."), *GetNameSafe(Component.GetOwner()));
-		}
-		return bPlaced ? Component.UniqueSaveID : FGuid();
-	}
+		UE_CLOG(!Component.IsPlaced(), LogKzSave, Warning, TEXT("%s isn't saved: its Identity is Placed, but it wasn't placed in a level. Use Named or Spawned."), *GetNameSafe(Component.GetOwner()));
+		return Component.IsPlaced() ? Component.UniqueSaveID : FGuid();
 	case EKzSaveIdentity::Named:
-		return Component.SaveName.IsNone() ? FGuid() : FGuid::NewDeterministicGuid(Component.SaveName.ToString());
+		return Component.SaveName.IsNone() ? FGuid() : MakeNamedID(Component);
 	case EKzSaveIdentity::Spawned:
-		return Component.GetOwner() == RespawningActor ? RespawningID : FGuid::NewGuid();
+		if (Component.GetOwner() == RespawningActor)
+		{
+			return RespawningID;
+		}
+		// Its level hidden and shown again, it is the same one
+		return Component.SaveID.IsValid() ? Component.SaveID : FGuid::NewGuid();
 	}
 	return FGuid();
 }
@@ -584,6 +628,17 @@ bool UKzSaveSubsystem::RegisterComponent(UKzSaveComponent* Component)
 	Components.AddUnique(Component);
 	Component->Generation = Generation;
 	Component->bForgotten = false;
+	if (Component->GetOwner() == RespawningActor)
+	{
+		// Placed, until it was taken from its place
+		Component->Identity = EKzSaveIdentity::Spawned;
+	}
+	else if (Component->Identity == EKzSaveIdentity::Spawned && Component->IsPlaced())
+	{
+		// Known by its place until it leaves it, and wherever it was left
+		Component->Identity = EKzSaveIdentity::Placed;
+		Component->bSaveTransform = true;
+	}
 	Component->SaveID = ResolveSaveID(*Component);
 
 	FKzActorSaveRecord* Record = Component->SaveID.IsValid() ? Game->Actors.Find(Component->SaveID) : nullptr;
@@ -628,7 +683,7 @@ void UKzSaveSubsystem::UnregisterComponent(UKzSaveComponent* Component, EEndPlay
 	// Streamed out, or left for another map: the state it had goes with the game.
 	if (Reason == EEndPlayReason::RemovedFromWorld || Reason == EEndPlayReason::LevelTransition)
 	{
-		CaptureComponent(Component);
+		CaptureComponent(Component, Reason == EEndPlayReason::RemovedFromWorld);
 	}
 	else if (Reason == EEndPlayReason::Destroyed)
 	{
@@ -638,14 +693,34 @@ void UKzSaveSubsystem::UnregisterComponent(UKzSaveComponent* Component, EEndPlay
 		}
 		else if (Component->bRememberDestroyed)
 		{
-			FKzActorSaveRecord& Record = Game->Actors.Add(Component->SaveID);
-			Record.bDestroyed = true;
-			Record.Group = Component->ResetGroup;
+			SetDestroyed(*Component);
 		}
 	}
 }
 
-void UKzSaveSubsystem::CaptureComponent(UKzSaveComponent* Component)
+void UKzSaveSubsystem::SetDestroyed(const UKzSaveComponent& Component)
+{
+	FKzActorSaveRecord& Record = Game->Actors.Add(Component.SaveID);
+	Record.bDestroyed = true;
+	Record.Group = Component.ResetGroup;
+}
+
+void UKzSaveSubsystem::HandleLeavingLevel(UKzSaveComponent& Component)
+{
+	if (Component.Identity != EKzSaveIdentity::Placed || !Component.SaveID.IsValid() || Component.Generation != Generation)
+	{
+		return;
+	}
+
+	if (!Component.bForgotten)
+	{
+		SetDestroyed(Component);
+	}
+	Component.Identity = EKzSaveIdentity::Spawned;
+	Component.SaveID = FGuid::NewGuid();
+}
+
+void UKzSaveSubsystem::CaptureComponent(UKzSaveComponent* Component, bool bLevelGoing)
 {
 	if (!Component || !Component->SaveID.IsValid() || Component->Generation != Generation || Component->bForgotten)
 	{
@@ -653,6 +728,28 @@ void UKzSaveSubsystem::CaptureComponent(UKzSaveComponent* Component)
 	}
 
 	AActor* Owner = Component->GetOwner();
+	const UKzItemComponent* Item = Owner->FindComponentByClass<UKzItemComponent>();
+	const bool bSpawned = Component->Identity == EKzSaveIdentity::Spawned;
+
+	// Loose, it would come back next to the one its holder brings: from its save, or made again with it. Its level going without
+	// its holder, it stays there. A Named one is its holder's too, with its state.
+	const bool bBrought = Item && Component->Identity != EKzSaveIdentity::Named && Algo::AnyOf(Item->GetHolders(), [Owner, bSpawned, bLevelGoing](const FKzItemHolder& Holder)
+	{
+		const AActor* Actor = Holder.GetActor();
+		return Actor && (!bLevelGoing || Actor->GetLevel() == Owner->GetLevel()) && (IsSaved(Holder.Equipment) || (bSpawned && !Holder.PickedUpBy));
+	});
+	if (bBrought)
+	{
+		if (bSpawned)
+		{
+			Game->Actors.Remove(Component->SaveID);
+		}
+		else
+		{
+			SetDestroyed(*Component);
+		}
+		return;
+	}
 	Component->OnStateSaving.Broadcast();
 
 	FKzActorSaveRecord Record;
@@ -666,7 +763,6 @@ void UKzSaveSubsystem::CaptureComponent(UKzSaveComponent* Component)
 		Record.ComponentData.Add(Saved->GetName(), UKzSerializationLibrary::SerializeObject(Saved, EKzSerializationMode::SaveGameProperties));
 	}
 
-	const bool bSpawned = Component->Identity == EKzSaveIdentity::Spawned;
 	if (Component->bSaveTransform || bSpawned)
 	{
 		Record.bHasTransform = true;
@@ -675,7 +771,7 @@ void UKzSaveSubsystem::CaptureComponent(UKzSaveComponent* Component)
 	if (bSpawned)
 	{
 		Record.SpawnClass = TSoftClassPtr<AActor>(Owner->GetClass());
-		Record.Map = GetMapName(Owner->GetWorld());
+		Record.Map = GetMapName(Owner->GetLevel()->IsPersistentLevel() ? UKzLevelSubsystem::GetLevelFor(*Owner) : Owner->GetLevel());
 	}
 
 	Game->Actors.Add(Component->SaveID, MoveTemp(Record));
@@ -689,11 +785,35 @@ void UKzSaveSubsystem::HandleActorsInitialized(const FActorsInitializedParams& P
 		return;
 	}
 
-	const FString Map = GetMapName(World);
+	// Those of the streamed levels too: the ones shown before now waited for the world's actors
+	SpawnSaved(*World->PersistentLevel);
+	for (ULevel* Level : TArray<ULevel*>(World->GetLevels()))
+	{
+		if (Level && Level->bIsVisible)
+		{
+			HandleLevelAdded(Level, World);
+		}
+	}
+}
+
+void UKzSaveSubsystem::HandleLevelAdded(ULevel* Level, UWorld* World)
+{
+	// The cells of World Partition are of the world's map, whose actors came with it
+	if (Level && World && World->IsGameWorld() && World->AreActorsInitialized() && World->GetGameInstance() == GetGameInstance() && GetMapName(Level) != GetMapName(World))
+	{
+		SpawnSaved(*Level);
+	}
+}
+
+void UKzSaveSubsystem::SpawnSaved(ULevel& Level)
+{
+	UWorld* World = Level.OwningWorld;
+	const FString Map = GetMapName(&Level);
 	TArray<FGuid> ToSpawn;
 	for (const TPair<FGuid, FKzActorSaveRecord>& Pair : Game->Actors)
 	{
-		if (!Pair.Value.SpawnClass.IsNull() && !Pair.Value.bDestroyed && Pair.Value.Map == Map)
+		const bool bThere = Components.ContainsByPredicate([&Pair](const TWeakObjectPtr<UKzSaveComponent>& Each) { return Each.IsValid() && Each->SaveID == Pair.Key; });
+		if (!Pair.Value.SpawnClass.IsNull() && !Pair.Value.bDestroyed && Pair.Value.Map == Map && !bThere)
 		{
 			ToSpawn.Add(Pair.Key);
 		}
@@ -704,7 +824,12 @@ void UKzSaveSubsystem::HandleActorsInitialized(const FActorsInitializedParams& P
 		const FKzActorSaveRecord& Record = Game->Actors[ID];
 		UClass* Class = Record.SpawnClass.LoadSynchronous();
 		const FTransform Transform = Record.Transform;
-		AActor* Actor = Class ? World->SpawnActorDeferred<AActor>(Class, Transform, nullptr, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn) : nullptr;
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		Params.OverrideLevel = &Level;
+		Params.bDeferConstruction = true;
+		Params.TransformScaleMethod = ESpawnActorScaleMethod::OverrideRootScale;
+		AActor* Actor = Class ? World->SpawnActor<AActor>(Class, Transform, Params) : nullptr;
 		if (!Actor)
 		{
 			UE_LOG(LogKzSave, Warning, TEXT("Couldn't spawn %s again."), *Record.SpawnClass.ToString());

@@ -8,7 +8,9 @@
 #include "Items/Fragments/KzItemFragment_Storable.h"
 #include "Items/KzItemComponent.h"
 #include "Inventory/KzInventoryComponent.h"
+#include "Levels/KzLevelSubsystem.h"
 #include "Misc/KzTransformSource.h"
+#include "Save/KzSaveComponent.h"
 
 #include "Net/UnrealNetwork.h"
 #include "Engine/World.h"
@@ -157,9 +159,33 @@ void UKzEquipmentComponent::RestoreSavedItems()
 
 void UKzEquipmentComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	// Leaving for another map, the engine destroys the players' pawns first
+	const bool bDestroyed = EndPlayReason == EEndPlayReason::Destroyed && !GetWorld()->bIsTearingDown;
 	for (FEquippedSlot& Slot : EquipmentList.Slots)
 	{
+		AActor* ItemActor = Slot.HeldActor.Get();
+
+		// Both go: saved as held, it isn't saved again as let go of. Unless only the holder's level goes, and it stays
+		const bool bBothGo = ItemActor && !bDestroyed && (EndPlayReason != EEndPlayReason::RemovedFromWorld || ItemActor->GetLevel() == GetOwner()->GetLevel());
+		UKzSaveComponent* Save = bBothGo ? ItemActor->FindComponentByClass<UKzSaveComponent>() : nullptr;
+		if (Save)
+		{
+			Save->CaptureState();
+		}
 		ReleaseItemActor(Slot);
+
+		const UKzItemComponent* Item = ItemActor ? ItemActor->FindComponentByClass<UKzItemComponent>() : nullptr;
+		if (Item && !Item->IsHeld())
+		{
+			if (Save)
+			{
+				Save->bForgotten = true;
+			}
+			else if (bDestroyed && !ItemActor->IsActorBeingDestroyed())
+			{
+				UKzLevelSubsystem::LeaveInLevel(*ItemActor, *GetOwner());
+			}
+		}
 	}
 
 	Super::EndPlay(EndPlayReason);
@@ -888,7 +914,17 @@ bool UKzEquipmentComponent::RemoveItem(FGameplayTag SlotID, FKzItemInstance& Out
 	// Still held by other slots, it stays with them. Let go by its last, it goes to the backpack or drops, unless it is being destroyed
 	AActor* ItemActor = OutUnequippedItem.SpawnedActor;
 	const UKzItemComponent* ItemComp = ItemActor ? ItemActor->FindComponentByClass<UKzItemComponent>() : nullptr;
-	if (bLetGo && (!ItemComp || !ItemComp->IsHeld()) && !(ItemActor && ItemActor->IsActorBeingDestroyed()))
+	if (ItemComp && ItemComp->IsHeld())
+	{
+		// In the level of one who still holds it, to go with them
+		const TArray<FKzItemHolder> Holders = ItemComp->GetHolders();
+		const AActor* Holder = Holders[0].GetActor();
+		if (Holder && !Holders.ContainsByPredicate([ItemActor](const FKzItemHolder& Each) { return Each.GetActor() && Each.GetActor()->GetLevel() == ItemActor->GetLevel(); }))
+		{
+			UKzLevelSubsystem::LeaveInLevel(*ItemActor, *Holder);
+		}
+	}
+	else if (bLetGo && !(ItemActor && ItemActor->IsActorBeingDestroyed()))
 	{
 		bool bSentToInventory = false;
 
@@ -913,13 +949,15 @@ bool UKzEquipmentComponent::RemoveItem(FGameplayTag SlotID, FKzItemInstance& Out
 				{
 					FActorSpawnParameters SpawnParams;
 					SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-					SpawnParams.OverrideLevel = GetOwner()->GetLevel();
+					SpawnParams.OverrideLevel = UKzLevelSubsystem::GetLevelFor(*GetOwner());
 					OutUnequippedItem.SpawnedActor = GetWorld()->SpawnActor<AActor>(WorldClass, GetOwner()->GetActorLocation(), GetOwner()->GetActorRotation(), SpawnParams);
 				}
 			}
 
 			if (AActor* DroppedActor = OutUnequippedItem.SpawnedActor)
 			{
+				UKzLevelSubsystem::LeaveInLevel(*DroppedActor, *GetOwner());
+
 				// Safe drop: push the dropped item clear of the character so it doesn't
 				// land inside the capsule. Custom-attachment items manage their own
 				// placement, so we must not relocate them.

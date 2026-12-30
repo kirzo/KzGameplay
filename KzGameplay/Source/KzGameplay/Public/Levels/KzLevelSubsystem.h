@@ -9,6 +9,7 @@
 class AKzLevelGate;
 class APawn;
 class UKzLevelGraph;
+class ULevel;
 class ULevelStreamingDynamic;
 class UPawnMovementComponent;
 struct FActorsInitializedParams;
@@ -23,7 +24,8 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FKzLevelTravelSignature);
  * Plays the game's Level Graph: the Persistent Map of Project Settings -> Kz Levels stays open, with one level loaded in it at its place
  * of the graph and those its seamless gates lead to loaded hidden, which don't play until they are shown. Crossing a gate takes everyone
  * to the next level, with what they carry, raises the Facts of the connection and unloads the level left, so it starts anew when they
- * come back. There is none without a graph, or in any other map. kz.Level.List and kz.Level.Go jump between levels.
+ * come back: only what has a Kz Save Component is as it was. The game starts at the level of the current checkpoint, or at the Start Level
+ * without one. There is none without a graph, or in any other map. kz.Level.List and kz.Level.Go jump between levels.
  */
 UCLASS()
 class KZGAMEPLAY_API UKzLevelSubsystem : public UTickableWorldSubsystem
@@ -59,6 +61,12 @@ public:
 	/** From the moment everyone is through a gate, or a fade starts, until the level left is gone. */
 	UFUNCTION(BlueprintPure, Category = "Levels")
 	bool IsTravelling() const { return Stage >= EStage::Closing; }
+
+	/** Where what Actor leaves loose goes, to go away with it: the level Actor is in, or for one in the Persistent Map, as players are, the one being played. Without a Level Graph, the persistent level. */
+	static ULevel* GetLevelFor(const AActor& Actor);
+
+	/** Item, let go of by Holder, stays in the level Holder is in. */
+	static void LeaveInLevel(AActor& Item, const AActor& Holder);
 
 	/** The pawns with a player: not one a player left behind. */
 	TArray<APawn*> GetPlayerPawns() const;
@@ -113,13 +121,18 @@ private:
 	TWeakObjectPtr<AKzLevelGate> ExitGate;
 	TMap<TWeakObjectPtr<APawn>, FTraveller> Travellers;
 	TArray<TWeakObjectPtr<UPawnMovementComponent>> Frozen;
+
+	/** The last level left, until it is hidden: its actors save their state as it goes, before the same level shows again. */
 	TWeakObjectPtr<ULevelStreamingDynamic> Leaving;
+
 	float Timer = 0.0f;
 
 	FDelegateHandle ActorsInitializedHandle;
 
-	/** Loads the Start Level at once, before the players spawn: the GameMode finds its Player Start. */
+	/** Loads the current checkpoint's level, or the Start Level, at once and before the players spawn: the GameMode finds where they start. */
 	void HandleActorsInitialized(const FActorsInitializedParams& Params);
+
+	bool IsLeaving() const;
 
 	UFUNCTION()
 	void HandleRoomShown();
@@ -162,6 +175,9 @@ private:
 
 	/** Moves Pawn, what its equipment holds and all that is attached to them out of the level about to go. */
 	void Carry(APawn& Pawn) const;
+
+	/** Moves Actors, with all that is attached to them, to Level as they are. */
+	static void MoveTo(TArray<AActor*> Actors, ULevel& Level);
 
 	/** Stands Pawns side by side around Point, facing Direction, from the Slot-th place on. */
 	void Place(TConstArrayView<APawn*> Pawns, const FVector& Point, const FVector& Direction, int32 Slot) const;

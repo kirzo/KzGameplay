@@ -6,6 +6,8 @@
 #include "Checkpoint/KzCheckpointSettings.h"
 #include "Cinematics/KzCinematicSubsystem.h"
 #include "Facts/KzFactSubsystem.h"
+#include "Levels/KzLevelGraph.h"
+#include "Levels/KzLevelSubsystem.h"
 #include "Save/KzSaveGame.h"
 #include "Save/KzSaveSubsystem.h"
 #include "Serialization/KzSerializationLibrary.h"
@@ -13,6 +15,7 @@
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
+#include "Engine/LocalPlayer.h"
 #include "Engine/TargetPoint.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -110,9 +113,19 @@ FKzCheckpointSaveData UKzCheckpointSubsystem::MakeData(const AKzCheckpoint& Chec
 	FKzCheckpointSaveData Data;
 	Data.ID = Checkpoint.GetCheckpointID();
 	Data.Map = UKzSaveSubsystem::GetMapName(Checkpoint.GetWorld());
+	const UKzLevelSubsystem* Levels = UKzLevelSubsystem::Get(&Checkpoint);
+	if (const FKzLevelNode* Level = Levels && Levels->GetGraph() ? Levels->GetGraph()->FindLevelByMap(UKzSaveSubsystem::GetMapName(Checkpoint.GetLevel())) : nullptr)
+	{
+		Data.Level = Level->ID;
+	}
 	Data.Transform = Checkpoint.GetActorTransform();
 	Data.Label = Checkpoint.GetPlaceName();
 	return Data;
+}
+
+FGuid UKzCheckpointSubsystem::GetCurrentLevel(const UWorld* World) const
+{
+	return Current.ID.IsValid() && Current.Map == UKzSaveSubsystem::GetMapName(World) ? Current.Level : FGuid();
 }
 
 AActor* UKzCheckpointSubsystem::ChoosePlayerStart(AController* Player)
@@ -123,17 +136,33 @@ AActor* UKzCheckpointSubsystem::ChoosePlayerStart(AController* Player)
 		return nullptr;
 	}
 
-	if (AKzCheckpoint* Checkpoint = GetCurrentCheckpoint())
+	// While one logs in, its controller isn't its local player's yet: it goes after those already in
+	const APlayerController* Controller = Cast<APlayerController>(Player);
+	const ULocalPlayer* LocalPlayer = Controller ? Controller->GetLocalPlayer() : nullptr;
+	const int32 Slot = LocalPlayer ? GetGameInstance()->GetLocalPlayers().IndexOfByKey(LocalPlayer) : Controller ? GetPlayers().Num() : 0;
+	AKzCheckpoint* Checkpoint = GetCurrentCheckpoint();
+	if (Checkpoint && Slot <= 0)
 	{
 		return Checkpoint;
 	}
 
-	// Not loaded yet, as in a World Partition cell away from the start.
+	// The levels of a graph load before the players: not in one of them, it is gone from the game.
+	if (!Checkpoint && UKzLevelSubsystem::Get(World))
+	{
+		return nullptr;
+	}
+
+	// Beside the first player, or not loaded yet, as in a World Partition cell away from the start.
+	const FTransform Spot = Checkpoint ? Checkpoint->GetPlayerSpot(Slot) : Current.Transform;
 	FActorSpawnParameters Params;
 	Params.ObjectFlags |= RF_Transient;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	ATargetPoint* Point = World->SpawnActor<ATargetPoint>(Current.Transform.GetLocation(), Current.Transform.Rotator(), Params);
-	TempStart = Point;
+	ATargetPoint* Point = World->SpawnActor<ATargetPoint>(Spot.GetLocation(), Spot.Rotator(), Params);
+	if (Point)
+	{
+		// The player spawns at it right away.
+		Point->SetLifeSpan(1.0f);
+	}
 	return Point;
 }
 
@@ -240,13 +269,14 @@ void UKzCheckpointSubsystem::Restart(const FString& What, TFunction<void(TFuncti
 	OnRestartStarted.Broadcast();
 
 	const UKzCheckpointSettings* Settings = UKzCheckpointSettings::Get();
-	if (APlayerController* Player = GetGameInstance()->GetFirstLocalPlayerController())
+	const TArray<APlayerController*> Players = GetPlayers();
+	for (APlayerController* Player : Players)
 	{
 		UKzCinematicSubsystem::PushCinematicMode(Player, this, FKzCinematicSettings());
-		if (Player->PlayerCameraManager)
-		{
-			Player->PlayerCameraManager->StartCameraFade(0.0f, 1.0f, FMath::Max(Settings->FadeOutTime, 0.01f), Settings->FadeColor, Settings->bFadeAudio, true);
-		}
+	}
+	if (!Players.IsEmpty() && Players[0]->PlayerCameraManager)
+	{
+		Players[0]->PlayerCameraManager->StartCameraFade(0.0f, 1.0f, FMath::Max(Settings->FadeOutTime, 0.01f), Settings->FadeColor, Settings->bFadeAudio, true);
 	}
 
 	// Real time, so a paused or slowed game doesn't hold it.
@@ -269,11 +299,24 @@ void UKzCheckpointSubsystem::Restart(const FString& What, TFunction<void(TFuncti
 			}
 
 			UE_LOG(LogKzCheckpoint, Warning, TEXT("The game couldn't be made ready: staying here."));
-			APlayerController* Player = This->GetGameInstance()->GetFirstLocalPlayerController();
-			This->Finish(Player, Player ? Player->GetPawn() : nullptr);
+			This->Finish();
 		});
 		return false;
 	}), Settings->FadeOutTime);
+}
+
+TArray<APlayerController*> UKzCheckpointSubsystem::GetPlayers() const
+{
+	TArray<APlayerController*> Players;
+	const UWorld* World = GetGameInstance()->GetWorld();
+	for (const ULocalPlayer* LocalPlayer : GetGameInstance()->GetLocalPlayers())
+	{
+		if (APlayerController* Player = LocalPlayer ? LocalPlayer->GetPlayerController(World) : nullptr)
+		{
+			Players.Add(Player);
+		}
+	}
+	return Players;
 }
 
 void UKzCheckpointSubsystem::OpenMap()
@@ -304,13 +347,14 @@ void UKzCheckpointSubsystem::HandlePostLoadMap(UWorld* World)
 
 	// Black from the first frame.
 	const UKzCheckpointSettings* Settings = UKzCheckpointSettings::Get();
-	if (APlayerController* Player = GetGameInstance()->GetFirstLocalPlayerController(World))
+	const TArray<APlayerController*> Players = GetPlayers();
+	for (APlayerController* Player : Players)
 	{
 		UKzCinematicSubsystem::PushCinematicMode(Player, this, FKzCinematicSettings());
-		if (Player->PlayerCameraManager)
-		{
-			Player->PlayerCameraManager->SetManualCameraFade(1.0f, Settings->FadeColor, Settings->bFadeAudio);
-		}
+	}
+	if (!Players.IsEmpty() && Players[0]->PlayerCameraManager)
+	{
+		Players[0]->PlayerCameraManager->SetManualCameraFade(1.0f, Settings->FadeColor, Settings->bFadeAudio);
 	}
 
 	Ticker = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &ThisClass::TickStreaming));
@@ -319,16 +363,19 @@ void UKzCheckpointSubsystem::HandlePostLoadMap(UWorld* World)
 bool UKzCheckpointSubsystem::TickStreaming(float DeltaTime)
 {
 	UWorld* World = GetGameInstance()->GetWorld();
-	APlayerController* Player = GetGameInstance()->GetFirstLocalPlayerController(World);
-	APawn* Pawn = Player ? Player->GetPawn() : nullptr;
+	const TArray<APlayerController*> Players = GetPlayers();
+	const APawn* Pawn = Players.IsEmpty() ? nullptr : Players[0]->GetPawn();
 
-	// Still, so it doesn't fall through ground that isn't there yet.
-	UPawnMovementComponent* Movement = Pawn ? Pawn->GetMovementComponent() : nullptr;
-	if (Movement && !FrozenMovement.IsValid())
+	// Still, so no one falls through ground that isn't there yet.
+	for (const APlayerController* Player : Players)
 	{
-		Movement->StopMovementImmediately();
-		Movement->Deactivate();
-		FrozenMovement = Movement;
+		UPawnMovementComponent* Movement = Player->GetPawn() ? Player->GetPawn()->GetMovementComponent() : nullptr;
+		if (Movement && Movement->IsActive())
+		{
+			Movement->StopMovementImmediately();
+			Movement->Deactivate();
+			Frozen.Add(Movement);
+		}
 	}
 
 	const UWorldPartitionSubsystem* Partition = World ? World->GetSubsystem<UWorldPartitionSubsystem>() : nullptr;
@@ -346,37 +393,36 @@ bool UKzCheckpointSubsystem::TickStreaming(float DeltaTime)
 	}
 
 	Ticker.Reset();
-	Finish(Player, Pawn);
+	Finish();
 	return false;
 }
 
-void UKzCheckpointSubsystem::Finish(APlayerController* Player, APawn* Pawn)
+void UKzCheckpointSubsystem::Finish()
 {
-	if (UPawnMovementComponent* Movement = FrozenMovement.Get())
+	for (const TWeakObjectPtr<UPawnMovementComponent>& Movement : Frozen)
 	{
-		Movement->Activate();
-	}
-	FrozenMovement.Reset();
-
-	if (AActor* Point = TempStart.Get())
-	{
-		Point->Destroy();
-	}
-	TempStart.Reset();
-
-	if (AKzCheckpoint* Checkpoint = Pawn && Step == EStep::Streaming ? GetCurrentCheckpoint() : nullptr)
-	{
-		Checkpoint->RunRespawnAction(Pawn);
-	}
-
-	if (Player)
-	{
-		const UKzCheckpointSettings* Settings = UKzCheckpointSettings::Get();
-		if (Player->PlayerCameraManager)
+		if (Movement.IsValid())
 		{
-			Player->PlayerCameraManager->StartCameraFade(1.0f, 0.0f, FMath::Max(Settings->FadeInTime, 0.01f), Settings->FadeColor, Settings->bFadeAudio, false);
+			Movement->Activate();
+		}
+	}
+	Frozen.Reset();
+
+	const TArray<APlayerController*> Players = GetPlayers();
+	AKzCheckpoint* Checkpoint = Step == EStep::Streaming ? GetCurrentCheckpoint() : nullptr;
+	for (APlayerController* Player : Players)
+	{
+		if (Checkpoint && Player->GetPawn())
+		{
+			Checkpoint->RunRespawnAction(Player->GetPawn());
 		}
 		UKzCinematicSubsystem::RemoveCinematicMode(Player, this);
+	}
+
+	if (!Players.IsEmpty() && Players[0]->PlayerCameraManager)
+	{
+		const UKzCheckpointSettings* Settings = UKzCheckpointSettings::Get();
+		Players[0]->PlayerCameraManager->StartCameraFade(1.0f, 0.0f, FMath::Max(Settings->FadeInTime, 0.01f), Settings->FadeColor, Settings->bFadeAudio, false);
 	}
 
 	Step = EStep::None;

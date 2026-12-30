@@ -15,15 +15,16 @@ class UBillboardComponent;
 class UCapsuleComponent;
 class UKzSaveComponent;
 class UKzSensorComponent;
+class UScriptableActionRunner;
 struct FKzOverlapResult;
 
 /**
- * Where the player respawns: a character's capsule that settles on the ground as it is moved in the editor. It is one checkpoint of
- * the game's Checkpoint Graph, which has its name, order and Facts; the actor has what needs the level. It activates when the player
+ * Where the players respawn: a character's capsule that settles on the ground as it is moved in the editor. It is one checkpoint of
+ * the game's Checkpoint Graph, which has its name, order and Facts; the actor has what needs the level. It activates when a player
  * enters its sensor, tagged Sensor.Checkpoint, or with Activate: it raises the Facts of its checkpoint, becomes the current one,
- * autosaves with its name and runs Activation Action. Restart From Checkpoint brings the player back here and runs Respawn Action,
- * both with the player's pawn as Player. It isn't a Player Start, so the GameMode doesn't pick it for a new game: its Choose Player
- * Start asks the Kz Checkpoint Subsystem.
+ * autosaves with its name and runs Activation Action. Restart From Checkpoint brings the players back here, side by side, and runs
+ * Respawn Action for each, both with the player's pawn as Player. It isn't a Player Start, so the GameMode doesn't pick it for a new
+ * game: its Choose Player Start asks the Kz Checkpoint Subsystem.
  */
 UCLASS(HideCategories = (Input, Physics, Collision, LOD, Cooking, Replication, HLOD, Rendering))
 class KZGAMEPLAY_API AKzCheckpoint : public AActor
@@ -57,7 +58,7 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Checkpoint")
 	FScriptableAction ActivationAction;
 
-	/** Runs when the player respawns here: refill health, a get-up animation. */
+	/** Runs for each player that respawns here: refill health, a get-up animation. */
 	UPROPERTY(EditAnywhere, Category = "Checkpoint")
 	FScriptableAction RespawnAction;
 
@@ -65,9 +66,9 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Checkpoint")
 	bool bSnapToGround = true;
 
-	/** Activates it, unless Activation Requirement isn't met or, with Once, it has activated before. */
+	/** Activates it for Player, or for the first one with a pawn, unless Activation Requirement isn't met or, with Once, it has activated before. */
 	UFUNCTION(BlueprintCallable, Category = "Checkpoint")
-	bool Activate();
+	bool Activate(APawn* Player = nullptr);
 
 	UFUNCTION(BlueprintPure, Category = "Checkpoint")
 	bool HasActivated() const { return bActivated; }
@@ -84,6 +85,9 @@ public:
 
 	/** Its node's Label, or its own name without one: for logs and console commands. */
 	FString Describe() const;
+
+	/** Where the Slot-th player respawns: the first at the checkpoint and the others beside it, Join Distance apart. */
+	FTransform GetPlayerSpot(int32 Slot) const;
 
 	void RunRespawnAction(APawn* Player);
 
@@ -132,6 +136,10 @@ private:
 	bool bActivated = false;
 
 	FTimerHandle RetryTimer;
+
+	/** Respawn Action, running for each player. */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UScriptableActionRunner>> RespawnActions;
 
 	bool TryActivate(APawn* Player);
 	void Retry();

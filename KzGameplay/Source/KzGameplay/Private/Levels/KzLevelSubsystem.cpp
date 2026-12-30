@@ -4,11 +4,12 @@
 #include "Levels/KzLevelGate.h"
 #include "Levels/KzLevelGraph.h"
 #include "Levels/KzLevelSettings.h"
-#include "Actors/KzStandIn.h"
+#include "Checkpoint/KzCheckpointSubsystem.h"
 #include "Cinematics/KzCinematicSubsystem.h"
 #include "Equipment/KzEquipmentComponent.h"
 #include "Facts/KzFactSubsystem.h"
 #include "LocalPlayers/KzLocalPlayersSubsystem.h"
+#include "Save/KzSaveComponent.h"
 #include "Save/KzSaveSubsystem.h"
 
 #include "Camera/PlayerCameraManager.h"
@@ -38,10 +39,6 @@ namespace KzLevels
 
 	/** How near another, in cm, one who joins them appears: farther than that, they came back at the start of the level. */
 	constexpr double BesideDistance = 500.0;
-
-	/** How far above and below a place its ground is looked for. */
-	constexpr float GroundAbove = 100.0f;
-	constexpr float GroundBelow = 300.0f;
 
 	void ListCommand(const TArray<FString>& Args, UWorld* World, FOutputDevice& Ar)
 	{
@@ -118,7 +115,12 @@ void UKzLevelSubsystem::HandleActorsInitialized(const FActorsInitializedParams& 
 		return;
 	}
 
-	const FKzLevelNode* Start = Graph ? Graph->FindLevel(Graph->StartLevel) : nullptr;
+	const UKzCheckpointSubsystem* Checkpoints = UKzCheckpointSubsystem::Get(World);
+	const FKzLevelNode* Start = Graph && Checkpoints ? Graph->FindLevel(Checkpoints->GetCurrentLevel(World)) : nullptr;
+	if ((!Start || Start->Map.IsNull()) && Graph)
+	{
+		Start = Graph->FindLevel(Graph->StartLevel);
+	}
 	ULevelStreamingDynamic* Room = Start ? FindOrLoadRoom(Start->ID) : nullptr;
 	if (!Room)
 	{
@@ -167,6 +169,31 @@ TArray<APawn*> UKzLevelSubsystem::GetTravellers() const
 		Pawns.Append(LocalPlayers->GetWaitingPawns());
 	}
 	return Pawns;
+}
+
+ULevel* UKzLevelSubsystem::GetLevelFor(const AActor& Actor)
+{
+	ULevel* Persistent = Actor.GetWorld()->PersistentLevel;
+	const UKzLevelSubsystem* Levels = Get(&Actor);
+	if (!Levels || Actor.GetLevel() != Persistent)
+	{
+		return Levels ? Actor.GetLevel() : Persistent;
+	}
+
+	// Through an open gate, or once a fade leaves its level, it is already in the next one
+	const FTraveller* Traveller = Levels->Travellers.Find(const_cast<APawn*>(Cast<APawn>(&Actor)));
+	const bool bInNext = (Traveller && Traveller->bAcross) || Levels->Stage >= EStage::Unloading;
+	const TObjectPtr<ULevelStreamingDynamic>* Room = Levels->Rooms.Find(bInNext ? Levels->NextLevel : Levels->CurrentLevel);
+	return Room && (*Room)->IsLevelVisible() ? (*Room)->GetLoadedLevel() : Persistent;
+}
+
+void UKzLevelSubsystem::LeaveInLevel(AActor& Item, const AActor& Holder)
+{
+	// Without levels of a graph, one placed in a World Partition cell stays in its cell
+	if (Get(&Holder) || !Item.HasAnyFlags(RF_WasLoaded))
+	{
+		MoveTo({ &Item }, *GetLevelFor(Holder));
+	}
 }
 
 ULevelStreamingDynamic* UKzLevelSubsystem::FindOrLoadRoom(const FGuid& LevelID)
@@ -301,10 +328,7 @@ bool UKzLevelSubsystem::Cross(AKzLevelGate& Gate)
 	NextLevel = Next->ID;
 	ArrivalGate = Exit->To;
 	Stage = EStage::Opening;
-	if (ULevelStreamingDynamic* Room = FindOrLoadRoom(NextLevel))
-	{
-		Room->SetShouldBeVisible(true);
-	}
+	FindOrLoadRoom(NextLevel);
 	return true;
 }
 
@@ -332,6 +356,10 @@ void UKzLevelSubsystem::Tick(float DeltaTime)
 		if (HasNextFailed())
 		{
 			Stage = EStage::None;
+		}
+		else if (!IsLeaving())
+		{
+			Rooms[NextLevel]->SetShouldBeVisible(true);
 		}
 		break;
 
@@ -363,7 +391,7 @@ void UKzLevelSubsystem::Tick(float DeltaTime)
 			{
 				Carry(*Pawn);
 			}
-			UnloadRoom(CurrentLevel);
+			Leaving = UnloadRoom(CurrentLevel);
 			if (AKzLevelGate* Gate = FindGate(NextLevel, ArrivalGate))
 			{
 				Gate->SetDoorHidden(false);
@@ -407,7 +435,7 @@ void UKzLevelSubsystem::Tick(float DeltaTime)
 		break;
 
 	case EStage::Unloading:
-		if (!Leaving.IsValid() || !Leaving->IsLevelVisible())
+		if (!IsLeaving())
 		{
 			Rooms[NextLevel]->SetShouldBeVisible(true);
 			Stage = EStage::Showing;
@@ -429,6 +457,11 @@ void UKzLevelSubsystem::Tick(float DeltaTime)
 	default:
 		break;
 	}
+}
+
+bool UKzLevelSubsystem::IsLeaving() const
+{
+	return Leaving.IsValid() && Leaving->IsLevelVisible();
 }
 
 void UKzLevelSubsystem::HandleRoomShown()
@@ -567,7 +600,13 @@ void UKzLevelSubsystem::StartClosing()
 void UKzLevelSubsystem::CancelOpening()
 {
 	SetGatesOpen(false);
-	UnloadRoom(NextLevel);
+
+	// With what they took from it
+	for (APawn* Pawn : GetTravellers())
+	{
+		Carry(*Pawn);
+	}
+	Leaving = UnloadRoom(NextLevel);
 	Stage = EStage::None;
 	ExitGate = nullptr;
 	Travellers.Reset();
@@ -685,22 +724,32 @@ void UKzLevelSubsystem::Carry(APawn& Pawn) const
 			}
 		}
 	}
-	for (int32 Index = 0; Index < Carried.Num(); ++Index)
+	MoveTo(MoveTemp(Carried), *GetWorld()->PersistentLevel);
+}
+
+void UKzLevelSubsystem::MoveTo(TArray<AActor*> Actors, ULevel& Level)
+{
+	for (int32 Index = 0; Index < Actors.Num(); ++Index)
 	{
 		TArray<AActor*> Attached;
-		Carried[Index]->GetAttachedActors(Attached);
+		Actors[Index]->GetAttachedActors(Attached);
 		for (AActor* Actor : Attached)
 		{
-			Carried.AddUnique(Actor);
+			Actors.AddUnique(Actor);
 		}
 	}
 
-	ULevel* Persistent = GetWorld()->PersistentLevel;
-	for (AActor* Actor : Carried)
+	for (AActor* Actor : Actors)
 	{
-		if (Actor->GetLevel() == Persistent)
+		if (Actor->GetLevel() == &Level)
 		{
 			continue;
+		}
+
+		UKzSaveSubsystem* Save = UKzSaveSubsystem::Get(Actor);
+		if (UKzSaveComponent* SaveComponent = Save ? Actor->FindComponentByClass<UKzSaveComponent>() : nullptr)
+		{
+			Save->HandleLeavingLevel(*SaveComponent);
 		}
 
 		// Moved, it registers its ticks again, which turns on those that start on
@@ -715,7 +764,7 @@ void UKzLevelSubsystem::Carry(APawn& Pawn) const
 		}
 
 		// Its components stay registered: registered again, a flame would start over and a character would lose its abilities
-		Actor->Rename(nullptr, Persistent, REN_SkipComponentRegWork);
+		Actor->Rename(nullptr, &Level, REN_SkipComponentRegWork);
 		Actor->SetActorTickEnabled(bTicks);
 		for (UActorComponent* Component : Still)
 		{
@@ -726,27 +775,14 @@ void UKzLevelSubsystem::Carry(APawn& Pawn) const
 
 void UKzLevelSubsystem::Place(TConstArrayView<APawn*> Pawns, const FVector& Point, const FVector& Direction, int32 Slot) const
 {
-	const UWorld* World = GetWorld();
-	const FVector Side = FVector::CrossProduct(FVector::UpVector, Direction);
 	for (APawn* Pawn : Pawns)
 	{
 		float Radius = 0.0f;
 		float HalfHeight = 0.0f;
 		Pawn->GetSimpleCollisionCylinder(Radius, HalfHeight);
 
-		// The first at the point, then one to each side in turn, unless there is a wall between or no ground
+		const FVector Feet = UKzLocalPlayersSubsystem::FindPlaceInLine(*GetWorld(), Point, Direction, Slot++, KzLevels::PlaceSpacing, Radius, HalfHeight, Pawn);
 		const FVector Up(0.0, 0.0, HalfHeight);
-		const FVector Spot = Point + Side * KzLevels::PlaceSpacing * ((Slot + 1) / 2) * (Slot % 2 ? 1.0 : -1.0);
-		++Slot;
-		const FCollisionQueryParams Params(SCENE_QUERY_STAT(KzLevelPlace), false, Pawn);
-		FVector Feet;
-		if (World->LineTraceTestByChannel(Point + Up, Spot + Up, ECC_Visibility, Params) || !AKzStandIn::FindGround(World, Spot, Radius, KzLevels::GroundAbove, KzLevels::GroundBelow, ECC_Pawn, Pawn, Feet))
-		{
-			if (!AKzStandIn::FindGround(World, Point, Radius, KzLevels::GroundAbove, KzLevels::GroundBelow, ECC_Pawn, Pawn, Feet))
-			{
-				Feet = Point;
-			}
-		}
 
 		if (UPawnMovementComponent* Movement = Pawn->GetMovementComponent())
 		{

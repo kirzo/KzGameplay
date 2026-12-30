@@ -2,7 +2,9 @@
 
 #include "Spawning/KzSpawnComponent.h"
 #include "KzDrawDebugHelpers.h"
+#include "Items/KzItemComponent.h"
 #include "Kismet/KzSystemLibrary.h"
+#include "Levels/KzLevelSubsystem.h"
 #include "Math/Geometry/KzShapeInstance.h"
 #include "Pooling/KzActorPoolSubsystem.h"
 #include "ScriptableContext.h"
@@ -103,6 +105,32 @@ void UKzSpawnComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		}
 	}
 
+	// Its level of the Level Graph goes, and those of the pool aren't in it
+	if (EndPlayReason == EEndPlayReason::RemovedFromWorld && UKzLevelSubsystem::Get(this))
+	{
+		TArray<AActor*> Pooled;
+		if (bUsePool)
+		{
+			GetSpawnedActors(Pooled);
+		}
+		for (AActor* Actor : Pooled)
+		{
+			// Taken, it goes on with its holder
+			const UKzItemComponent* Item = Actor->FindComponentByClass<UKzItemComponent>();
+			if (!Item || !Item->IsHeld())
+			{
+				Despawn(Actor);
+			}
+		}
+		for (const TPair<TObjectKey<AActor>, TWeakObjectPtr<UScriptableActionRunner>>& Running : RunningActions)
+		{
+			if (Running.Value.IsValid())
+			{
+				Running.Value->Cancel();
+			}
+		}
+	}
+
 	Super::EndPlay(EndPlayReason);
 }
 
@@ -185,7 +213,9 @@ AActor* UKzSpawnComponent::Spawn(TSubclassOf<AActor> Class, FString& OutWhy)
 	}
 
 	UKzActorPoolSubsystem* Pool = bUsePool ? UKzActorPoolSubsystem::Get(this) : nullptr;
-	AActor* Actor = Pool ? Pool->Acquire(Class, Transform) : GetWorld()->SpawnActor<AActor>(Class, Transform);
+	FActorSpawnParameters Params;
+	Params.OverrideLevel = UKzLevelSubsystem::GetLevelFor(*GetOwner());
+	AActor* Actor = Pool ? Pool->Acquire(Class, Transform) : GetWorld()->SpawnActor<AActor>(Class, Transform, Params);
 	if (!Actor)
 	{
 		OutWhy = TEXT("the spawn itself failed");

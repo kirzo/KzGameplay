@@ -30,14 +30,14 @@ enum class EKzSaveIdentity : uint8
 	/** A fixed name, for one-of-a-kind actors made while playing, such as the player: as they appear they take what was saved under it. */
 	Named,
 
-	/** Made while playing and kept, such as a dropped item: its class, map and transform are saved, and the map spawns it again with its state. */
+	/** Made while playing and kept, such as a dropped item: its class, map and transform are saved, and the map spawns it again with its state. One placed in a level is known by its place, as Placed, until it is taken to another. */
 	Spawned
 };
 
 /**
  * Saves its owner with the game: the SaveGame properties of the actor, of its components or of some of them. It is captured on
  * every save, as its level streams out and as the map changes, and its state comes back before BeginPlay. Destroyed while
- * playing, it is remembered and doesn't come back.
+ * playing, it is remembered and doesn't come back. An item someone holds isn't saved as loose: whoever holds it has it in their equipment.
  */
 UCLASS(ClassGroup = (KzGameplay), meta = (BlueprintSpawnableComponent))
 class KZGAMEPLAY_API UKzSaveComponent : public UActorComponent
@@ -51,10 +51,10 @@ public:
 	EKzSaveIdentity Identity = EKzSaveIdentity::Placed;
 
 	/** Made in the editor for each actor placed in a level. */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Save", meta = (EditCondition = "Identity == EKzSaveIdentity::Placed", EditConditionHides))
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Save", meta = (EditCondition = "Identity == EKzSaveIdentity::Placed", EditConditionHides, SkipUCSModifiedProperties))
 	FGuid UniqueSaveID;
 
-	/** One actor at a time uses it. */
+	/** One actor at a time uses it. Players of the same class at once each have their own under it, in the order they come in. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Save", meta = (EditCondition = "Identity == EKzSaveIdentity::Named", EditConditionHides))
 	FName SaveName;
 
@@ -95,10 +95,13 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Save")
 	FGuid GetSaveID() const { return SaveID; }
 
+	/** Whether it was placed in a level: spawned while playing, it has its class's id, which is no place's. */
+	bool IsPlaced() const;
+
 	/** The game it registered in; a load, revert or new game makes it stale. */
 	int32 GetGeneration() const { return Generation; }
 
-	/** Forget Save Group forgot it: it isn't saved again until the map reloads it. */
+	/** Forget Save Group forgot it, or it went with whoever held it: it isn't saved again until the map reloads it. */
 	bool bForgotten = false;
 
 protected:

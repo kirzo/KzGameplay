@@ -32,6 +32,10 @@ struct FKzCheckpointSaveData
 	UPROPERTY(SaveGame)
 	FString Map;
 
+	/** Its level in the Level Graph, for a game made of them. */
+	UPROPERTY(SaveGame)
+	FGuid Level;
+
 	UPROPERTY(SaveGame)
 	FTransform Transform;
 
@@ -41,9 +45,10 @@ struct FKzCheckpointSaveData
 
 /**
  * The current checkpoint, and the one way back to it. Dying (Restart From Checkpoint), continuing from the menu (Continue Game) and
- * jumping to a checkpoint (Travel To Checkpoint) all fade out, get the game ready, open the checkpoint's map, keep the player still
- * until World Partition has loaded around it, run the checkpoint's Respawn Action and fade in. The game's GameMode places the player
- * by calling Choose Player Start from its own. kz.Checkpoint.List and kz.Checkpoint.Go jump between the loaded ones.
+ * jumping to a checkpoint (Travel To Checkpoint) all fade out, get the game ready, open the checkpoint's map, with its level of the
+ * Level Graph if the game has one, keep the players still until World Partition has loaded around the first, run the checkpoint's Respawn
+ * Action for each and fade in the first one's camera. The game's GameMode places the players by calling Choose Player Start from its own.
+ * kz.Checkpoint.List and kz.Checkpoint.Go jump between the loaded ones.
  */
 UCLASS()
 class KZGAMEPLAY_API UKzCheckpointSubsystem : public UGameInstanceSubsystem, public IKzSaveParticipant
@@ -56,7 +61,7 @@ public:
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 	virtual void Deinitialize() override;
 
-	/** For Choose Player Start, as Kz Game Mode Base calls it: the current checkpoint, or a point where it is while it isn't loaded. Null with none in this map: the game mode then chooses as always. */
+	/** For Choose Player Start, as Kz Game Mode Base calls it: the current checkpoint for the first player, and a point beside it for each of the others. A point where it is while it isn't loaded. Null with none in this map: the game mode then chooses as always. */
 	UFUNCTION(BlueprintCallable, Category = "Checkpoint")
 	AActor* ChoosePlayerStart(AController* Player);
 
@@ -71,6 +76,9 @@ public:
 	bool IsCurrentCheckpoint(const AKzCheckpoint* Checkpoint) const;
 
 	const FKzCheckpointSaveData& GetCurrent() const { return Current; }
+
+	/** The current checkpoint's level in the Level Graph, invalid without one or if it isn't in World's map. */
+	FGuid GetCurrentLevel(const UWorld* World) const;
 
 	/** After dying: back to the last save, at its checkpoint. */
 	UFUNCTION(BlueprintCallable, Category = "Checkpoint")
@@ -117,8 +125,7 @@ private:
 
 	FKzCheckpointSaveData Current;
 
-	TWeakObjectPtr<AActor> TempStart;
-	TWeakObjectPtr<UPawnMovementComponent> FrozenMovement;
+	TArray<TWeakObjectPtr<UPawnMovementComponent>> Frozen;
 	FTSTicker::FDelegateHandle Ticker;
 	FDelegateHandle PostLoadMapHandle;
 	double StreamingStart = 0.0;
@@ -130,5 +137,8 @@ private:
 	void OpenMap();
 	void HandlePostLoadMap(UWorld* World);
 	bool TickStreaming(float DeltaTime);
-	void Finish(APlayerController* Player, APawn* Pawn);
+	void Finish();
+
+	/** The controllers of the players on this machine, the first one first. */
+	TArray<APlayerController*> GetPlayers() const;
 };

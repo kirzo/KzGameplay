@@ -3,6 +3,8 @@
 #include "Checkpoint/KzCheckpoint.h"
 #include "Checkpoint/KzCheckpointSubsystem.h"
 #include "Facts/KzFactSubsystem.h"
+#include "LocalPlayers/KzLocalPlayersSettings.h"
+#include "LocalPlayers/KzLocalPlayersSubsystem.h"
 #include "Save/KzSaveComponent.h"
 #include "Save/KzSaveSubsystem.h"
 #include "Sensors/KzSensorComponent.h"
@@ -10,6 +12,7 @@
 #include "Actors/KzStandIn.h"
 #include "Math/Geometry/Shapes/KzBox.h"
 #include "ScriptableContext.h"
+#include "ScriptableTasks/ScriptableActionRunner.h"
 
 #include "Components/ArrowComponent.h"
 #include "Components/BillboardComponent.h"
@@ -18,7 +21,7 @@
 #include "Engine/Texture2D.h"
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
-#include "Kismet/GameplayStatics.h"
+#include "GameFramework/PlayerController.h"
 #include "TimerManager.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -113,9 +116,13 @@ FString AKzCheckpoint::Describe() const
 	return Node && !Node->Label.IsEmpty() ? Node->Label : GetActorNameOrLabel();
 }
 
-bool AKzCheckpoint::Activate()
+bool AKzCheckpoint::Activate(APawn* Player)
 {
-	return TryActivate(UGameplayStatics::GetPlayerPawn(this, 0));
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It && !Player; ++It)
+	{
+		Player = It->IsValid() ? (*It)->GetPawn() : nullptr;
+	}
+	return TryActivate(Player);
 }
 
 bool AKzCheckpoint::TryActivate(APawn* Player)
@@ -164,7 +171,15 @@ void AKzCheckpoint::RunRespawnAction(APawn* Player)
 {
 	FScriptableContext Context;
 	Context.SetProperty(PlayerContext, static_cast<AActor*>(Player));
-	RespawnAction.Run(this, Context);
+	RespawnActions.Add(FScriptableAction::RunCopy(this, RespawnAction, Context));
+}
+
+FTransform AKzCheckpoint::GetPlayerSpot(int32 Slot) const
+{
+	const float HalfHeight = CapsuleComponent->GetScaledCapsuleHalfHeight();
+	const FVector Center(0.0, 0.0, HalfHeight);
+	const FVector Feet = UKzLocalPlayersSubsystem::FindPlaceInLine(*GetWorld(), GetActorLocation() - Center, GetActorForwardVector(), Slot, UKzLocalPlayersSettings::Get()->JoinDistance, CapsuleComponent->GetScaledCapsuleRadius(), HalfHeight, this);
+	return FTransform(GetActorQuat(), Feet + Center);
 }
 
 void AKzCheckpoint::SnapToGround()
@@ -200,7 +215,14 @@ void AKzCheckpoint::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
 	GetWorldTimerManager().ClearTimer(RetryTimer);
 	ActivationAction.Reset();
-	RespawnAction.Reset();
+	for (UScriptableActionRunner* Runner : RespawnActions)
+	{
+		if (Runner)
+		{
+			Runner->Reset();
+		}
+	}
+	RespawnActions.Reset();
 
 	Super::EndPlay(EndPlayReason);
 }
@@ -210,22 +232,29 @@ void AKzCheckpoint::HandleSensed(const FKzOverlapResult& OverlapInfo)
 	APawn* Pawn = Cast<APawn>(OverlapInfo.Actor.Get());
 	if (Pawn && Pawn->IsPlayerControlled() && !TryActivate(Pawn) && !(bOnce && bActivated))
 	{
-		// Not yet, such as during an encounter: again while the player stays inside.
+		// Not yet, such as during an encounter: again while a player stays inside.
 		GetWorldTimerManager().SetTimer(RetryTimer, this, &ThisClass::Retry, FMath::Max(SensorComponent->ScanInterval, 0.1f), true);
 	}
 }
 
 void AKzCheckpoint::Retry()
 {
+	bool bAnyInside = false;
 	for (APawn* Pawn : SensorComponent->GetSensedActors<APawn>())
 	{
 		if (Pawn->IsPlayerControlled())
 		{
-			TryActivate(Pawn);
-			return;
+			bAnyInside = true;
+			if (TryActivate(Pawn))
+			{
+				return;
+			}
 		}
 	}
-	GetWorldTimerManager().ClearTimer(RetryTimer);
+	if (!bAnyInside)
+	{
+		GetWorldTimerManager().ClearTimer(RetryTimer);
+	}
 }
 
 void AKzCheckpoint::StopSensor()

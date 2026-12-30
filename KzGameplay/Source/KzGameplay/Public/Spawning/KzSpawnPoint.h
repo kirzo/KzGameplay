@@ -24,6 +24,7 @@ public:
 	AKzSpawnPoint();
 
 	virtual void OnConstruction(const FTransform& Transform) override;
+	virtual bool IsLevelBoundsRelevant() const override { return false; }
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Spawn")
 	TObjectPtr<UKzSpawnComponent> SpawnComponent;

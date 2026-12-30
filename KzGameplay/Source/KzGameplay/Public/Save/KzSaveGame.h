@@ -37,7 +37,7 @@ struct KZGAMEPLAY_API FKzActorSaveRecord
 	UPROPERTY()
 	FGameplayTag Group;
 
-	/** Spawned identity: what to spawn again, and in which map. */
+	/** Spawned identity: what to spawn again, and in which map: the one of its streamed level, if it is in one. */
 	UPROPERTY()
 	TSoftClassPtr<AActor> SpawnClass;
 

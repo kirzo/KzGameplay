@@ -15,6 +15,7 @@ class FViewport;
 class UKzSaveComponent;
 class UKzSaveGame;
 class UKzSaveHeader;
+class ULevel;
 class ULocalPlayer;
 class UWorld;
 struct FActorsInitializedParams;
@@ -124,7 +125,10 @@ public:
 	/** A component begins: false when its actor was destroyed in this game and must go. */
 	bool RegisterComponent(UKzSaveComponent* Component);
 	void UnregisterComponent(UKzSaveComponent* Component, EEndPlayReason::Type Reason);
-	void CaptureComponent(UKzSaveComponent* Component);
+	void CaptureComponent(UKzSaveComponent* Component, bool bLevelGoing = false);
+
+	/** Its actor is being taken to another level: one placed in the level it leaves is gone from it, and is saved from now on where it is. */
+	void HandleLeavingLevel(UKzSaveComponent& Component);
 
 	/** The id of the actor being spawned again with its state, which its Spawned component takes. */
 	const AActor* GetRespawningActor() const { return RespawningActor; }
@@ -132,6 +136,9 @@ public:
 
 	/** The package name of World's map. */
 	static FString GetMapName(const UWorld* World);
+
+	/** The package name of the map of a level streamed in, or of its world's for the persistent one and the World Partition cells. */
+	static FString GetMapName(const ULevel* Level);
 
 private:
 	/** The game being played. */
@@ -187,6 +194,7 @@ private:
 	FDelegateHandle ProfileChangedHandle;
 	FDelegateHandle LocalPlayerHandle;
 	FDelegateHandle ActorsInitializedHandle;
+	FDelegateHandle LevelAddedHandle;
 
 	const AActor* RespawningActor = nullptr;
 	FGuid RespawningID;
@@ -203,6 +211,7 @@ private:
 
 	FString PickAutosaveSlot() const;
 	FGuid ResolveSaveID(const UKzSaveComponent& Component) const;
+	FGuid MakeNamedID(const UKzSaveComponent& Component) const;
 	bool FinishLoad(const FString& Slot, TArray<uint8>& Data, TArray<uint8>& Backup);
 
 	void Capture();
@@ -232,4 +241,11 @@ private:
 	void WriteProfile();
 
 	void HandleActorsInitialized(const FActorsInitializedParams& Params);
+	void HandleLevelAdded(ULevel* Level, UWorld* World);
+
+	/** Spawns again, in Level, the Spawned actors saved in its map that aren't there. */
+	void SpawnSaved(ULevel& Level);
+
+	/** Remembers that Component's actor is gone. */
+	void SetDestroyed(const UKzSaveComponent& Component);
 };

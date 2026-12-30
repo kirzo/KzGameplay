@@ -1,6 +1,7 @@
 // Copyright 2026 kirzo
 
 #include "LocalPlayers/KzLocalPlayersSubsystem.h"
+#include "Actors/KzStandIn.h"
 #include "Cinematics/KzCinematicSubsystem.h"
 #include "Components/PrimitiveComponent.h"
 #include "Engine/Engine.h"
@@ -22,6 +23,10 @@ namespace
 {
 	/** How far under its feet a joining pawn's spot may find the floor: about a step. */
 	constexpr float MaxFloorGap = 50.0f;
+
+	/** How far above and below a place in line its ground is looked for. */
+	constexpr float GroundAbove = 100.0f;
+	constexpr float GroundBelow = 300.0f;
 
 	/** Sees every key before the viewport, which drops the ones of a pad without a player. */
 	class FKzJoinInputProcessor : public IInputProcessor
@@ -156,6 +161,20 @@ TArray<APawn*> UKzLocalPlayersSubsystem::GetWaitingPawns() const
 		}
 	}
 	return Pawns;
+}
+
+FVector UKzLocalPlayersSubsystem::FindPlaceInLine(const UWorld& World, const FVector& Point, const FVector& Direction, int32 Slot, double Spacing, float Radius, float HalfHeight, const AActor* Ignored)
+{
+	const FVector Up(0.0, 0.0, HalfHeight);
+	const FVector Side = FVector::CrossProduct(FVector::UpVector, Direction);
+	const FVector Spot = Point + Side * Spacing * ((Slot + 1) / 2) * (Slot % 2 ? 1.0 : -1.0);
+	const FCollisionQueryParams Params(SCENE_QUERY_STAT(KzPlaceInLine), false, Ignored);
+	FVector Feet;
+	if (!World.LineTraceTestByChannel(Point + Up, Spot + Up, ECC_Visibility, Params) && AKzStandIn::FindGround(&World, Spot, Radius, GroundAbove, GroundBelow, ECC_Pawn, Ignored, Feet))
+	{
+		return Feet;
+	}
+	return AKzStandIn::FindGround(&World, Point, Radius, GroundAbove, GroundBelow, ECC_Pawn, Ignored, Feet) ? Feet : Point;
 }
 
 APawn* UKzLocalPlayersSubsystem::TakeWaitingPawn(FPlatformUserId UserId)

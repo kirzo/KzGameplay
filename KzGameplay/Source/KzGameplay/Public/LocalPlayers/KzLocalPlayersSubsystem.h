@@ -37,6 +37,12 @@ public:
 	/** The pawns players left behind, still waiting for one. */
 	TArray<APawn*> GetWaitingPawns() const;
 
+	/**
+	 * Where the feet of the Slot-th of several players side by side around Point go: the first at it, then one to each side of Direction in
+	 * turn, Spacing apart. One with a wall in between or without ground goes at Point too.
+	 */
+	static FVector FindPlaceInLine(const UWorld& World, const FVector& Point, const FVector& Direction, int32 Slot, double Spacing, float Radius, float HalfHeight, const AActor* Ignored);
+
 	/** Creates a local player for the pad of DeviceId, if joining is allowed now, the pad has no player and there is room. */
 	bool TryJoin(FInputDeviceId DeviceId);
 
